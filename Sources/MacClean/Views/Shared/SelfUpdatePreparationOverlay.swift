@@ -14,7 +14,7 @@ struct SelfUpdatePreparationOverlay: View {
             Text(L10n.tr("正在等待当前操作完成。", "Waiting for current operations to finish.", "Ожидание завершения текущих операций."))
                 .font(.caption).foregroundStyle(.secondary)
             Button(L10n.tr("取消", "Cancel", "Отмена"), role: .cancel, action: onCancel)
-                .keyboardShortcut(.cancelAction)
+                .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
                 .disabled(!canCancel)
                 .accessibilityIdentifier("selfUpdateCancelPreparation")
         }

@@ -9,6 +9,7 @@ struct SkillsView: View {
     @State private var scope = Scope.all
     @State private var selection: String?
     @State private var loading = true
+    @State private var batch = false
 
     private var visible: [InstalledSkill] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -18,7 +19,7 @@ struct SkillsView: View {
             default: break
             }
             return term.isEmpty || [skill.name, skill.provider, skill.id, skill.manifest.summary,
-                                    skill.source.repository].contains { $0.localizedCaseInsensitiveContains(term) }
+                                    skill.chinese ?? "", skill.source.repository].contains { $0.localizedCaseInsensitiveContains(term) }
         }
     }
 
@@ -27,10 +28,16 @@ struct SkillsView: View {
         let managed = items.filter(\.readOnly).count
         VStack(spacing: 18) {
             HStack {
-                ToolHeader(item: .skills, subtitle: L10n.tr("查看本机安装的 Skill，比较来源和文件差异。", "Inspect local skills and compare source files."))
+                ToolHeader(item: .skills, subtitle: L10n.tr("管理本机 Skill 和更新来源", "Manage skills and update sources"))
                 Button { reload() } label: {
                     Label(L10n.tr("重新扫描", "Rescan"), systemImage: "arrow.clockwise")
-                }.disabled(loading)
+                }.buttonStyle(ToolActionStyle(.secondary)).disabled(loading)
+                Button { batch = true } label: {
+                    Label(L10n.tr("检查全部更新", "Check all updates"), systemImage: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(ToolActionStyle(.primary))
+                .disabled(loading)
+                .help(L10n.tr("检查全部 Skill，包括当前筛选以外的项目。", "Check all skills, including filtered items."))
             }
             HStack(spacing: 12) {
                 HStack {
@@ -70,7 +77,10 @@ struct SkillsView: View {
                                         Text(skill.provider).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                     }
                                 }
-                                .padding(.vertical, 5).help(skill.id).tag(skill.id)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
+                                .help(skill.chinese ?? skill.id).tag(skill.id)
                             }
                             .listStyle(.inset).scrollContentBackground(.hidden)
                             .frame(width: min(288, max(184, geometry.size.width * 0.32)))
@@ -91,7 +101,8 @@ struct SkillsView: View {
         .onChange(of: rows.map(\.id)) { _, ids in
             if !ids.contains(selection ?? "") { selection = ids.first }
         }
-        .respondsToModuleShortcuts(onScan: reload, canScan: !loading)
+        .sheet(isPresented: $batch, onDismiss: reload) { SkillBatchView() }
+        .respondsToModuleShortcuts(onScan: reload, canScan: !loading && !batch)
     }
 
     private func reload() {
@@ -109,6 +120,8 @@ private struct SkillDetail: View {
     @State private var source: SkillSource
     @State private var review: SkillReview?
     @State private var preview = false
+    @State private var showOriginal = false
+    @State private var saved: SkillSource?
     @State private var checking = false
     @State private var message = ""
     @State private var failed = false
@@ -133,9 +146,16 @@ private struct SkillDetail: View {
                     }
                 }
                 Text(skill.provider).fontWeight(.medium).foregroundStyle(.secondary)
-                if !current.summary.isEmpty {
+                if let chinese = skill.chinese, chinese != current.summary {
+                    let useChinese = [.zhHans, .zhHant].contains(AppLanguage.current.resolved) != showOriginal
+                    Text(verbatim: useChinese ? chinese : current.summary)
+                        .font(.body).lineSpacing(4).textSelection(.enabled)
+                    Button(useChinese ? L10n.tr("查看原文", "Show original") : "中文说明") {
+                        showOriginal.toggle()
+                    }.buttonStyle(.link)
+                } else if !current.summary.isEmpty {
                     Text(verbatim: current.summary)
-                        .font(.callout).lineSpacing(3).lineLimit(5).textSelection(.enabled)
+                        .font(.body).lineSpacing(4).textSelection(.enabled)
                 }
                 Text(verbatim: (skill.id as NSString).abbreviatingWithTildeInPath)
                     .font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
@@ -145,8 +165,11 @@ private struct SkillDetail: View {
                         Label(L10n.tr("在访达中显示", "Reveal in Finder"), systemImage: "folder")
                     }
                 }
+                .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 Divider()
-                if skill.readOnly {
+                if skill.isSubskill {
+                    Label(L10n.tr("子技能随主 Skill 一起检查和更新。", "Checked and updated with its parent skill."), systemImage: "square.stack.3d.up")
+                } else if skill.readOnly {
                     Label(L10n.tr("只读。内置 Skill 和插件请通过所属应用更新，链接或仓库请在原目录维护。",
                                   "Read only. Update built-ins and plugins through their host, and links or repositories at the source."),
                           systemImage: "lock.shield").foregroundStyle(.secondary)
@@ -163,13 +186,13 @@ private struct SkillDetail: View {
             SkillText(name: skill.name, text: current.text)
         }
         .sheet(item: $review) { change in
-            SkillReviewSheet(review: change) { url in
+            SkillReviewSheet(review: change, applied: { url in
                 installed = change.manifest
                 backup = url
                 failed = false
                 message = L10n.tr("已更新并备份。重新打开使用此 Skill 的会话使更新生效。",
                                   "Updated and backed up. Reopen sessions using this skill.")
-            }
+            })
         }
     }
 
@@ -179,11 +202,28 @@ private struct SkillDetail: View {
             HStack {
                 Button(L10n.tr("查看备份", "Show backup")) { reveal(backup) }
                 Button(L10n.tr("刷新详情", "Refresh details"), action: reload)
-            }
+            }.buttonStyle(ToolActionStyle(.secondary))
         } else {
-            Text(skill.recordedSource ? L10n.tr("上次更新来源", "Last update source") :
-                (skill.source.repository.isEmpty ? L10n.tr("更新来源", "Update source") : L10n.tr("建议来源 · 请先核实", "Suggested source · verify first")))
-                .font(.headline)
+            HStack {
+                let configured = saved ?? (skill.recordedSource ? skill.source : nil)
+                Text(configured == source ? L10n.tr("已保存的更新来源", "Saved source") :
+                    (source == skill.source && !source.repository.isEmpty ? L10n.tr("建议来源 · 请先核实", "Suggested source · verify first") : L10n.tr("更新来源", "Update source")))
+                    .font(.headline)
+                Spacer()
+                Button(L10n.tr("保存来源", "Save source")) {
+                    do {
+                        try SkillUpdater.saveSource(source, for: skill.directory)
+                        saved = source
+                        failed = false
+                        message = L10n.tr("已保存，将用于全量检查。", "Saved for future checks.")
+                    } catch {
+                        failed = true
+                        message = error.localizedDescription
+                    }
+                }
+                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .disabled(source.repository.isEmpty || configured == source || checking)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 TextField(L10n.tr("GitHub 所有者/仓库", "GitHub owner/repository"), text: $source.repository)
                 TextField(L10n.tr("仓库内目录，根目录留空", "Folder in repository, blank for root"), text: $source.path)
@@ -201,6 +241,7 @@ private struct SkillDetail: View {
                     ProgressView().controlSize(.small)
                     Text(L10n.tr("正在比较文件…", "Comparing files…"))
                     Button(L10n.tr("取消", "Cancel")) { inspection?.cancel() }
+                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 }
             } else if !message.isEmpty {
                 Label(message, systemImage: failed ? "exclamationmark.triangle" : "checkmark.circle")
@@ -209,18 +250,19 @@ private struct SkillDetail: View {
             if let last = SkillUpdater.lastBackup(for: skill.directory) {
                 Button(L10n.tr("对照上次备份并恢复…", "Compare and restore last backup…")) {
                     check(local: last)
-                }.disabled(checking)
+                }.buttonStyle(ToolActionStyle(.secondary)).disabled(checking)
             }
             if FileManager.default.fileExists(atPath: SkillUpdater.backups.path) {
-                Button(L10n.tr("打开备份目录", "Open backups")) { NSWorkspace.shared.open(SkillUpdater.backups) }
-                    .buttonStyle(.link)
+                Button { NSWorkspace.shared.open(SkillUpdater.backups) } label: {
+                    Label(L10n.tr("打开备份目录", "Open backups"), systemImage: "folder")
+                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
             }
         }
     }
 
     private var checkButton: some View {
         Button(L10n.tr("检查更新", "Check for updates")) { check() }
-            .buttonStyle(.borderedProminent).disabled(source.repository.isEmpty)
+            .buttonStyle(ToolActionStyle(.primary)).disabled(source.repository.isEmpty)
     }
 
     private var localButton: some View {
@@ -230,7 +272,7 @@ private struct SkillDetail: View {
             panel.canChooseFiles = false
             panel.message = L10n.tr("选择包含同名 SKILL.md 的文件夹，也可以选择备份恢复。", "Choose a folder or backup with a matching SKILL.md name.")
             if panel.runModal() == .OK, let url = panel.url { check(local: url) }
-        }
+        }.buttonStyle(ToolActionStyle(.secondary))
     }
 
     private func reveal(_ url: URL) {

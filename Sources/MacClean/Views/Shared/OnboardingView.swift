@@ -15,7 +15,7 @@ struct OnboardingView: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ToolIconStyle())
             }
             .padding()
 
@@ -36,7 +36,7 @@ struct OnboardingView: View {
             HStack {
                 if currentStep > 0 {
                     Button(L10n.tr("返回", "Back", "Назад")) { withAnimation { currentStep -= 1 } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ToolActionStyle(.secondary))
                 }
 
                 Spacer()
@@ -53,10 +53,10 @@ struct OnboardingView: View {
 
                 if currentStep < 3 {
                     Button(L10n.tr("下一步", "Next", "Далее")) { withAnimation { currentStep += 1 } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(ToolActionStyle(.primary))
                 } else {
                     Button(L10n.tr("开始使用", "Get Started", "Начать")) { isPresented = false }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(ToolActionStyle(.primary))
                 }
             }
             .padding(24)

@@ -212,8 +212,7 @@ struct ModuleContainerView: View {
             }
             if let onCancelClean {
                 Button(L10n.tr("取消", "Cancel", "Отмена")) { onCancelClean() }
-                    .buttonStyle(.bordered)
-                    .tint(.primary)
+                    .buttonStyle(ToolActionStyle(.secondary))
                     .controlSize(.large)
             }
             Spacer()
@@ -245,8 +244,7 @@ struct ModuleContainerView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.primary.opacity(0.55))
             Button(L10n.tr("完成", "Done", "Готово")) { onReset() }
-                .buttonStyle(.bordered)
-                .tint(.primary)
+                .buttonStyle(ToolActionStyle(.secondary))
                 .controlSize(.large)
             Spacer()
         }
@@ -272,17 +270,15 @@ struct ModuleContainerView: View {
             HStack(spacing: 10) {
                 if let onGrantAccess {
                     Button(L10n.tr("打开设置", "Open Settings", "Открыть настройки")) { onGrantAccess() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(ToolActionStyle(.primary))
                         .tint(.primary)
                         .controlSize(.large)
                 }
                 Button(L10n.tr("重新扫描", "Rescan", "Сканировать снова")) { onScan() }
-                    .buttonStyle(.bordered)
-                    .tint(.primary)
+                    .buttonStyle(ToolActionStyle(.secondary))
                     .controlSize(.large)
                 Button(L10n.tr("完成", "Done", "Готово")) { onReset() }
-                    .buttonStyle(.bordered)
-                    .tint(.primary)
+                    .buttonStyle(ToolActionStyle(.secondary))
                     .controlSize(.large)
             }
             Spacer()
@@ -422,14 +418,12 @@ struct ModuleContainerView: View {
                     } label: {
                         Label(L10n.tr("查看日志", "View Log", "Открыть журнал"), systemImage: "doc.text.magnifyingglass")
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.primary)
+                    .buttonStyle(ToolActionStyle(.secondary))
                     .controlSize(.large)
                     .help(L10n.tr("打开活动日志，查看每个错误并复制详情用于反馈问题", "Open the activity log to see every error and copy details for a bug report", "Открыть журнал операций, просмотреть каждую ошибку и скопировать сведения для отчёта"))
                 }
                 Button(L10n.tr("完成", "Done", "Готово")) { onReset() }
-                    .buttonStyle(.bordered)
-                    .tint(.primary)
+                    .buttonStyle(ToolActionStyle(.secondary))
                     .controlSize(.large)
             }
             Spacer()

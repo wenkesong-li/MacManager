@@ -11,7 +11,7 @@ struct SkillText: View {
             HStack {
                 Text(name).font(.headline)
                 Spacer()
-                Button(L10n.tr("完成", "Done")) { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(L10n.tr("完成", "Done")) { dismiss() }.buttonStyle(ToolActionStyle(.primary)).keyboardShortcut(.defaultAction)
             }
             ScrollView {
                 Text(verbatim: text).font(.body.monospaced()).textSelection(.enabled)
@@ -24,7 +24,7 @@ struct SkillText: View {
 struct SkillReviewSheet: View {
     @Environment(\.dismiss) private var dismiss
     let review: SkillReview
-    let applied: (URL) -> Void
+    var applied: ((URL) -> Void)? = nil
     @State private var confirmed = false
     @State private var busy = false
     @State private var issue = ""
@@ -36,7 +36,7 @@ struct SkillReviewSheet: View {
                 ToolHeader(item: .skills, subtitle: review.skill.name)
                 Button(L10n.tr("对照 SKILL.md", "Compare SKILL.md")) {
                     comparison = SkillChange(path: "SKILL.md", old: true, new: true)
-                }
+                }.buttonStyle(ToolActionStyle(.secondary))
             }
             Text(verbatim: review.source.map { "GitHub · " + $0.repository + "/" + $0.path } ?? review.folder.path)
                 .textSelection(.enabled).foregroundStyle(.secondary)
@@ -45,31 +45,33 @@ struct SkillReviewSheet: View {
                     .font(.headline.monospacedDigit())
             }
             List(review.changes) { entry in
-                HStack {
-                    Text(entry.new ? (entry.old ? L10n.tr("修改", "Changed") : L10n.tr("新增", "Added")) : L10n.tr("移除", "Removed"))
-                        .foregroundStyle(entry.new ? (entry.old ? Color.primary : Color.green) : Color.red)
-                        .frame(width: 76, alignment: .leading)
-                    Text(verbatim: entry.path).lineLimit(1).truncationMode(.middle).help(entry.path)
-                    Spacer()
-                    if !entry.path.hasSuffix("/") {
-                        Button(L10n.tr("对照", "Compare")) { comparison = entry }.buttonStyle(.borderless)
-                    }
+                if entry.path.hasSuffix("/") {
+                    changeRow(entry, canCompare: false)
+                } else {
+                    Button { comparison = entry } label: { changeRow(entry, canCompare: true) }
+                        .buttonStyle(.plain)
                 }
             }.listStyle(.inset).scrollContentBackground(.hidden).toolSurface()
-            Button(L10n.tr("在访达中检查来源文件", "Inspect source files in Finder")) {
-                NSWorkspace.shared.open(review.folder)
-            }.buttonStyle(.link)
+            Button { NSWorkspace.shared.open(review.folder) } label: {
+                Label(L10n.tr("在访达中检查来源文件", "Inspect source files in Finder"), systemImage: "folder")
+            }.buttonStyle(ToolActionStyle(.secondary, compact: true))
             Text(L10n.tr("更新会备份并替换整个目录，包括本地改动。来源内容可能包含脚本和 AI 指令。需要恢复时，从备份文件夹更新即可。",
                          "This backs up and replaces the entire folder, including local edits. Sources may include scripts and AI instructions. To restore, update from the backup folder."))
                 .foregroundStyle(.secondary)
-            Toggle(L10n.tr("我已核对文件并信任此来源", "I reviewed the files and trust this source"), isOn: $confirmed)
+            if applied != nil {
+                Toggle(L10n.tr("我已核对文件并信任此来源", "I reviewed the files and trust this source"), isOn: $confirmed)
+                    .toggleStyle(ToolRowToggleStyle())
+            }
             if !issue.isEmpty { Text(issue).foregroundStyle(.orange).textSelection(.enabled) }
             HStack {
                 if busy { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(L10n.tr("取消", "Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(L10n.tr("备份并更新", "Back up and update")) { apply() }
-                    .buttonStyle(.borderedProminent).disabled(!confirmed)
+                Button(applied == nil ? L10n.tr("返回", "Back") : L10n.tr("取消", "Cancel")) { dismiss() }
+                    .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
+                if applied != nil {
+                    Button(L10n.tr("备份并更新", "Back up and update")) { apply() }
+                        .buttonStyle(ToolActionStyle(.primary)).disabled(!confirmed)
+                }
             }
         }
         .disabled(busy).interactiveDismissDisabled(busy)
@@ -79,6 +81,22 @@ struct SkillReviewSheet: View {
         }
     }
 
+    private func changeRow(_ entry: SkillChange, canCompare: Bool) -> some View {
+        HStack {
+            Text(entry.label)
+                .foregroundStyle(entry.new ? (entry.old ? Color.primary : Color.green) : Color.red)
+                .frame(width: 76, alignment: .leading)
+            Text(verbatim: entry.path).lineLimit(1).truncationMode(.middle).help(entry.path)
+            Spacer()
+            if canCompare {
+                Label(L10n.tr("对照", "Compare"), systemImage: "rectangle.split.2x1")
+                    .font(.callout.weight(.medium)).foregroundStyle(Color.accentColor)
+            }
+        }
+        .frame(minHeight: 30)
+        .contentShape(Rectangle())
+    }
+
     private func apply() {
         busy = true
         let current = review
@@ -86,7 +104,7 @@ struct SkillReviewSheet: View {
             defer { busy = false }
             do {
                 let url = try await Task.detached(priority: .userInitiated) { try SkillUpdater.apply(current) }.value
-                applied(url)
+                applied?(url)
                 dismiss()
             } catch { issue = error.localizedDescription }
         }
@@ -105,7 +123,12 @@ private struct SkillComparison: View {
             HStack {
                 Text(verbatim: entry.path).font(.headline).lineLimit(2).textSelection(.enabled)
                 Spacer()
-                Button(L10n.tr("完成", "Done")) { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(L10n.tr("完成", "Done")) { dismiss() }.buttonStyle(ToolActionStyle(.primary)).keyboardShortcut(.defaultAction)
+            }
+            if entry.permissionsOnly {
+                Text(L10n.tr("仅执行权限不同，文件内容相同。", "Only executable permissions differ. File contents match."))
+            } else if entry.lineEndingsOnly {
+                Text(L10n.tr("仅换行格式不同。", "Only line endings differ."))
             }
             HStack(spacing: 14) {
                 column(L10n.tr("本机", "Installed"), text: left)

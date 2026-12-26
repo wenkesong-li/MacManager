@@ -5,8 +5,8 @@ struct SkillSource: Codable, Sendable, Equatable {
     var repository = ""
     var path = ""
 
-    // Suggestions are never contacted automatically. The installed name alone
-    // cannot establish provenance; the user sees and can edit the source first.
+    // Suggestions are only queried on explicit checks. The installed name
+    // alone cannot establish provenance, so flag these sources for review.
     static func suggestion(_ manifest: SkillManifest) -> Self {
         let name = manifest.name
         let anthropic = """
@@ -20,7 +20,13 @@ struct SkillSource: Codable, Sendable, Equatable {
         if manifest.publisher.lowercased() == "google" {
             return Self(repository: "google/skills", path: "skills/*/" + name)
         }
-        return Self()
+        switch name {
+        case "design-taste-frontend": return Self(repository: "Leonxlnx/taste-skill", path: "skills/taste-skill")
+        case "impeccable": return Self(repository: "pbakaus/impeccable", path: ".agents/skills/impeccable")
+        case "ui-ux-pro-max": return Self(repository: "nextlevelbuilder/ui-ux-pro-max-skill", path: ".claude/skills/ui-ux-pro-max")
+        case "shadcn": return Self(repository: "shadcn-ui/ui", path: "skills/shadcn")
+        default: return Self()
+        }
     }
 }
 
@@ -75,6 +81,8 @@ struct InstalledSkill: Identifiable, Sendable {
     let recordedSource: Bool
     var name: String { manifest.name.isEmpty ? directory.lastPathComponent : manifest.name }
     var id: String { directory.path }
+    var chinese: String? { SkillChinese.summary(for: self) }
+    var isSubskill: Bool { directory.deletingLastPathComponent().lastPathComponent == "subskills" }
 }
 
 enum SkillLibrary {
@@ -106,7 +114,7 @@ enum SkillLibrary {
     static func load() -> [InstalledSkill] {
         var seen = Set<String>()
         var found = [InstalledSkill]()
-        func collect(_ root: URL, _ label: String, managed: Bool) {
+        func collect(_ root: URL, _ label: String, managed: Bool, nested: Bool = false) {
             for directory in folders(root) {
                 guard let manifest = SkillManifest(directory: directory),
                       seen.insert(directory.resolvingSymlinksInPath().path).inserted else { continue }
@@ -116,6 +124,10 @@ enum SkillLibrary {
                     manifest: manifest, readOnly: locked,
                     source: saved ?? (locked ? SkillSource() : .suggestion(manifest)),
                     recordedSource: saved != nil))
+                if !nested {
+                    collect(directory.appendingPathComponent("subskills"), label + " · " + directory.lastPathComponent,
+                            managed: true, nested: true)
+                }
             }
         }
         collect(home.appendingPathComponent(".codex/skills/.system"), "Codex · System", managed: true)

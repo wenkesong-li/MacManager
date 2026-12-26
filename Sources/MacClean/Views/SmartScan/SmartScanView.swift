@@ -153,8 +153,7 @@ struct SmartScanView: View {
             .padding(.horizontal, 20)
 
             Button(L10n.tr("取消", "Cancel", "Отмена")) { cancelScan() }
-                .buttonStyle(.bordered)
-                .tint(.primary)
+                .buttonStyle(ToolActionStyle(.secondary))
                 .controlSize(.large)
                 .padding(.vertical, 14)
         }
@@ -330,8 +329,7 @@ struct SmartScanView: View {
                 .font(.system(size: 14))
                 .foregroundStyle(.primary.opacity(0.6))
             Button(L10n.tr("完成", "Done", "Готово")) { resetScan() }
-                .buttonStyle(.bordered)
-                .tint(.primary)
+                .buttonStyle(ToolActionStyle(.secondary))
                 .controlSize(.large)
             Spacer()
         }
@@ -347,8 +345,7 @@ struct SmartScanView: View {
             // each chunk boundary). We do NOT reset to .idle here, because
             // the in-flight task would race that back to .done.
             Button(L10n.tr("取消", "Cancel", "Отмена")) { cleanTask?.cancel() }
-                .buttonStyle(.bordered)
-                .tint(.primary)
+                .buttonStyle(ToolActionStyle(.secondary))
                 .controlSize(.large)
             Text(L10n.tr("取消后会先完成当前一组。", "Cancelling finishes the current group first.", "При отмене текущая группа сначала завершится."))
                 .font(.caption)
@@ -416,7 +413,7 @@ struct SmartScanView: View {
                             .textSelection(.enabled)
                     }
                     Button(L10n.tr("查看日志", "View Log", "Журнал")) { showActivityLog = true }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ToolActionStyle(.secondary))
                 }
                 .frame(maxWidth: 420, alignment: .leading)
             }
@@ -430,8 +427,7 @@ struct SmartScanView: View {
                 .frame(maxWidth: 420)
             if askForSupport { SupportCard() }
             Button(L10n.tr("完成", "Done", "Готово")) { resetScan() }
-                .buttonStyle(.bordered)
-                .tint(.primary)
+                .buttonStyle(ToolActionStyle(.secondary))
                 .controlSize(.large)
             Spacer()
         }

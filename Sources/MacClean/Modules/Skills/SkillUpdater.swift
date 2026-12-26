@@ -12,6 +12,15 @@ struct SkillChange: Identifiable, Sendable {
     let old: Bool
     let new: Bool
     var id: String { path }
+    var permissionsOnly = false
+    var lineEndingsOnly = false
+
+    var label: String {
+        if permissionsOnly { return L10n.tr("执行权限", "File mode") }
+        if lineEndingsOnly { return L10n.tr("换行符", "Line endings") }
+        if !new { return L10n.tr("移除", "Removed") }
+        return old ? L10n.tr("修改", "Changed") : L10n.tr("新增", "Added")
+    }
 }
 
 /// Owns only a private temporary checkout. Local imports are never deleted.
@@ -24,13 +33,14 @@ final class SkillCheckout: Sendable {
     }
     deinit { try? FileManager.default.removeItem(at: root) }
 
-    private struct Tree: Decodable {
+    struct Tree: Decodable, Sendable {
         let sha: String
         let truncated: Bool
         let tree: [Entry]
         struct Entry: Decodable, Sendable {
             let path: String
             let mode: String
+            let sha: String
             let size: Int?
         }
     }
@@ -47,29 +57,50 @@ final class SkillCheckout: Sendable {
         return data
     }
 
-    func fetch(_ source: SkillSource) async throws -> (URL, SkillSource) {
+    static func validate(_ source: SkillSource) throws {
         let parts = source.repository.components(separatedBy: "/")
         let validPart = { (s: String) in
-            !s.isEmpty && !s.hasPrefix(".") && !s.hasPrefix("-") &&
+            !s.isEmpty && ![".", "..", ".git"].contains(s.lowercased()) && !s.hasPrefix("-") &&
             s.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) ||
                 (97...122).contains($0) || [45, 46, 95].contains($0) }
         }
         let requested = source.path.components(separatedBy: "/")
-        guard parts.count == 2, parts.allSatisfy(validPart),
+        guard parts.count == 2, parts.allSatisfy(validPart), parts.allSatisfy({ !$0.hasPrefix(".") }),
               source.path.isEmpty || requested.allSatisfy({ $0 == "*" || validPart($0) })
         else { throw SkillFailure(L10n.tr("请填写 GitHub 的所有者/仓库和相对目录。", "Use a GitHub owner/repository and a relative folder.")) }
 
+    }
+
+    static func session() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.urlCredentialStorage = nil
         config.timeoutIntervalForRequest = 25
         config.timeoutIntervalForResource = 90
-        let session = URLSession(configuration: config)
-        defer { session.invalidateAndCancel() }
+        return URLSession(configuration: config)
+    }
+
+    static func loadTree(_ repository: String, session: URLSession) async throws -> Tree {
         let api = URL(string: "https://api.github.com/repos/")!
-            .appendingPathComponent(source.repository + "/git/trees/HEAD")
+            .appendingPathComponent(repository + "/git/trees/HEAD")
             .appending(queryItems: [URLQueryItem(name: "recursive", value: "1")])
-        let tree = try JSONDecoder().decode(Tree.self, from: await Self.read(api, session: session))
+        return try JSONDecoder().decode(Tree.self, from: await Self.read(api, session: session))
+    }
+
+    // GitHub lists blob IDs in its tree response. Match those IDs locally to
+    // avoid downloading thousands of unchanged files. No local data is sent.
+    private static func blobID(_ data: Data) -> String {
+        var hash = Insecure.SHA1()
+        hash.update(data: Data("blob \(data.count)\0".utf8))
+        hash.update(data: data)
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    func fetch(_ source: SkillSource, local: URL, index: SkillIndex) async throws -> (URL, SkillSource) {
+        try Self.validate(source)
+        let requested = source.path.components(separatedBy: "/")
+        let tree = try await index.tree(for: source.repository)
+        let session = index.session
         let invalid = SkillFailure(L10n.tr("目录不完整、包含链接或超出限制。请改用本地文件夹。", "Incomplete, linked or oversized tree. Use a local folder."))
         guard !tree.truncated, tree.sha.count == 40, tree.sha.allSatisfy(\.isHexDigit) else { throw invalid }
 
@@ -91,7 +122,7 @@ final class SkillCheckout: Sendable {
         guard files.contains(where: { $0.path == prefix + "SKILL.md" }) else {
             throw SkillFailure(L10n.tr("该目录没有 SKILL.md，请核对路径。", "No SKILL.md at that path."))
         }
-        guard files.count <= 1000 else { throw invalid }
+        guard files.count <= 9000 else { throw invalid }
         var budget = 256 * 1024 * 1024
         for file in files {
             guard ["100644", "100755"].contains(file.mode), let size = file.size,
@@ -109,11 +140,21 @@ final class SkillCheckout: Sendable {
             for (index, file) in files.enumerated() {
                 try Task.checkCancellation()
                 if index >= 5 { try await group.next() }
-                let target = root.appendingPathComponent(String(file.path.dropFirst(prefix.count)))
+                let relative = String(file.path.dropFirst(prefix.count))
+                let existing = local.appendingPathComponent(relative)
+                let target = root.appendingPathComponent(relative)
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 group.addTask {
-                    let data = try await Self.read(base.appendingPathComponent(file.path), session: session)
-                    guard data.count == file.size else { throw invalid }
+                    let data: Data
+                    if existing.path == existing.resolvingSymlinksInPath().path,
+                       let info = try? existing.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                       info.isRegularFile == true, info.fileSize == file.size,
+                       let bytes = try? Data(contentsOf: existing), Self.blobID(bytes) == file.sha {
+                        data = bytes
+                    } else {
+                        data = try await Self.read(base.appendingPathComponent(file.path), session: session)
+                        guard data.count == file.size, Self.blobID(data) == file.sha else { throw invalid }
+                    }
                     try data.write(to: target, options: .withoutOverwriting)
                     if file.mode == "100755" {
                         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
@@ -123,6 +164,26 @@ final class SkillCheckout: Sendable {
             try await group.waitForAll()
         }
         return (root, resolved)
+    }
+}
+
+/// A fresh index per user-initiated check pins all skills from the same
+/// repository to one revision. Cache failures as well as successes.
+actor SkillIndex {
+    nonisolated let session = SkillCheckout.session()
+    private var results: [String: Result<SkillCheckout.Tree, Error>] = [:]
+    deinit { session.invalidateAndCancel() }
+
+    func tree(for repository: String) async throws -> SkillCheckout.Tree {
+        if let result = results[repository] { return try result.get() }
+        do {
+            let tree = try await SkillCheckout.loadTree(repository, session: session)
+            results[repository] = .success(tree)
+            return tree
+        } catch {
+            results[repository] = .failure(error)
+            throw error
+        }
     }
 }
 
@@ -145,6 +206,11 @@ enum SkillUpdater {
     static func savedSource(for url: URL) -> SkillSource? {
         guard let data = UserDefaults.standard.data(forKey: sourceKey(url)) else { return nil }
         return try? JSONDecoder().decode(SkillSource.self, from: data)
+    }
+
+    static func saveSource(_ source: SkillSource, for url: URL) throws {
+        try SkillCheckout.validate(source)
+        UserDefaults.standard.set(try JSONEncoder().encode(source), forKey: sourceKey(url))
     }
 
     private static func snapshot(_ root: URL) throws -> [String: String] {
@@ -176,7 +242,7 @@ enum SkillUpdater {
         return files
     }
 
-    static func prepare(_ skill: InstalledSkill, source: SkillSource? = nil, local: URL? = nil) async throws -> SkillReview {
+    static func prepare(_ skill: InstalledSkill, source: SkillSource? = nil, local: URL? = nil, index: SkillIndex = SkillIndex()) async throws -> SkillReview {
         guard !skill.readOnly, SkillLibrary.mayReplace(skill.directory) else {
             throw SkillFailure(L10n.tr("这个 Skill 由其他工具管理，无法直接替换。", "This skill is managed externally."))
         }
@@ -193,7 +259,7 @@ enum SkillUpdater {
         } else if let source {
             let temp = try SkillCheckout()
             checkout = temp
-            (candidate, actualSource) = try await temp.fetch(source)
+            (candidate, actualSource) = try await temp.fetch(source, local: skill.directory, index: index)
         } else { throw SkillFailure(L10n.tr("请选择来源。", "Choose a source.")) }
 
         guard let manifest = SkillManifest(directory: candidate),
@@ -206,10 +272,26 @@ enum SkillUpdater {
         let after = try snapshot(candidate)
         let changes = Set(before.keys).union(after.keys).sorted().compactMap { path -> SkillChange? in
             guard before[path] != after[path] else { return nil }
-            return SkillChange(path: path, old: before[path] != nil, new: after[path] != nil)
+            var change = SkillChange(path: path, old: before[path] != nil, new: after[path] != nil)
+            if let lhs = before[path], let rhs = after[path], !path.hasSuffix("/") {
+                if lhs.split(separator: ":").last == rhs.split(separator: ":").last {
+                    change.permissionsOnly = true
+                } else if lhs.split(separator: ":").first == rhs.split(separator: ":").first,
+                          let a = normalizedText(skill.directory.appendingPathComponent(path)),
+                          let b = normalizedText(candidate.appendingPathComponent(path)) {
+                    change.lineEndingsOnly = a == b
+                }
+            }
+            return change
         }
         return SkillReview(skill: skill, source: actualSource, checkout: checkout, folder: candidate, manifest: manifest,
                            before: before, after: after, changes: changes)
+    }
+
+    private static func normalizedText(_ url: URL) -> Data? {
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 2_000_000,
+              let text = try? String(contentsOf: url, encoding: .utf8), !text.contains("\0") else { return nil }
+        return Data(text.replacingOccurrences(of: "\r\n", with: "\n").utf8)
     }
 
     static func lastBackup(for directory: URL) -> URL? {

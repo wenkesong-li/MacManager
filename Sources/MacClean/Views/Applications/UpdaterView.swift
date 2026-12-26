@@ -22,10 +22,7 @@ struct UpdaterView: View {
                     Button(L10n.tr("重新检查", "Recheck", "Проверить снова")) {
                         checkUpdates()
                     }
-                    .buttonStyle(SuperEllipseButtonStyle(
-                        gradient: ModuleTheme.applications.buttonGradient,
-                        size: CGSize(width: 112, height: 34)
-                    ))
+                    .buttonStyle(ToolActionStyle(.primary))
                 }
             }
             .padding(.horizontal, 24)
@@ -56,7 +53,7 @@ struct UpdaterView: View {
                                 .frame(width: 36, height: 36)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(update.app.name)
+                                Text(update.app.name).lineLimit(1).truncationMode(.middle).help(update.app.name)
                                     .font(.system(size: 13, weight: .medium))
                                 Text("\(update.currentVersion) → \(update.availableVersion ?? "?")")
                                     .font(.caption)
@@ -71,8 +68,7 @@ struct UpdaterView: View {
                                     .frame(width: 60)
                             } else {
                                 Button(L10n.tr("更新", "Update", "Обновить")) { startUpdate(update) }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
+                                    .buttonStyle(ToolActionStyle(.primary, compact: true))
                             }
                         }
                         .padding(.vertical, 6)
@@ -90,10 +86,7 @@ struct UpdaterView: View {
                     Button(L10n.tr("检查更新", "Check for Updates", "Проверить обновления")) {
                         checkUpdates()
                     }
-                    .buttonStyle(SuperEllipseButtonStyle(
-                        gradient: ModuleTheme.applications.buttonGradient,
-                        size: CGSize(width: 170, height: 44)
-                    ))
+                    .buttonStyle(ToolActionStyle(.primary))
                 }
                 Spacer()
             }

@@ -27,6 +27,7 @@ struct OptimizationView: View {
                     } label: {
                         Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
                     }
+                    .buttonStyle(ToolActionStyle(.secondary))
                     .help(L10n.tr("重新扫描启动项", "Rescan startup items", "Повторно проверить объекты автозапуска"))
                 }
             }
@@ -204,7 +205,7 @@ private struct ItemRow: View {
                     set: { onToggle($0) }
                 ))
                 .toggleStyle(.switch)
-                .controlSize(.small)
+                .accessibilityLabel(item.name)
             }
 
             // Folder button (right of toggle)
@@ -213,7 +214,7 @@ private struct ItemRow: View {
                     Image(systemName: "folder")
                         .font(.system(size: 11))
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(ToolIconStyle())
                 .help(L10n.tr("在 Finder 中查看配置文件", "Show config in Finder", "Показать файл конфигурации в Finder"))
             }
         }

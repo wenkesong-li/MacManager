@@ -196,9 +196,7 @@ struct DuplicatesView: View {
                 .padding(.horizontal, 40)
 
             Button(L10n.tr("取消", "Cancel", "Отмена")) { cancelScan() }
-                .buttonStyle(.bordered)
-                .tint(.primary)
-                .controlSize(.large)
+                .buttonStyle(ToolActionStyle(.secondary))
 
             Spacer()
         }

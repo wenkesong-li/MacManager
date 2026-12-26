@@ -24,10 +24,7 @@ struct MaintenanceView: View {
                 // disruption behind a single click. Only fire-and-forget
                 // safe tasks now; advanced ones require per-task consent.
                 Button(L10n.tr("运行安全任务", "Run Safe Tasks", "Запустить безопасные задачи")) { runSafeTasks() }
-                    .buttonStyle(SuperEllipseButtonStyle(
-                        gradient: ModuleTheme.performance.buttonGradient,
-                        size: CGSize(width: 120, height: 34)
-                    ))
+                    .buttonStyle(ToolActionStyle(.primary))
                     .disabled(MaintenanceTask.allCases.contains(where: isRunning))
             }
             .padding(.horizontal, 24)
@@ -113,13 +110,13 @@ struct MaintenanceView: View {
             } label: {
                 Image(systemName: task.severity == .advanced
                       ? "exclamationmark.triangle.fill"
-                      : "play.circle.fill")
-                    .font(.system(size: 20))
+                      : "play.fill")
+                    .font(.system(size: 14))
                     .foregroundStyle(task.severity == .advanced
                                      ? Color.orange.opacity(0.85)
                                      : Color.primary.opacity(0.6))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ToolIconStyle())
             .disabled(isRunning(task))
             .help(task.severity == .advanced
                   ? L10n.tr("可能带来持续数小时的影响——将打开确认窗口", "Has multi-hour side effects — opens a confirmation", "Может влиять на систему несколько часов — откроется окно подтверждения")

@@ -74,6 +74,7 @@ struct SystemJunkView: View {
             Button(L10n.tr("打开完全磁盘访问设置", "Open Full Disk Access Settings", "Открыть настройки доступа к диску")) {
                 PermissionManager.shared.openFullDiskAccessSettings()
             }
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -175,9 +176,7 @@ struct SystemJunkView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.primary.opacity(0.55))
             Button(L10n.tr("完成", "Done", "Готово")) { viewModel.reset() }
-                .buttonStyle(.bordered)
-                .tint(.primary)
-                .controlSize(.large)
+                .buttonStyle(ToolActionStyle(.primary))
             Spacer()
         }
     }
@@ -204,9 +203,7 @@ struct SystemJunkView: View {
             // boundaries, so a cancel halts the operation and produces a
             // partial CleanResult (which the .done state shows honestly).
             Button(L10n.tr("取消", "Cancel", "Отмена")) { viewModel.cancelCleaning() }
-                .buttonStyle(.bordered)
-                .tint(.primary)
-                .controlSize(.large)
+                .buttonStyle(ToolActionStyle(.secondary))
             Text(L10n.tr("取消后会先完成当前一组。", "Cancelling finishes the current group first.", "При отмене текущая группа сначала завершится."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -350,15 +347,11 @@ struct SystemJunkView: View {
                     } label: {
                         Label(L10n.tr("查看日志", "View Log", "Журнал"), systemImage: "doc.text.magnifyingglass")
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.primary)
-                    .controlSize(.large)
+                    .buttonStyle(ToolActionStyle(.secondary))
                     .help(L10n.tr("打开活动日志，查看每个错误并复制详情用于反馈问题", "Open the activity log to see every error and copy details for a bug report", "Откройте журнал действий, чтобы просмотреть каждую ошибку и скопировать сведения для отчёта о проблеме"))
                 }
                 Button(L10n.tr("完成", "Done", "Готово")) { viewModel.reset() }
-                    .buttonStyle(.bordered)
-                    .tint(.primary)
-                    .controlSize(.large)
+                    .buttonStyle(ToolActionStyle(.primary))
             }
             Spacer()
         }

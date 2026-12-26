@@ -17,7 +17,7 @@ struct ProtectionSearch: View {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ToolIconStyle())
                 .accessibilityLabel(L10n.tr("清空", "Clear", "Очистить"))
             }
             Text("\(visible) / \(total)")

@@ -163,6 +163,7 @@ struct SettingsPageView: View {
                     Button(L10n.tr("重试安装", "Retry Installation", "Повторить установку")) {
                         selfUpdater.retryInstallation()
                     }
+                    .buttonStyle(ToolActionStyle(.primary))
                 }
             } else {
                 Toggle(L10n.tr("自动检查更新", "Automatically check for updates", "Автоматически проверять обновления"),
@@ -194,11 +195,13 @@ struct SettingsPageView: View {
             Button(L10n.tr("检查更新", "Check for Updates", "Проверить обновления")) {
                 selfUpdater.checkForUpdates()
             }
+            .buttonStyle(ToolActionStyle(.primary))
             .disabled(!selfUpdater.canCheckForUpdates || selfUpdater.isPreparingInstallation)
         } else {
             switch updateState {
             case .idle:
                 Button(L10n.tr("检查更新", "Check for Updates", "Проверить обновления")) { startUpdateCheck() }
+                    .buttonStyle(ToolActionStyle(.primary))
             case .checking:
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
@@ -216,6 +219,7 @@ struct SettingsPageView: View {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Button(L10n.tr("重试", "Retry", "Повторить")) { startUpdateCheck() }
+                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 }
             }
         }
@@ -238,13 +242,14 @@ struct SettingsPageView: View {
                 } label: {
                     Label(L10n.tr("复制", "Copy", "Скопировать"), systemImage: "doc.on.doc")
                 }
+                .buttonStyle(ToolActionStyle(.secondary, compact: true))
             }
         } else {
             HStack {
                 Text(L10n.tr("发现版本 \(version)。", "Version \(version) is available.", "Доступна версия \(version)."))
                 Spacer()
                 Button(L10n.tr("查看发布页", "View Release", "Открыть страницу релиза")) { NSWorkspace.shared.open(url) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(ToolActionStyle(.primary))
             }
         }
     }
@@ -486,22 +491,15 @@ struct SettingsPageView: View {
                         ForEach(filteredLanguages, id: \.name) { lang in
                             // One toggle covers every folder variant of the
                             // language (e.g. "fr.lproj" + legacy "French.lproj").
-                            HStack {
-                                Text(lang.name)
-                                Spacer()
-                                Toggle(lang.name, isOn: Binding(
-                                    get: { lang.lprojs.allSatisfy { keptLanguages.contains($0) } },
-                                    set: { on in
-                                        if on { keptLanguages.formUnion(lang.lprojs) }
-                                        else { lang.lprojs.forEach { keptLanguages.remove($0) } }
-                                        LanguagePreferences.userKept = keptLanguages
-                                    }
-                                ))
-                                .toggleStyle(.switch)
-                                .controlSize(.small)
-                                .labelsHidden()
-                            }
-                            .padding(.vertical, 5)
+                            Toggle(lang.name, isOn: Binding(
+                                get: { lang.lprojs.allSatisfy { keptLanguages.contains($0) } },
+                                set: { on in
+                                    if on { keptLanguages.formUnion(lang.lprojs) }
+                                    else { lang.lprojs.forEach { keptLanguages.remove($0) } }
+                                    LanguagePreferences.userKept = keptLanguages
+                                }
+                            ))
+                            .toggleStyle(ToolRowToggleStyle())
                             .padding(.trailing, 6)
                             Divider().opacity(0.5)
                         }
@@ -541,7 +539,7 @@ struct SettingsPageView: View {
                             excludedFolders = FolderExclusionPreferences.paths
                             exclusionError = nil
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(ToolActionStyle(.destructive, compact: true))
                     }
                 }
             }
@@ -549,6 +547,7 @@ struct SettingsPageView: View {
             Button(L10n.tr("添加文件夹…", "Add Folder…", "Добавить папку…")) {
                 addExcludedFolder()
             }
+            .buttonStyle(ToolActionStyle(.secondary))
 
             if let exclusionError {
                 Label(exclusionError, systemImage: "exclamationmark.triangle.fill")
@@ -629,11 +628,12 @@ struct SettingsPageView: View {
             if bazaarHasKey {
                 HStack {
                     Button(MalwareStrings.updateNow) { updateMalwareBazaar() }
+                        .buttonStyle(ToolActionStyle(.primary))
                         .disabled(bazaarUpdating)
                     if bazaarUpdating { ProgressView().controlSize(.small) }
                     Spacer()
                     Button(MalwareStrings.removeKey, role: .destructive) { removeMalwareBazaarKey() }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(ToolActionStyle(.destructive, compact: true))
                         .disabled(bazaarUpdating)
                 }
             } else {
@@ -649,11 +649,12 @@ struct SettingsPageView: View {
                             bazaarMessage = MalwareStrings.keySaveFailed
                         }
                     }
+                    .buttonStyle(ToolActionStyle(.primary))
                     .disabled(bazaarKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 if let signup = MalwareBazaarFeed.authKeySignupURL {
                     Button(MalwareStrings.getKey) { NSWorkspace.shared.open(signup) }
-                        .buttonStyle(.link)
+                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 }
             }
 
@@ -748,6 +749,8 @@ struct SettingsPageView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

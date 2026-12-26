@@ -27,6 +27,7 @@ struct AppPermissionsView: View {
                 } label: {
                     Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
                 }
+                .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading)
                 .help(L10n.tr("重新读取权限列表", "Reload the permission list", "Заново прочитать список разрешений"))
             }
@@ -144,7 +145,7 @@ struct AppPermissionsView: View {
             Button(L10n.tr("在系统设置中打开", "Open in System Settings", "Открыть в Системных настройках")) {
                 client.openSettings(for: grant.permission)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
         }
         .padding(.vertical, 6)
     }
@@ -210,8 +211,7 @@ struct AppPermissionsView: View {
                 Button(L10n.tr("在系统设置中打开", "Open in System Settings", "Открыть в Системных настройках")) {
                     client.openFullDiskAccessSettings()
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.regular)
+                .buttonStyle(ToolActionStyle(.primary))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

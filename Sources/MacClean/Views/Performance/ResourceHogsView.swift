@@ -209,9 +209,7 @@ private struct ResourceHogRowView: View {
 
             if row.canQuit {
                 Button(L10n.tr("退出", "Quit", "Завершить"), action: onQuit)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(.red)
+                    .buttonStyle(ToolActionStyle(.destructive, compact: true))
             } else {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 10))

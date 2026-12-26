@@ -35,6 +35,7 @@ struct DiskHogsView: View {
                 } label: {
                     Label(DiskHogsText.refresh, systemImage: "arrow.clockwise")
                 }
+                .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading || isWorking)
             }
             .padding(.horizontal, 24)
@@ -137,12 +138,15 @@ struct DiskHogsView: View {
                             )) {
                                 dockerRowLabel(row)
                             }
+                            .toggleStyle(ToolRowToggleStyle())
+                            .disabled(isWorking)
                         } else {
                             // Volumes: information only, never selectable.
                             lockedRow(dockerRowLabel(row))
                         }
                     }
                     Button(DiskHogsText.pruneButton) { confirmingPrune = true }
+                        .buttonStyle(ToolActionStyle(.destructive))
                         .disabled(selectedDocker.isEmpty || isWorking)
                 }
             } header: {
@@ -190,6 +194,7 @@ struct DiskHogsView: View {
                               detail: runtimeDetail(runtime))
                 }
                 Button(DiskHogsText.deleteButton) { confirmingDelete = true }
+                    .buttonStyle(ToolActionStyle(.destructive))
                     .disabled(selectedSim.isEmpty || isWorking)
             } header: {
                 Label(DiskHogsText.xcodeSection, systemImage: "iphone.gen3")
@@ -213,6 +218,8 @@ struct DiskHogsView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .toggleStyle(ToolRowToggleStyle())
+        .disabled(isWorking)
     }
 
     private func runtimeDetail(_ runtime: SimulatorRuntime) -> String {

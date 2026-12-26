@@ -20,7 +20,7 @@ struct CleanupPermissionsView: View {
                     Button(L10n.tr("打开完全磁盘访问设置", "Open Full Disk Access Settings", "Открыть настройки доступа к диску")) {
                         PermissionManager.shared.openFullDiskAccessSettings()
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonStyle(ToolActionStyle(.primary)).controlSize(.large)
                 }
                 .padding(16).toolSurface()
 
@@ -65,7 +65,7 @@ struct CleanupPermissionsButton: View {
                 HStack {
                     Spacer()
                     Button(L10n.tr("完成", "Done", "Готово")) { isPresented = false }
-                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(ToolActionStyle(.primary)).keyboardShortcut(.defaultAction)
                 }
                 .padding()
             }

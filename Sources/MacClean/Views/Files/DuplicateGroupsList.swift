@@ -70,8 +70,7 @@ struct DuplicateGroupsList: View {
                 if allExpanded { expanded.removeAll() }
                 else { expanded = Set(groups.map(\.id)) }
             }
-            .buttonStyle(.link)
-            .font(.system(size: 11))
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -112,47 +111,44 @@ private struct DuplicateGroupHeaderRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Button(action: onToggleExpand) {
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 18)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(group.original.name)
-
-            // Select-all for this set's removable copies.
             Toggle(isOn: Binding(get: { allExtrasSelected }, set: { _ in onToggleAll() })) {
                 EmptyView()
             }
             .toggleStyle(.checkbox)
             .labelsHidden()
-            .accessibilityLabel(group.original.name)
+            .accessibilityLabel(L10n.tr("选择所有副本", "Select all copies") + " " + group.original.name)
 
-            HStack(spacing: 8) {
-                Image(systemName: "plus.square.on.square")
-                    .foregroundStyle(.secondary)
-                Text(group.original.name)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+            // Only the checkbox changes the selection. The rest of the
+            // header (including the whitespace) expands the group.
+            Button(action: onToggleExpand) {
+                HStack(spacing: 8) {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18)
+                    Image(systemName: "plus.square.on.square")
+                        .foregroundStyle(.secondary)
+                    Text(group.original.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Text(L10n.tr("\(group.copyCount) 个副本", "\(group.copyCount) copies", "\(group.copyCount) \(L10n.russianPlural(group.copyCount, one: "копия", few: "копии", many: "копий"))"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Text(L10n.tr("可节省 \(group.formattedWastedSpace)", "saves \(group.formattedWastedSpace)", "можно освободить \(group.formattedWastedSpace)"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fontWeight(.medium)
+                        .monospacedDigit()
+                }
+                .padding(.vertical, 9)
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
-            .onTapGesture { onToggleExpand() }
-
-            Spacer()
-
-            Text(L10n.tr("\(group.copyCount) 个副本", "\(group.copyCount) copies", "\(group.copyCount) \(L10n.russianPlural(group.copyCount, one: "копия", few: "копии", many: "копий"))"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Text(L10n.tr("可节省 \(group.formattedWastedSpace)", "saves \(group.formattedWastedSpace)", "можно освободить \(group.formattedWastedSpace)"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fontWeight(.medium)
-                .monospacedDigit()
+            .buttonStyle(.plain)
+            .accessibilityHint(isExpanded ? L10n.tr("折叠", "Collapse") : L10n.tr("展开", "Expand"))
         }
-        .padding(.vertical, 8)
     }
 }
 
@@ -212,43 +208,32 @@ private struct DuplicateCopyRow: View {
     let onToggle: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            // Visual only — the whole row is the hit target (onTapGesture),
-            // so hit-testing here is disabled to avoid a double toggle.
-            Toggle(isOn: Binding(get: { isSelected }, set: { _ in })) {
-                EmptyView()
-            }
-            .toggleStyle(.checkbox)
-            .labelsHidden()
-            .allowsHitTesting(false)
-            .frame(width: 20)
-
-            Image(systemName: item.isDirectory ? "folder.fill" : "doc.on.doc")
-                .foregroundStyle(.secondary)
-                .frame(width: 20)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(item.url.deletingLastPathComponent().path(percentEncoded: false))
-                    .font(.caption2)
+        Toggle(isOn: Binding(get: { isSelected }, set: { _ in onToggle() })) {
+            HStack(spacing: 10) {
+                Image(systemName: item.isDirectory ? "folder.fill" : "doc.on.doc")
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.head)
+                    .frame(width: 20)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(item.url.deletingLastPathComponent().path(percentEncoded: false))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                }
+
+                Spacer()
+
+                Text(item.formattedSize)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
             }
-
-            Spacer()
-
-            Text(item.formattedSize)
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.secondary)
+            .padding(.vertical, 4)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(isSelected ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 9))
-        .contentShape(Rectangle())
-        .onTapGesture { onToggle() }
+        .toggleStyle(ToolRowToggleStyle())
         .contextMenu {
             Button(L10n.tr("在 Finder 中显示", "Reveal in Finder", "Показать в Finder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([item.url])

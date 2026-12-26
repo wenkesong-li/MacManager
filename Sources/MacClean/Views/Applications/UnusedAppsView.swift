@@ -21,6 +21,7 @@ struct UnusedAppsView: View {
                 } label: {
                     Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
                 }
+                .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading)
             }
             .padding(.horizontal, 24)
@@ -85,37 +86,44 @@ struct UnusedAppsView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(apps) { app in
-                        HStack(spacing: 12) {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
-                                .resizable()
-                                .frame(width: 34, height: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(app.name)
-                                        .font(.system(size: 13, weight: .medium))
-                                    if app.runsInBackground {
-                                        Text(L10n.tr("后台", "Background", "Фоновое"))
-                                            .font(.system(size: 10))
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 1)
-                                            .background(.orange.opacity(0.2))
-                                            .clipShape(Capsule())
+                        Button {
+                            appState.openUninstaller(forAppPath: app.path)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
+                                    .resizable()
+                                    .frame(width: 34, height: 34)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(app.name)
+                                            .font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                                        if app.runsInBackground {
+                                            Text(L10n.tr("后台", "Background", "Фоновое"))
+                                                .font(.system(size: 10))
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1)
+                                                .background(.orange.opacity(0.2))
+                                                .clipShape(Capsule())
+                                        }
                                     }
+                                    Text(subtitle(for: app))
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.secondary)
                                 }
-                                Text(subtitle(for: app))
-                                    .font(.system(size: 11))
+                                Spacer()
+                                Text(FileSizeFormatter.format(app.totalBytes))
+                                    .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(.secondary)
+                                Image(systemName: "chevron.forward").foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            Text(FileSizeFormatter.format(app.totalBytes))
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.secondary)
-                            Button(L10n.tr("卸载…", "Uninstall…", "Удалить…")) {
-                                appState.openUninstaller(forAppPath: app.path)
-                            }
-                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 9)
+                            .padding(.horizontal, 12)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.vertical, 6)
+                        .listRowInsets(EdgeInsets())
+                        .buttonStyle(.plain)
+                        .help(L10n.tr("在卸载器中查看关联文件", "Review associated files in the uninstaller"))
                     }
                     .listStyle(.inset)
                     .scrollContentBackground(.hidden)

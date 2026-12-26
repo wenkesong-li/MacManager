@@ -22,7 +22,8 @@ struct FileHandlerView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(ToolIconStyle())
+                    .accessibilityLabel(L10n.tr("清除搜索", "Clear search"))
                 }
                 Spacer()
                 Button(action: {
@@ -32,13 +33,13 @@ struct FileHandlerView: View {
                     Image(systemName: "clock.arrow.circlepath")
                         .font(.system(size: 12))
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(ToolIconStyle())
                 .help(L10n.tr("版本历史", "Version history", "История версий"))
                 Button(action: { viewModel.loadHandlers() }) {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12))
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(ToolIconStyle())
                 .help(L10n.tr("刷新", "Refresh", "Обновить"))
             }
             .padding(.horizontal, 16)
@@ -111,7 +112,8 @@ struct FileHandlerView: View {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(ToolIconStyle())
+                .accessibilityLabel(L10n.tr("关闭", "Close"))
             }
             .padding()
 
@@ -171,7 +173,7 @@ private struct BackupRowView: View {
                 Text(L10n.tr("还原", "Restore", "Восстановить"))
                     .font(.system(size: 12))
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
             .disabled(isRestoring)
         }
         .padding(.vertical, 6)
@@ -260,7 +262,7 @@ private struct HandlerRowView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.red)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(ToolIconStyle(destructive: true))
             .help(L10n.tr("删除此关联（自动备份当前版本）", "Remove (auto-backup created)", "Удалить связь (резервная копия создастся автоматически)"))
         }
         .padding(.vertical, 6)

@@ -158,7 +158,7 @@ public struct FileListView: View {
                 deselectAllButton
             }
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(ToolActionStyle(.secondary, compact: true))
         .font(.caption)
         .disabled(results.isEmpty)
     }
@@ -198,10 +198,7 @@ public struct FileListView: View {
                 Label(L10n.tr("核对所选", "Review selection", "Проверить выбор"), systemImage: "checklist")
             }
             .disabled(selectedItems.isEmpty)
-            .controlSize(.small)
-            Image(systemName: "arrow.up.arrow.down")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
             Menu {
                 Picker(L10n.tr("排序方式", "Sort by", "Сортировать по"), selection: $sort) {
                     ForEach(FileListSort.allCases, id: \.self) { option in
@@ -210,11 +207,10 @@ public struct FileListView: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                Text(sort.label)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Label(sort.label, systemImage: "arrow.up.arrow.down")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
             .fixedSize()
         }
     }
@@ -261,11 +257,12 @@ private struct SelectionReview: View {
                     Button {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
                     } label: { Image(systemName: "folder") }
+                    .buttonStyle(ToolIconStyle())
                     .help(L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder"))
                     Button(L10n.tr("取消勾选", "Deselect", "Снять выбор")) {
                         selection.remove(url)
                     }
-                }.buttonStyle(.borderless).padding(.vertical, 4)
+                }.buttonStyle(ToolActionStyle(.secondary, compact: true)).padding(.vertical, 4)
             }
             .overlay {
                 if loading { ProgressView() }
@@ -275,7 +272,7 @@ private struct SelectionReview: View {
             }
             HStack {
                 Spacer()
-                Button(L10n.tr("完成", "Done", "Готово")) { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(L10n.tr("完成", "Done", "Готово")) { dismiss() }.buttonStyle(ToolActionStyle(.primary)).keyboardShortcut(.defaultAction)
             }
         }
         .padding(22).frame(width: 580, height: 440)

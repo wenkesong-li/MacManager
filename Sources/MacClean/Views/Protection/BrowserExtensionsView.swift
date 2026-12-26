@@ -29,6 +29,7 @@ struct BrowserExtensionsView: View {
                 } label: {
                     Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
                 }
+                .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading || isWorking)
             }
             .padding(.horizontal, 24)
@@ -134,7 +135,7 @@ struct BrowserExtensionsView: View {
             Button(actionLabel(for: ext)) {
                 pending = ext
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(ToolActionStyle(ext.origin == .user ? .destructive : .secondary, compact: true))
             .disabled(isWorking)
         }
         .padding(.vertical, 7)

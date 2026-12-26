@@ -50,10 +50,7 @@ struct SpaceLensView: View {
             }
             if !isScanning && rootNode != nil {
                 Button(L10n.tr("扫描", "Scan", "Сканировать")) { startScan() }
-                    .buttonStyle(SuperEllipseButtonStyle(
-                        gradient: ModuleTheme.files.buttonGradient,
-                        size: CGSize(width: 90, height: 34)
-                    ))
+                    .buttonStyle(ToolActionStyle(.primary))
             }
         }
         .padding(.horizontal, 24)
@@ -66,11 +63,11 @@ struct SpaceLensView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
                         Button { nav.up(); startScan() } label: { Image(systemName: "chevron.up") }
-                            .buttonStyle(.plain).foregroundStyle(.primary.opacity(0.8))
+                            .buttonStyle(ToolIconStyle())
                             .disabled(!nav.canGoUp)
                             .help(L10n.tr("上一级", "Up one level", "На уровень выше"))
                         Button { nav.home(); startScan() } label: { Image(systemName: "house") }
-                            .buttonStyle(.plain).foregroundStyle(.primary.opacity(0.8))
+                            .buttonStyle(ToolIconStyle())
                             .disabled(!nav.canGoUp)
                             .help(L10n.tr("返回起点", "Back to start", "Вернуться в начало"))
 
@@ -79,9 +76,7 @@ struct SpaceLensView: View {
                                 nav.navigate(to: url)
                                 startScan()
                             }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.primary.opacity(0.7))
-                            .font(.system(size: 12))
+                            .buttonStyle(ToolActionStyle(.secondary, compact: true))
 
                             if url != nav.breadcrumbs.last {
                                 Image(systemName: "chevron.right")
@@ -122,8 +117,7 @@ struct SpaceLensView: View {
                     nav.cancelPendingNavigation()
                     isScanning = false
                 }
-                .buttonStyle(.bordered)
-                .tint(.primary)
+                .buttonStyle(ToolActionStyle(.secondary))
                 .controlSize(.large)
             }
             Spacer()
@@ -182,29 +176,41 @@ struct SpaceLensView: View {
         List(treemapRects) { item in
             let node = item.node
             HStack(spacing: 12) {
-                Image(systemName: node.isDirectory ? "folder.fill" : "doc.fill")
-                    .font(.title3).foregroundStyle(color(for: node.fileTypeCategory))
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(node.name).lineLimit(1).truncationMode(.middle)
-                    ProgressView(value: Double(node.size), total: Double(max(1, rootNode?.size ?? 0)))
-                        .tint(color(for: node.fileTypeCategory))
-                        .accessibilityHidden(true)
-                }
-                Text(node.formattedSize).monospacedDigit().fixedSize()
-                if node.isDirectory {
-                    Button {
+                Button {
+                    if node.isDirectory {
                         nav.drillInto(node.url)
                         startScan()
-                    } label: { Image(systemName: "chevron.forward.circle") }
-                        .help(L10n.tr("打开文件夹", "Open folder", "Открыть папку"))
+                    } else {
+                        NSWorkspace.shared.activateFileViewerSelecting([node.url])
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: node.isDirectory ? "folder.fill" : "doc.fill")
+                            .font(.title3).foregroundStyle(color(for: node.fileTypeCategory))
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(node.name).lineLimit(1).truncationMode(.middle)
+                            ProgressView(value: Double(node.size), total: Double(max(1, rootNode?.size ?? 0)))
+                                .tint(color(for: node.fileTypeCategory))
+                                .accessibilityHidden(true)
+                        }
+                        Text(node.formattedSize).monospacedDigit().fixedSize()
+                        if node.isDirectory {
+                            Image(systemName: "chevron.forward")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .help(node.url.path(percentEncoded: false))
                 Button { NSWorkspace.shared.activateFileViewerSelecting([node.url]) } label: {
                     Image(systemName: "magnifyingglass")
-                }.help(L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder"))
+                }
+                .buttonStyle(ToolIconStyle())
+                .help(L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder"))
             }
-            .buttonStyle(.borderless)
-            .padding(.vertical, 6)
-            .help(node.url.path(percentEncoded: false))
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
@@ -267,7 +273,7 @@ struct SpaceLensView: View {
                     .padding(4)
                 }
             }
-            .position(x: item.rect.midX, y: item.rect.midY)
+            .contentShape(Rectangle())
             .onTapGesture {
                 if item.node.isDirectory {
                     nav.drillInto(item.node.url)
@@ -275,6 +281,7 @@ struct SpaceLensView: View {
                 }
             }
             .help(item.node.name + " · " + item.node.formattedSize + " · " + item.node.fileTypeCategory.label)
+            .position(x: item.rect.midX, y: item.rect.midY)
     }
 
     private var legend: some View {

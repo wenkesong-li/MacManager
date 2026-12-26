@@ -23,6 +23,7 @@ struct CleanHistoryView: View {
                 } label: {
                     Label(L10n.tr("清除历史", "Clear History", "Очистить историю"), systemImage: "trash.slash")
                 }
+                .buttonStyle(ToolIconStyle(destructive: true))
                 .disabled(sessions.isEmpty || isRestoring)
                 .labelStyle(.iconOnly)
                 .help(L10n.tr("清除历史", "Clear History", "Очистить историю"))
@@ -31,6 +32,7 @@ struct CleanHistoryView: View {
                 } label: {
                     Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
                 }
+                .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isRestoring)
             }
             .padding(.horizontal, 24)
@@ -46,34 +48,42 @@ struct CleanHistoryView: View {
                 } else {
                     List(sessions) { session in
                         HStack(spacing: 14) {
-                            Image(systemName: "clock.arrow.circlepath")
-                                .font(.title3).foregroundStyle(.teal)
-                                .frame(width: 38, height: 38)
-                                .background(.teal.opacity(0.12), in: Circle())
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(session.date.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.system(size: 13, weight: .medium))
-                                Text("\(Self.itemCount(session.items.count)) · \(FileSizeFormatter.format(session.totalBytes))")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                                if session.isPartial {
-                                    Label(L10n.tr("部分可恢复", "Partly restorable", "Восстанавливается частично"),
-                                          systemImage: "exclamationmark.triangle")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(.orange)
+                            Button { details = session } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                        .font(.title3).foregroundStyle(.teal)
+                                        .frame(width: 38, height: 38)
+                                        .background(.teal.opacity(0.12), in: Circle())
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(session.date.formatted(date: .abbreviated, time: .shortened))
+                                            .font(.system(size: 13, weight: .medium))
+                                        Text("\(Self.itemCount(session.items.count)) · \(FileSizeFormatter.format(session.totalBytes))")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(.secondary)
+                                        if session.isPartial {
+                                            Label(L10n.tr("部分可恢复", "Partly restorable", "Восстанавливается частично"),
+                                                  systemImage: "exclamationmark.triangle")
+                                                .font(.system(size: 11))
+                                                .foregroundStyle(.orange)
+                                        }
+                                    }
+                                    Spacer()
                                 }
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
                             }
-                            Spacer()
+                            .buttonStyle(.plain)
+                            .disabled(isRestoring)
+                            .help(L10n.tr("查看文件", "View files", "Файлы"))
                             Button(L10n.tr("查看文件", "View files", "Файлы")) { details = session }
-                                .buttonStyle(.borderless)
+                                .buttonStyle(ToolActionStyle(.secondary, compact: true))
                                 .disabled(isRestoring)
                             Button(L10n.tr("恢复", "Restore", "Восстановить")) {
                                 pendingRestore = session
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(ToolActionStyle(.primary, compact: true))
                             .disabled(isRestoring)
                         }
-                        .padding(.vertical, 8)
                         .monospacedDigit()
                     }
                     .listStyle(.inset)
@@ -113,6 +123,7 @@ struct CleanHistoryView: View {
                 HStack {
                     Spacer()
                     Button(L10n.tr("完成", "Done", "Готово")) { details = nil }
+                        .buttonStyle(ToolActionStyle(.primary))
                         .keyboardShortcut(.defaultAction)
                 }
             }

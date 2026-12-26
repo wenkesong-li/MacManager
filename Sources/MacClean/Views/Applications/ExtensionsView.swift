@@ -21,6 +21,7 @@ struct ExtensionsView: View {
                 } label: {
                     Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
                 }
+                .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading || isRemoving)
                 .help(L10n.tr("重新读取扩展列表", "Reload the extension list", "Заново прочитать список расширений"))
             }
@@ -157,7 +158,7 @@ struct ExtensionsView: View {
                 Button(L10n.tr("打开 Safari 设置", "Open Safari Settings", "Открыть настройки Safari")) {
                     client.openSafariSettings()
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(ToolActionStyle(.secondary, compact: true))
             }
         }
     }
@@ -191,6 +192,7 @@ struct ExtensionsView: View {
                 HStack(spacing: 6) {
                     Text(item.name)
                         .font(.system(size: 13, weight: .medium))
+                        .lineLimit(2).truncationMode(.middle).help(item.name)
                     if item.election == .enabled {
                         Text(L10n.tr("已启用", "On", "Вкл."))
                             .font(.system(size: 10, weight: .semibold))
@@ -208,7 +210,10 @@ struct ExtensionsView: View {
                     .lineLimit(1)
             }
             Spacer()
-            actions(for: item)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { actions(for: item) }.fixedSize()
+                VStack(alignment: .trailing, spacing: 6) { actions(for: item) }
+            }
         }
         .padding(.vertical, 6)
     }
@@ -220,24 +225,23 @@ struct ExtensionsView: View {
             Button(L10n.tr("打开设置", "Open Settings", "Открыть настройки")) {
                 client.openSafariSettings()
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
             if let host = item.hostAppPath {
                 Button(L10n.tr("显示宿主应用", "Show Host App", "Показать приложение")) {
                     client.revealInFinder(host)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(ToolActionStyle(.secondary, compact: true))
             }
         } else {
             Button(L10n.tr("在 Finder 中显示", "Reveal in Finder", "Показать в Finder")) {
                 client.revealInFinder(item.path)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
             if action == .trash {
                 Button(L10n.tr("移除", "Remove", "Удалить")) {
                     pendingRemove = item
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.red)
+                .buttonStyle(ToolActionStyle(.destructive, compact: true))
                 .disabled(isRemoving)
             }
         }

@@ -323,9 +323,10 @@ public struct SidebarView: View {
         .padding(.trailing, 14)
         .overlay(alignment: .trailing) {
             if HomeTools.items(homeTools).contains(item) {
-                Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary)
+                Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary).allowsHitTesting(false)
             }
         }
+        .contentShape(Rectangle())
         .contextMenu {
             if item != .smartScan {
                 Button(HomeTools.toggleTitle(item, homeTools)) {

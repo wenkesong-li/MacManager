@@ -39,6 +39,7 @@ struct StorageHome: View {
                     Text(SidebarItem.smartScan.title).font(.largeTitle.bold())
                     Spacer()
                     Button { refresh += 1 } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(ToolIconStyle())
                         .accessibilityLabel(L10n.tr("刷新磁盘容量", "Refresh disk space", "Обновить данные диска"))
                         .disabled(loading)
                         .help(L10n.tr("刷新磁盘容量", "Refresh disk space", "Обновить данные диска"))
@@ -52,7 +53,7 @@ struct StorageHome: View {
                 }
                 .padding(24)
                 .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 24))
-                .overlay { RoundedRectangle(cornerRadius: 24).stroke(.primary.opacity(0.08)) }
+                .overlay { RoundedRectangle(cornerRadius: 24).stroke(.primary.opacity(0.08)).allowsHitTesting(false) }
                 .shadow(color: .black.opacity(0.045), radius: 14, y: 6)
                 HStack {
                     Text(L10n.tr("常用工具", "Pinned tools", "Избранное")).font(.title3.bold())
@@ -64,14 +65,14 @@ struct StorageHome: View {
                                 set: { if $0 != HomeTools.items(tools).contains(item) { HomeTools.toggle(item, in: &tools) } }
                             ))
                         }
-                        .padding(24)
-                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 24))
-                .overlay { RoundedRectangle(cornerRadius: 24).stroke(.primary.opacity(0.08)) }
-                .shadow(color: .black.opacity(0.045), radius: 14, y: 6)
+                        Divider()
                         Button(L10n.tr("恢复默认", "Restore defaults", "По умолчанию")) { tools = HomeTools.defaults }
                     } label: {
                         Label(L10n.tr("编辑", "Edit", "Изменить"), systemImage: "slider.horizontal.3")
-                    }.fixedSize()
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    .fixedSize()
                 }
                 if tools.isEmpty {
                     Text(L10n.tr("点编辑添加常用工具", "Choose Edit to pin tools", "Добавьте инструменты через меню"))
@@ -136,7 +137,7 @@ struct StorageHome: View {
             Button(action: startScan) {
                 Label(L10n.tr("开始扫描", "Start scan", "Сканировать"), systemImage: "sparkle.magnifyingglass")
                     .frame(maxWidth: .infinity)
-            }.buttonStyle(.borderedProminent).controlSize(.large).tint(.indigo)
+            }.buttonStyle(ToolActionStyle(.primary))
             Text(L10n.tr("扫描后选择要清理的文件", "Review files before cleaning", "Выберите файлы после проверки"))
                 .font(.callout).foregroundStyle(.secondary)
         }.monospacedDigit()

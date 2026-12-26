@@ -32,6 +32,7 @@ struct WiFiNetworksView: View {
                 } label: {
                     Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
                 }
+                .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading || isForgetting)
                 .help(L10n.tr("重新读取已保存的网络", "Reload saved networks", "Заново прочитать сохранённые сети"))
             }
@@ -73,12 +74,12 @@ struct WiFiNetworksView: View {
                             Button(L10n.tr("显示全部所选网络", "Reveal selected networks", "Показать выбранные сети")) {
                                 query = ""
                             }
+                            .buttonStyle(ToolActionStyle(.secondary))
                         } else {
                             Button(L10n.tr("忘记所选", "Forget Selected", "Забыть выбранные")) {
                                 pendingForget = selectedNetworks
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.red)
+                            .buttonStyle(ToolActionStyle(.destructive))
                             .disabled(selected.isEmpty || isLoading || isForgetting)
                         }
                     }
@@ -124,30 +125,30 @@ struct WiFiNetworksView: View {
 
     private func networkRow(_ net: PreferredWiFiNetwork) -> some View {
         let checked = selected.contains(net.id)
-        return HStack(spacing: 12) {
-            Toggle(net.ssid, isOn: Binding(
-                get: { selected.contains(net.id) },
-                set: { on in
-                    if on { selected.insert(net.id) }
-                    else { selected.remove(net.id) }
-                }
-            ))
-            .toggleStyle(.checkbox)
-            .labelsHidden()
-            Image(systemName: "wifi")
-                .foregroundStyle(checked ? Color.red : Color.accentColor)
-                .frame(width: 32, height: 32)
-                .background((checked ? Color.red : Color.accentColor).opacity(0.12), in: Circle())
-            Text(net.ssid)
-                .font(.headline)
-                .lineLimit(2)
-                .help(net.ssid)
-            Spacer()
-            Text(net.device)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+        return Toggle(isOn: Binding(
+            get: { selected.contains(net.id) },
+            set: { on in
+                if on { selected.insert(net.id) }
+                else { selected.remove(net.id) }
+            }
+        )) {
+            HStack(spacing: 12) {
+                Image(systemName: "wifi")
+                    .foregroundStyle(checked ? Color.red : Color.accentColor)
+                    .frame(width: 32, height: 32)
+                    .background((checked ? Color.red : Color.accentColor).opacity(0.12), in: Circle())
+                Text(net.ssid)
+                    .font(.headline)
+                    .lineLimit(2)
+                    .help(net.ssid)
+                Spacer()
+                Text(net.device)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 4)
         }
-        .padding(.vertical, 6)
+        .toggleStyle(ToolRowToggleStyle())
     }
 
     private var selectedNetworks: [PreferredWiFiNetwork] {

@@ -57,8 +57,7 @@ struct ShredderView: View {
                         self.result = nil
                         filesToShred = []
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.primary)
+                    .buttonStyle(ToolActionStyle(.primary))
                 }
             } else if isProcessing {
                 ProgressView(L10n.tr("正在粉碎文件...", "Shredding files...", "Уничтожение файлов..."))
@@ -71,9 +70,7 @@ struct ShredderView: View {
                     modePicker
                     if !filesToShred.isEmpty {
                         Button(actionTitle) { confirmErase = true }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            .tint(eraseMode == .standard ? Color.accentColor : Color.red)
+                            .buttonStyle(ToolActionStyle(.destructive))
                     }
                 }
                 .padding(.horizontal, 24)
@@ -139,10 +136,7 @@ struct ShredderView: View {
             Text(L10n.tr("拖入文件或文件夹", "Drop files or folders here", "Перетащите файлы или папки сюда"))
                 .font(.title3.weight(.semibold))
             Button(L10n.tr("选择文件", "Select Files", "Выбрать файлы")) { selectFiles() }
-                .buttonStyle(SuperEllipseButtonStyle(
-                    gradient: ModuleTheme.files.buttonGradient,
-                    size: CGSize(width: 140, height: 40)
-                ))
+                .buttonStyle(ToolActionStyle(.primary))
         }
         .frame(maxWidth: .infinity, minHeight: 185, maxHeight: 270)
         .background(.cyan.opacity(dropActive ? 0.16 : 0.04), in: RoundedRectangle(cornerRadius: 22))
@@ -166,7 +160,7 @@ struct ShredderView: View {
                     .font(.headline)
                 Spacer()
                 Button(L10n.tr("取消全选", "Deselect All", "Снять всё")) { filesToShred = [] }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
             }.padding(14)
             Divider()
             List(filesToShred, id: \.self) { url in
@@ -185,7 +179,7 @@ struct ShredderView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ToolIconStyle())
                     .help(L10n.tr("取消选择", "Deselect", "Снять выбор"))
                 }.padding(.vertical, 4)
             }

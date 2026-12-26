@@ -11,6 +11,7 @@ struct UninstallerView: View {
     @State private var selectedFiles: Set<URL> = []
     @State private var isLoading = true
     @State private var isLoadingFiles = false
+    @State private var associationTask: Task<Void, Never>?
     @State private var isUninstalling = false
     @State private var isResetting = false
     @State private var appPendingUninstall: AppInfo?
@@ -28,6 +29,8 @@ struct UninstallerView: View {
         var label: String { L10n.tr(rawValue) }
     }
 
+    private var busy: Bool { isUninstalling || isResetting }
+
     private let discovery = AppDiscovery()
     private let pathFinder = AppPathFinder()
     private let safetyGuard = SafetyGuard()
@@ -40,7 +43,7 @@ struct UninstallerView: View {
         if layoutDirection == .rightToLeft {
             HStack(spacing: 0) {
                 appList
-                    .frame(minWidth: 240, idealWidth: 300, maxWidth: 340)
+                    .frame(minWidth: 185, idealWidth: 265, maxWidth: 300)
                 Divider()
                 detailPane
                     .frame(maxWidth: .infinity)
@@ -48,8 +51,9 @@ struct UninstallerView: View {
         } else {
             HSplitView {
                 appList
-                    .frame(minWidth: 240)
+                    .frame(minWidth: 185, idealWidth: 275, maxWidth: 332)
                 detailPane
+                    .frame(minWidth: 300)
             }
         }
     }
@@ -58,7 +62,7 @@ struct UninstallerView: View {
     private var detailPane: some View {
         if let app = selectedApp {
             appDetailView(app)
-                .frame(minWidth: 280)
+                .frame(minWidth: 280, maxWidth: .infinity)
         } else {
             VStack {
                 Spacer()
@@ -103,7 +107,7 @@ struct UninstallerView: View {
                         .textFieldStyle(.plain)
                     if !searchText.isEmpty {
                         Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain)
+                            .buttonStyle(ToolIconStyle())
                             .accessibilityLabel(L10n.tr("清除搜索", "Clear search", "Очистить поиск"))
                     }
                     Text(filteredApps.count, format: .number)
@@ -118,21 +122,31 @@ struct UninstallerView: View {
                     .labelsHidden()
                     .frame(width: 240)
                 }
+                .disabled(busy)
                 .padding(12)
                 .toolSurface()
                 .padding(.horizontal, 24)
                 .padding(.bottom, 12)
 
                 splitPanes
+                    .clipShape(RoundedRectangle(cornerRadius: 17))
                     .toolSurface()
                     .padding(.horizontal, 24)
                     .padding(.bottom, 24)
             }
         }
         .task { await loadApps() }
+        .onChange(of: filteredApps.map(\.id)) { _, visible in
+            if !busy, let current = selectedApp, !visible.contains(current.id) {
+                clearSelection()
+            }
+        }
         .onChange(of: appState.pendingUninstallerAppPath) { _, path in
             guard let path else { return }
             selectPendingApp(path: path)
+        }
+        .onChange(of: busy) { _, working in
+            if !working, let path = appState.pendingUninstallerAppPath { selectPendingApp(path: path) }
         }
         // Attached to the top-level body (not the conditionally-rendered
         // detail pane) so the confirmation can't be torn down mid-present
@@ -208,6 +222,7 @@ struct UninstallerView: View {
         List {
             ForEach(filteredApps) { app in
                 Button {
+                    guard selectedApp?.id != app.id else { return }
                     selectedApp = app
                     loadAssociatedFiles(for: app)
                 } label: {
@@ -219,6 +234,7 @@ struct UninstallerView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(app.name)
                                 .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1).truncationMode(.middle)
                             Text(app.formattedSize)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -235,11 +251,18 @@ struct UninstallerView: View {
                                 .clipShape(Capsule())
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 8)
+                    .background(selectedApp?.id == app.id ? Color.accentColor.opacity(0.16) : .clear,
+                                in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.vertical, 6)
-                .background(selectedApp?.id == app.id ? Color.accentColor.opacity(0.15) : .clear)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .listRowInsets(EdgeInsets())
+                .disabled(busy)
+                .help(app.name)
+                .accessibilityAddTraits(selectedApp?.id == app.id ? .isSelected : [])
             }
         }
         .listStyle(.inset)
@@ -261,55 +284,19 @@ struct UninstallerView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.name).font(.headline)
+                        .lineLimit(1).truncationMode(.middle).help(app.name)
                     Text(app.bundleIdentifier).font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle).help(app.bundleIdentifier)
                     if let version = app.version {
-                        Text("v\(version)").font(.caption2).foregroundStyle(.tertiary)
+                        Text("v\(version)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 Spacer()
-                Text(app.formattedSize).monospacedDigit().font(.headline)
+                Text(app.formattedSize).monospacedDigit().font(.headline).fixedSize()
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
-            HStack {
-                Spacer(minLength: 0)
-                if isUninstalling || isResetting {
-                    // In-progress feedback: the button is gone (can't be
-                    // re-tapped) and a spinner shows the work is happening.
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(isResetting
-                         ? L10n.tr("正在恢复默认…", "Resetting…", "Сброс…")
-                         : L10n.tr("正在卸载…", "Uninstalling…", "Удаление…"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                } else {
-                    if safetyGuard.isProtectedApp(app.bundleIdentifier) {
-                        Text(L10n.tr("受保护的系统应用——无法移除", "Protected system app — can't be removed", "Защищённое системное приложение — удалить нельзя"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.primary.opacity(0.6))
-                    } else {
-                        Button(L10n.tr("卸载", "Uninstall", "Удалить")) { appPendingUninstall = app }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.red)
-                            .controlSize(.small)
-                    }
-
-                    Button(L10n.tr("恢复默认", "Reset to Defaults", "Сбросить настройки")) {
-                        appPendingReset = app
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(AppReset.plan(app: app, associatedFiles: associatedFiles, selectedFiles: selectedFiles) == nil)
-                    .help(L10n.tr(
-                        "清除缓存、偏好设置和保存的状态，保留应用本身。",
-                        "Clears caches, preferences, and saved state. The app stays installed.",
-                        "Очищает кэш, настройки и сохранённое состояние. Само приложение остаётся."
-                    ))
-                }
-            }
-            .padding(.horizontal, 16)
+            appActions(app).padding(.horizontal, 16)
             Divider()
 
             if isLoadingFiles {
@@ -327,34 +314,32 @@ struct UninstallerView: View {
                     .padding(.horizontal)
 
                 List(associatedFiles) { file in
-                    HStack {
-                        Toggle("", isOn: Binding(
-                            get: { selectedFiles.contains(file.url) },
-                            set: { on in
-                                if on { selectedFiles.insert(file.url) }
-                                else { selectedFiles.remove(file.url) }
-                            }
-                        ))
-                        .toggleStyle(.checkbox)
-                        .labelsHidden()
-
-                        Image(systemName: file.isDirectory ? "folder" : "doc")
-                            .foregroundStyle(.secondary)
-                            .font(.system(size: 12))
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(file.name).font(.system(size: 12))
-                            Text(file.url.deletingLastPathComponent().path(percentEncoded: false))
-                                .font(.system(size: 10))
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
+                    Toggle(isOn: Binding(
+                        get: { selectedFiles.contains(file.url) },
+                        set: { on in
+                            if on { selectedFiles.insert(file.url) }
+                            else { selectedFiles.remove(file.url) }
                         }
-
-                        Spacer()
-                        Text(file.formattedSize)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                    )) {
+                        HStack(spacing: 8) {
+                            Image(systemName: file.isDirectory ? "folder" : "doc")
+                                .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(file.name).font(.callout).lineLimit(1).truncationMode(.middle)
+                                Text(file.url.deletingLastPathComponent().path(percentEncoded: false))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                    .lineLimit(1).truncationMode(.middle)
+                            }
+                            Spacer(minLength: 0)
+                            Text(file.formattedSize)
+                                .font(.caption.monospacedDigit()).fixedSize()
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 6)
                     }
+                    .toggleStyle(ToolRowToggleStyle())
+                    .help(file.url.path(percentEncoded: false))
+                    .disabled(busy)
                 }
                 .listStyle(.inset)
                 .scrollContentBackground(.hidden)
@@ -369,8 +354,60 @@ struct UninstallerView: View {
         }
     }
 
+    @ViewBuilder
+    private func appActions(_ app: AppInfo) -> some View {
+        if busy {
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(isResetting
+                     ? L10n.tr("正在恢复默认…", "Resetting…", "Сброс…")
+                     : L10n.tr("正在卸载…", "Uninstalling…", "Удаление…"))
+            }
+            .foregroundStyle(.secondary).frame(height: 34)
+        } else {
+            let protected = safetyGuard.isProtectedApp(app.bundleIdentifier)
+            let canReset = AppReset.plan(app: app, associatedFiles: associatedFiles, selectedFiles: selectedFiles) != nil
+            VStack(alignment: .leading, spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { actionButtons(app, protected: protected, canReset: canReset) }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .trailing, spacing: 6) { actionButtons(app, protected: protected, canReset: canReset) }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                if protected {
+                    Label(L10n.tr("系统保护的应用无法卸载。", "Protected system apps cannot be uninstalled."), systemImage: "lock")
+                } else if !isLoadingFiles && !canReset {
+                    Label(L10n.tr("未选中可重置的缓存、偏好设置或应用状态。", "No resettable caches, preferences or app state selected."), systemImage: "info.circle")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func actionButtons(_ app: AppInfo, protected: Bool, canReset: Bool) -> some View {
+        Button { appPendingReset = app } label: {
+            Label(L10n.tr("恢复默认", "Reset to Defaults", "Сбросить настройки"), systemImage: "arrow.counterclockwise")
+        }
+        .buttonStyle(ToolActionStyle(.secondary))
+        .disabled(isLoadingFiles || !canReset)
+        .help(L10n.tr(
+            "清除缓存、偏好设置和保存的状态，保留应用本身。",
+            "Clears caches, preferences, and saved state. The app stays installed.",
+            "Очищает кэш, настройки и сохранённое состояние. Само приложение остаётся."
+        ))
+        if !protected {
+            Button { appPendingUninstall = app } label: {
+                Label(L10n.tr("卸载", "Uninstall", "Удалить"), systemImage: "trash")
+            }
+            .buttonStyle(ToolActionStyle(.destructive))
+            .disabled(isLoadingFiles)
+        }
+    }
+
     private func resetToDefaults(_ app: AppInfo) {
-        guard !isResetting, !isUninstalling else { return }
+        guard !busy, !isLoadingFiles, selectedApp?.id == app.id else { return }
         guard let plan = AppReset.plan(
             app: app,
             associatedFiles: associatedFiles,
@@ -405,6 +442,7 @@ struct UninstallerView: View {
     }
 
     private func selectPendingApp(path: String) {
+        guard !isLoading, !busy else { return }
         // Consume the request either way, so a stale path (app removed since
         // Unused Apps listed it) can't select something on a later visit.
         appState.pendingUninstallerAppPath = nil
@@ -414,21 +452,41 @@ struct UninstallerView: View {
         selectedApp = match
         loadAssociatedFiles(for: match)
         filter = .all
+        searchText = ""
+    }
+
+    private func clearSelection() {
+        associationTask?.cancel()
+        associationTask = nil
+        selectedApp = nil
+        associatedFiles = []
+        selectedFiles = []
+        isLoadingFiles = false
     }
 
     private func loadAssociatedFiles(for app: AppInfo) {
+        associationTask?.cancel()
         isLoadingFiles = true
         associatedFiles = []
-        Task {
-            let files = pathFinder.findAssociatedFiles(for: app)
+        selectedFiles = []
+        let finder = pathFinder
+        associationTask = Task {
+            // Coalesce rapid row changes before walking large library folders.
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            let files = await Task.detached(priority: .userInitiated) {
+                finder.findAssociatedFiles(for: app)
+            }.value
+            guard !Task.isCancelled, selectedApp?.id == app.id else { return }
             associatedFiles = files
             selectedFiles = Set(files.map(\.url))
             isLoadingFiles = false
+            associationTask = nil
         }
     }
 
     private func uninstall(_ app: AppInfo) {
-        guard !isUninstalling else { return }   // ignore double-taps
+        guard !busy, !isLoadingFiles, selectedApp?.id == app.id else { return }
 
         // Build the validated plan. Refuses protected system apps (bundle-id
         // check that SafetyGuard.validatePath can't do) and routes the app
@@ -461,9 +519,8 @@ struct UninstallerView: View {
                     "Some items couldn't be removed while uninstalling \(app.name) (\(result.errors.count)). Check whether the app is still there and try again.")
             }
             await loadApps()
+            clearSelection()
             isUninstalling = false
-            selectedApp = nil
-            associatedFiles = []
         }
     }
 }

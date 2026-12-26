@@ -79,7 +79,7 @@ struct LogViewerView: View {
             } label: {
                 Label(L10n.tr("在 Finder 中显示", "Reveal in Finder", "Показать в Finder"), systemImage: "folder")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(ToolActionStyle(.secondary))
 
             Button {
                 copyAll()
@@ -87,14 +87,14 @@ struct LogViewerView: View {
                 Label(copied ? L10n.tr("已复制", "Copied", "Скопировано") : L10n.tr("复制全部", "Copy All", "Скопировать всё"),
                       systemImage: copied ? "checkmark" : "doc.on.doc")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(ToolActionStyle(.secondary))
             .disabled(displayedText.isEmpty)
             .help(L10n.tr("将当前内容复制到剪贴板，可粘贴到 GitHub issue 中", "Copy what you see to the clipboard — paste into a GitHub issue", "Скопировать показанный текст в буфер обмена для вставки в отчёт на GitHub"))
 
             Spacer()
 
             Button(L10n.tr("完成", "Done", "Готово")) { dismiss() }
-                .keyboardShortcut(.defaultAction)
+                .buttonStyle(ToolActionStyle(.primary)).keyboardShortcut(.defaultAction)
         }
         .padding(14)
     }
