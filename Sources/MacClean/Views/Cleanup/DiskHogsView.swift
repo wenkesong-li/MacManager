@@ -2,7 +2,6 @@ import SwiftUI
 import MacCleanKit
 
 struct DiskHogsView: View {
-    @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
     @State private var dockerState: DiskHogsClient.DockerState = .notInstalled
     @State private var dockerDiskImageSize: UInt64?
     @State private var selectedDocker: Set<DockerDiskCategory> = DockerPrune.defaultSelection
@@ -28,14 +27,9 @@ struct DiskHogsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(DiskHogsText.title)
-                        .font(.system(size: 22, weight: .bold))
-                    Text(DiskHogsText.subtitle)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.primary.opacity(0.6))
-                }
+                ToolHeader(item: .diskHogs, subtitle: DiskHogsText.subtitle)
                 Spacer()
+                if isWorking { ProgressView().controlSize(.small) }
                 Button {
                     startWork { await reload() }
                 } label: {
@@ -54,15 +48,14 @@ struct DiskHogsView: View {
                         Spacer()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if dockerState == .notInstalled && dockerDiskImageSize == nil
+                            && devices.isEmpty && runtimes.isEmpty && statusLines.isEmpty {
+                    ContentUnavailableView(DiskHogsText.nothingFound, systemImage: "internaldrive.fill")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
                         dockerSection
                         simulatorSection
-
-                        if dockerState == .notInstalled && dockerDiskImageSize == nil && devices.isEmpty && runtimes.isEmpty {
-                            Text(DiskHogsText.nothingFound)
-                                .foregroundStyle(.secondary)
-                        }
 
                         if !statusLines.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
@@ -76,13 +69,12 @@ struct DiskHogsView: View {
                         }
                     }
                     .listStyle(.inset)
+                    .scrollContentBackground(.hidden)
+                    .environment(\.defaultMinListRowHeight, 42)
+                    .padding(.horizontal, 8)
                 }
             }
-            .background {
-                if removeBackgroundColors { Color.clear }
-                else { Rectangle().fill(.ultraThinMaterial) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .toolSurface()
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
@@ -154,7 +146,8 @@ struct DiskHogsView: View {
                         .disabled(selectedDocker.isEmpty || isWorking)
                 }
             } header: {
-                Text(verbatim: "Docker")
+                Label("Docker", systemImage: "shippingbox.fill")
+                    .font(.headline).foregroundStyle(.blue)
             }
         }
     }
@@ -165,11 +158,11 @@ struct DiskHogsView: View {
     }
 
     private func infoLabel(title: String, note: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.system(size: 13, weight: .medium))
             Text(note)
-                .font(.system(size: 11))
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -187,7 +180,7 @@ struct DiskHogsView: View {
 
     @ViewBuilder private var simulatorSection: some View {
         if !devices.isEmpty || !runtimes.isEmpty {
-            Section(DiskHogsText.xcodeSection) {
+            Section {
                 ForEach(devices) { device in
                     simToggle(id: device.udid, title: device.name,
                               detail: DiskHogsText.unavailableSimulator + "  ·  " + device.runtimeDisplayName)
@@ -198,6 +191,9 @@ struct DiskHogsView: View {
                 }
                 Button(DiskHogsText.deleteButton) { confirmingDelete = true }
                     .disabled(selectedSim.isEmpty || isWorking)
+            } header: {
+                Label(DiskHogsText.xcodeSection, systemImage: "iphone.gen3")
+                    .font(.headline).foregroundStyle(.teal)
             }
         }
     }

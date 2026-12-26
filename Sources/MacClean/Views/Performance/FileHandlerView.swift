@@ -41,8 +41,8 @@ struct FileHandlerView: View {
                 .buttonStyle(.borderless)
                 .help(L10n.tr("刷新", "Refresh", "Обновить"))
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
 
             Divider()
 
@@ -56,8 +56,8 @@ struct FileHandlerView: View {
                 Spacer()
                 VStack(spacing: 12) {
                     Image(systemName: "doc.badge.gearshape")
-                        .font(.system(size: 32))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 40, weight: .light))
+                        .foregroundStyle(.secondary)
                     Text(L10n.tr("没有自定义的文件打开方式", "No custom file associations", "Нет пользовательских связей типов файлов"))
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
@@ -67,8 +67,8 @@ struct FileHandlerView: View {
                 Spacer()
                 VStack(spacing: 12) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 32))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 40, weight: .light))
+                        .foregroundStyle(.secondary)
                     Text(L10n.tr("没有找到匹配的结果", "No matching results", "Совпадений не найдено"))
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
@@ -85,6 +85,7 @@ struct FileHandlerView: View {
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
             }
         }
         .sheet(isPresented: $viewModel.showRestoreSheet) {
@@ -103,8 +104,8 @@ struct FileHandlerView: View {
     private var restoreSheet: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(L10n.tr("还原版本", "Restore Version", "Восстановить версию"))
-                    .font(.headline)
+                Label(L10n.tr("还原版本", "Restore Version", "Восстановить версию"), systemImage: "clock.arrow.circlepath")
+                    .font(.title3.weight(.semibold))
                 Spacer()
                 Button(action: { viewModel.showRestoreSheet = false }) {
                     Image(systemName: "xmark.circle.fill")
@@ -120,8 +121,8 @@ struct FileHandlerView: View {
                 VStack(spacing: 12) {
                     Spacer()
                     Image(systemName: "clock.badge.questionmark")
-                        .font(.system(size: 32))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 40, weight: .light))
+                        .foregroundStyle(.secondary)
                     Text(L10n.tr("没有可用的备份", "No backups available", "Нет доступных резервных копий"))
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
@@ -139,9 +140,10 @@ struct FileHandlerView: View {
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
             }
         }
-        .frame(width: 420, height: 320)
+        .frame(width: 480, height: 360)
     }
 }
 
@@ -172,7 +174,7 @@ private struct BackupRowView: View {
             .buttonStyle(.bordered)
             .disabled(isRestoring)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 6)
     }
 
     private var formattedDate: String {
@@ -207,12 +209,12 @@ private struct HandlerRowView: View {
             if let info = appInfo {
                 Image(nsImage: info.icon)
                     .resizable()
-                    .frame(width: 28, height: 28)
+                    .frame(width: 34, height: 34)
             } else {
                 Image(systemName: "app.dashed")
                     .font(.system(size: 20))
                     .foregroundStyle(.tertiary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 34, height: 34)
             }
 
             // File Type
@@ -223,12 +225,12 @@ private struct HandlerRowView: View {
 
                 if let ct = handler.contentType {
                     Text("UTI: \(ct)")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 } else if handler.urlScheme != nil {
                     Text(L10n.tr("URL Scheme", "URL Scheme", "URL-схема"))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -261,6 +263,6 @@ private struct HandlerRowView: View {
             .buttonStyle(.borderless)
             .help(L10n.tr("删除此关联（自动备份当前版本）", "Remove (auto-backup created)", "Удалить связь (резервная копия создастся автоматически)"))
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 6)
     }
 }

@@ -15,24 +15,48 @@ struct PrivacyView: View {
     @State private var timeFilter: PrivacyModule.TimeFilter = .allTime
 
     var body: some View {
-        ModuleContainerView(
-            title: L10n.tr("隐私清理", "Privacy", "Конфиденциальность"),
-            subtitle: L10n.tr("清理浏览器数据、历史记录、Cookie 和系统痕迹", "Clean browser data, history, cookies, and system traces", "Удаление данных браузеров, истории, файлов cookie и системных следов"),
-            theme: .protection,
-            emptyMessage: L10n.tr("未发现隐私痕迹", "No privacy traces found", "Следы активности не найдены"),
-            results: results,
-            selectedItems: $selectedItems,
-            isScanning: isScanning,
-            scanProgress: scanProgress,
-            scanPhase: scanPhase,
-            scanComplete: scanComplete,
-            completion: completion,
-            cleaning: cleaning,
-            onScan: scan,
-            onClean: clean,
-            onCancelClean: { cleanTask?.cancel() },
-            onReset: reset
-        )
+        VStack(spacing: 0) {
+            ModuleContainerView(
+                title: L10n.tr("隐私清理", "Privacy", "Конфиденциальность"),
+                subtitle: L10n.tr("检查浏览器缓存、Safari 历史记录和系统最近使用记录", "Review browser caches, Safari history and recent items", "Проверка кэша браузеров, истории Safari и недавних объектов"),
+                theme: .protection,
+                emptyMessage: L10n.tr("未发现隐私痕迹", "No privacy traces found", "Следы активности не найдены"),
+                results: results,
+                selectedItems: $selectedItems,
+                isScanning: isScanning,
+                scanProgress: scanProgress,
+                scanPhase: scanPhase,
+                scanComplete: scanComplete,
+                completion: completion,
+                cleaning: cleaning,
+                onScan: scan,
+                onClean: clean,
+                onCancelClean: { cleanTask?.cancel() },
+                onReset: reset
+            )
+
+            if !isScanning && !scanComplete && cleaning == nil && completion == nil && results.isEmpty {
+                let label = L10n.tr("文件修改时间", "Files modified", "Дата изменения")
+                ProtectionScope(
+                    symbol: "calendar", title: label,
+                    detail: L10n.tr(
+                        "按文件修改时间筛选。清理历史数据库会移除其中所有记录，包括更早的记录。",
+                        "Filters by file modification date. Removing a history database also removes older records inside it.",
+                        "Фильтр учитывает дату изменения файла. При удалении базы истории удаляются и старые записи в ней."
+                    )
+                ) {
+                    Picker(label, selection: $timeFilter) {
+                        Text(L10n.tr("不限时间", "Any time", "За всё время")).tag(PrivacyModule.TimeFilter.allTime)
+                        Text(L10n.tr("最近 24 小时", "Past 24 hours", "За 24 часа")).tag(PrivacyModule.TimeFilter.today)
+                        Text(L10n.tr("最近 7 天", "Past 7 days", "За 7 дней")).tag(PrivacyModule.TimeFilter.lastWeek)
+                        Text(L10n.tr("最近 30 天", "Past 30 days", "За 30 дней")).tag(PrivacyModule.TimeFilter.lastMonth)
+                        Text(L10n.tr("最近 365 天", "Past 365 days", "За 365 дней")).tag(PrivacyModule.TimeFilter.lastYear)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
+        }
         .onAppear {
             if let e = appState.scanResultsStore.entry(for: .privacy) {
                 results = e.results

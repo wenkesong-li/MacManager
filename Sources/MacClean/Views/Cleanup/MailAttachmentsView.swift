@@ -18,7 +18,10 @@ struct MailAttachmentsView: View {
     var body: some View {
         ModuleContainerView(
             title: L10n.tr("邮件附件", "Mail Attachments", "Почтовые вложения"),
-            subtitle: L10n.tr("查找来自邮件、Outlook 和 Spark 的缓存邮件附件", "Find cached email attachments from Mail, Outlook, and Spark", "Поиск кэшированных вложений в приложениях «Почта», Outlook и Spark"),
+            subtitle: L10n.tr(
+                "检查邮件、Outlook 和 Spark 的本地附件与缓存。清理前请另存需要保留的文件。",
+                "Review local attachments and caches from Mail, Outlook and Spark. Save files you need before cleanup.",
+                "Проверьте вложения и кэши Почты, Outlook и Spark. Сохраните нужные файлы перед очисткой."),
             theme: .cleanup,
             emptyMessage: L10n.tr("未找到附件", "No attachments found", "Вложения не найдены"),
             results: results,

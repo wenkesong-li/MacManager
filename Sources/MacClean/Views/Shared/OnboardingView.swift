@@ -22,15 +22,15 @@ struct OnboardingView: View {
             Spacer()
 
             // Step content
-            TabView(selection: $currentStep) {
-                welcomeStep.tag(0)
-                fdaStep.tag(1)
-                featuresStep.tag(2)
-                readyStep.tag(3)
+            Group {
+                switch currentStep {
+                case 0: welcomeStep
+                case 1: fdaStep
+                case 2: featuresStep
+                default: readyStep
+                }
             }
-            .tabViewStyle(.automatic)
-
-            Spacer()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Navigation
             HStack {
@@ -43,9 +43,9 @@ struct OnboardingView: View {
 
                 HStack(spacing: 6) {
                     ForEach(0..<4, id: \.self) { i in
-                        Circle()
-                            .fill(i == currentStep ? Color.accentColor : Color.secondary.opacity(0.3))
-                            .frame(width: 8, height: 8)
+                        Capsule()
+                            .fill(i == currentStep ? Color.indigo : Color.secondary.opacity(0.3))
+                            .frame(width: i == currentStep ? 22 : 7, height: 7)
                     }
                 }
 
@@ -63,14 +63,13 @@ struct OnboardingView: View {
         }
         // Keep the navigation visible; the permissions step scrolls inside
         // the available space for longer translations and smaller displays.
-        .frame(width: 600, height: 620)
+        .frame(width: 600, height: 600)
+        .background(GradientBackgroundView(theme: .smartScan))
     }
 
     private var welcomeStep: some View {
         VStack(spacing: 20) {
-            Image(systemName: "leaf.fill")
-                .font(.system(size: 60))
-                .foregroundStyle(.green)
+            ToolGlyph(item: .smartScan, size: 88).rotationEffect(.degrees(-8)).padding(16)
 
             Text(L10n.tr("欢迎使用 \(MCConstants.appName)", "Welcome to \(MCConstants.appName)", "Добро пожаловать в \(MCConstants.appName)"))
                 .font(.system(size: 28, weight: .bold))

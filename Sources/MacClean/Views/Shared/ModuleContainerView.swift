@@ -2,7 +2,7 @@ import SwiftUI
 import MacCleanKit
 
 struct ModuleContainerView: View {
-    @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
+    @Environment(AppState.self) private var appState
     let title: String
     let subtitle: String
     let theme: ModuleTheme
@@ -235,9 +235,9 @@ struct ModuleContainerView: View {
     private var emptyResultsView: some View {
         VStack(spacing: 20) {
             Spacer()
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(.primary.opacity(0.9))
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 64)).foregroundStyle(.teal.gradient)
+                .padding(18).background(.teal.opacity(0.10), in: Circle())
             Text(emptyMessage)
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.primary)
@@ -258,9 +258,9 @@ struct ModuleContainerView: View {
     private var permissionDeniedView: some View {
         VStack(spacing: 18) {
             Spacer()
-            Image(systemName: "lock.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(.primary.opacity(0.9))
+            Image(systemName: "lock.shield.fill")
+                .font(.system(size: 58)).foregroundStyle(.orange.gradient)
+                .padding(18).background(.orange.opacity(0.11), in: Circle())
             Text(L10n.tr("需要完全磁盘访问权限", "Full Disk Access needed", "Требуется полный доступ к диску"))
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.primary)
@@ -292,8 +292,8 @@ struct ModuleContainerView: View {
     private var resultsView: some View {
         VStack(spacing: 0) {
             HStack {
-                SizeDisplay(size: totalSelected, label: L10n.tr("已选择"))
-                    .foregroundStyle(.primary)
+                ToolHeader(item: SidebarItem.allCases.first { $0.title == title } ?? appState.selectedSidebarItem ?? .smartScan,
+                           subtitle: L10n.tr("已选择") + "  " + formattedSelectedSize)
                 Spacer()
                 Button(actionLabel ?? L10n.tr("清理", "Clean", "Очистить")) {
                     if confirmEmptyTrash {
@@ -351,11 +351,8 @@ struct ModuleContainerView: View {
                     FileListView(results: results, selectedItems: $selectedItems)
                 }
             }
-            .background {
-                if removeBackgroundColors { Color.clear }
-                else { Rectangle().fill(.ultraThinMaterial) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: 17))
+            .toolSurface()
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }

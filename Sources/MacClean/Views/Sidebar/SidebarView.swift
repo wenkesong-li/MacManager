@@ -42,11 +42,13 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
     // declaration order, keep pointing at the same modules)
     case cleanHistory = "清理历史"
 
+    case skills = "Skill 管理"
+
     // Footer (pinned below the list, not rendered in any section)
     case settings = "设置"
 
     public var id: String { rawValue }
-    public var title: String { L10n.tr(rawValue) }
+    public var title: String { self == .skills ? L10n.tr("Skill 管理", "Skills") : L10n.tr(rawValue) }
 
     /// Stable slug used in `macclean://module/<id>` deep links.
     public var deepLinkID: String {
@@ -73,6 +75,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         case .projectJunk: "project-junk"
         case .cleanHistory: "clean-history"
         case .unusedApps: "unused-apps"
+        case .skills: "skills"
         case .settings: "settings"
         }
     }
@@ -106,6 +109,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         case .projectJunk: "shippingbox"
         case .cleanHistory: "arrow.uturn.backward.circle"
         case .unusedApps: "app.badge.checkmark"
+        case .skills: "sparkles.rectangle.stack.fill"
         case .settings: "gearshape"
         }
     }
@@ -116,7 +120,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         case .systemJunk, .mailAttachments, .trashBins, .projectJunk, .diskHogs, .cleanHistory: .cleanup
         case .malwareRemoval, .privacy, .browserExtensions, .wifiNetworks, .appPermissions: .protection
         case .optimization, .maintenance: .performance
-        case .uninstaller, .unusedApps, .extensions, .updater: .applications
+        case .uninstaller, .unusedApps, .extensions, .updater, .skills: .applications
         case .spaceLens, .largeOldFiles, .duplicates, .shredder: .files
         case .settings: .settings
         }
@@ -124,7 +128,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
 
     public var section: SidebarSection {
         switch self {
-        case .smartScan: .main
+        case .smartScan, .skills: .main
         case .systemJunk, .mailAttachments, .trashBins, .projectJunk, .diskHogs, .cleanHistory: .cleanup
         case .malwareRemoval, .privacy, .browserExtensions, .wifiNetworks, .appPermissions: .protection
         case .optimization, .maintenance: .performance

@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import Combine
 import MacCleanKit
 
@@ -16,7 +17,7 @@ struct SpaceLensView: View {
     @State private var isScanning = false
     @State private var scanTask: Task<Void, Never>?
     @State private var nav = SpaceLensNavigation(root: MCConstants.home)
-    @State private var selectedVolume: URL = URL(filePath: "/")
+    @State private var showList = false
     @StateObject private var scanProgress = SpaceLensScanProgress()
 
     private let scanner = FileTreeScanner()
@@ -39,25 +40,15 @@ struct SpaceLensView: View {
 
     private var header: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.tr("空间透视", "Space Lens", "Карта диска"))
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(.primary)
-                HStack(spacing: 6) {
-                    Text(L10n.tr("可视化磁盘空间使用情况", "Visualize disk space usage", "Визуализация использования дискового пространства"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.primary.opacity(0.6))
-                    if !totalFormattedSize.isEmpty {
-                        Text("·")
-                            .foregroundStyle(.primary.opacity(0.3))
-                        Text(totalFormattedSize)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary.opacity(0.7))
-                    }
-                }
-            }
+            ToolHeader(item: .spaceLens, subtitle: nav.canGoUp ? nav.current.lastPathComponent : nav.current.path(percentEncoded: false))
+                .help(nav.current.path(percentEncoded: false))
             Spacer()
-            if !isScanning {
+            if !totalFormattedSize.isEmpty && !isScanning {
+                Text(totalFormattedSize)
+                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                    .monospacedDigit().fixedSize()
+            }
+            if !isScanning && rootNode != nil {
                 Button(L10n.tr("扫描", "Scan", "Сканировать")) { startScan() }
                     .buttonStyle(SuperEllipseButtonStyle(
                         gradient: ModuleTheme.files.buttonGradient,
@@ -137,24 +128,88 @@ struct SpaceLensView: View {
             }
             Spacer()
         } else if !treemapRects.isEmpty {
-            GeometryReader { geo in
-                VStack(spacing: 0) {
-                    treemapCanvas(containerSize: geo.size)
-                    legend
+            HStack(spacing: 12) {
+                Text(L10n.tr("按大小显示前 \(treemapRects.count) 项",
+                             "Showing the \(treemapRects.count) largest items",
+                             "Самые крупные объекты: \(treemapRects.count)"))
+                    .font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Picker(SidebarItem.spaceLens.title, selection: $showList) {
+                    Image(systemName: "rectangle.split.3x3")
+                        .accessibilityLabel(L10n.tr("矩形图", "Treemap", "Карта")).tag(false)
+                    Image(systemName: "list.bullet")
+                        .accessibilityLabel(L10n.tr("列表", "List", "Список")).tag(true)
+                }
+                .labelsHidden().pickerStyle(.segmented).frame(width: 82)
+            }
+            .padding(.horizontal, 24).padding(.bottom, 8)
+            if showList {
+                rankedItems
+            } else {
+                GeometryReader { geo in
+                    VStack(spacing: 0) {
+                        treemapCanvas(containerSize: geo.size)
+                        legend
+                    }
                 }
             }
+        } else if rootNode != nil {
+            ContentUnavailableView(
+                L10n.tr("没有可显示的文件", "No files to display", "Нет файлов для отображения"),
+                systemImage: "folder")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             Spacer()
-            VStack(spacing: 14) {
-                Image(systemName: "chart.pie")
-                    .font(.system(size: 44))
-                    .foregroundStyle(.primary.opacity(0.4))
-                Text(L10n.tr("点击“扫描”以可视化磁盘使用情况", "Click Scan to visualize disk usage", "Нажмите «Сканировать», чтобы увидеть распределение места на диске"))
-                    .font(.system(size: 14))
-                    .foregroundStyle(.primary.opacity(0.55))
-            }
+            VStack(spacing: 19) {
+                Image(systemName: "rectangle.split.3x3.fill")
+                    .font(.system(size: 76))
+                    .foregroundStyle(ModuleTheme.files.buttonGradient)
+                    .frame(width: 136, height: 136)
+                    .background(.cyan.opacity(0.09), in: Circle())
+                Text(L10n.tr("哪些文件占用了空间？", "What’s taking up space?", "Что занимает место?"))
+                    .font(.title.bold())
+                Text(L10n.tr("查看个人文件夹的空间分布，逐层查找大文件。",
+                             "Map your home folder and drill into folders to find large files.",
+                             "Проверьте домашнюю папку и найдите крупные файлы в подпапках."))
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                ScanButton(theme: .files, action: startScan).padding(.top, 6)
+            }.padding(.horizontal, 24)
             Spacer()
         }
+    }
+
+    private var rankedItems: some View {
+        List(treemapRects) { item in
+            let node = item.node
+            HStack(spacing: 12) {
+                Image(systemName: node.isDirectory ? "folder.fill" : "doc.fill")
+                    .font(.title3).foregroundStyle(color(for: node.fileTypeCategory))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(node.name).lineLimit(1).truncationMode(.middle)
+                    ProgressView(value: Double(node.size), total: Double(max(1, rootNode?.size ?? 0)))
+                        .tint(color(for: node.fileTypeCategory))
+                        .accessibilityHidden(true)
+                }
+                Text(node.formattedSize).monospacedDigit().fixedSize()
+                if node.isDirectory {
+                    Button {
+                        nav.drillInto(node.url)
+                        startScan()
+                    } label: { Image(systemName: "chevron.forward.circle") }
+                        .help(L10n.tr("打开文件夹", "Open folder", "Открыть папку"))
+                }
+                Button { NSWorkspace.shared.activateFileViewerSelecting([node.url]) } label: {
+                    Image(systemName: "magnifyingglass")
+                }.help(L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder"))
+            }
+            .buttonStyle(.borderless)
+            .padding(.vertical, 6)
+            .help(node.url.path(percentEncoded: false))
+        }
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .toolSurface()
+        .padding(.horizontal, 20).padding(.bottom, 20)
     }
 
     private func treemapCanvas(containerSize: CGSize) -> some View {
@@ -169,6 +224,7 @@ struct SpaceLensView: View {
                 treemapCell(item)
             }
         }
+        .frame(width: canvasWidth, height: canvasHeight)
         .padding(.horizontal, 20)
         .padding(.top, 10)
     }
@@ -193,9 +249,10 @@ struct SpaceLensView: View {
         let cat = item.node.fileTypeCategory
         let cellColor = color(for: cat)
 
-        return RoundedRectangle(cornerRadius: 4)
-            .fill(cellColor.opacity(0.7))
-            .frame(width: max(item.rect.width - 2, 0), height: max(item.rect.height - 2, 0))
+        return RoundedRectangle(cornerRadius: 7)
+            .fill(LinearGradient(colors: [cellColor.opacity(0.48), cellColor.opacity(0.22)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .frame(width: max(item.rect.width - 3, 0), height: max(item.rect.height - 3, 0))
             .overlay {
                 if item.rect.width > 60 && item.rect.height > 30 {
                     VStack(spacing: 2) {
@@ -217,19 +274,19 @@ struct SpaceLensView: View {
                     startScan()
                 }
             }
-            .help(item.node.name + " (" + item.node.fileTypeCategory.label + ")")
+            .help(item.node.name + " · " + item.node.formattedSize + " · " + item.node.fileTypeCategory.label)
     }
 
     private var legend: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
-                ForEach(FileTypeCategory.allCases, id: \.self) { cat in
+                ForEach(FileTypeCategory.allCases.filter { category in treemapRects.contains { $0.node.fileTypeCategory == category } }, id: \.self) { cat in
                     HStack(spacing: 4) {
                         RoundedRectangle(cornerRadius: 2)
                             .fill(color(for: cat))
                             .frame(width: 10, height: 10)
                         Text(cat.label)
-                            .font(.system(size: 10))
+                            .font(.callout)
                             .foregroundStyle(.primary.opacity(0.7))
                     }
                 }

@@ -8,7 +8,7 @@ struct CleanupPermissionsView: View {
         DirectionalScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 Label(L10n.tr("清理权限", "Cleanup permissions", "Разрешения для очистки"), systemImage: "lock.shield")
-                    .font(.title2.bold())
+                    .font(.title.bold()).symbolRenderingMode(.hierarchical)
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L10n.tr("完全磁盘访问权限", "Full Disk Access", "Полный доступ к диску"))
@@ -20,8 +20,9 @@ struct CleanupPermissionsView: View {
                     Button(L10n.tr("打开完全磁盘访问设置", "Open Full Disk Access Settings", "Открыть настройки доступа к диску")) {
                         PermissionManager.shared.openFullDiskAccessSettings()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).controlSize(.large)
                 }
+                .padding(16).toolSurface()
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.tr("管理员确认", "Administrator approval", "Подтверждение администратора"))

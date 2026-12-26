@@ -3,30 +3,24 @@ import SwiftUI
 import MacCleanKit
 
 struct AppPermissionsView: View {
-    @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
+    @State private var permissionFilter: PrivacyPermission?
     @State private var snapshot = AppPermissionsSnapshot(grants: [], listing: .loaded)
     @State private var isLoading = true
     private let client = AppPermissionsClient.live()
 
     private var apps: [AppPermissionApp] {
-        AppPermissionOverview.apps(from: snapshot.grants)
+        guard let permissionFilter else { return AppPermissionOverview.apps(from: snapshot.grants) }
+        return AppPermissionOverview.apps(from: snapshot.grants.filter { $0.permission == permissionFilter })
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("权限总览", "Permissions", "Обзор разрешений"))
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.primary)
-                    Text(L10n.tr(
-                        "按应用查看持有哪些隐私权限。这是只读列表——按钮会打开系统设置。本应用无法关闭权限。",
-                        "See which privacy grants each app holds. This list is read-only — buttons open System Settings. Mac Sai cannot turn a permission off.",
-                        "Смотрите, какие разрешения есть у каждого приложения. Список только для чтения — кнопки открывают Системные настройки. Это приложение не может выключить разрешение."
-                    ))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.primary.opacity(0.6))
-                }
+            HStack(spacing: 16) {
+                ToolHeader(item: .appPermissions, subtitle: L10n.tr(
+                    "查看每个应用的权限。更改权限请前往系统设置。",
+                    "Review each app’s permissions. Make changes in System Settings.",
+                    "Просматривайте разрешения приложений. Изменения доступны в Системных настройках."
+                ))
                 Spacer()
                 Button {
                     Task { await reload() }
@@ -39,28 +33,34 @@ struct AppPermissionsView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
 
-            Group {
+            VStack(spacing: 0) {
                 if isLoading {
-                    VStack(spacing: 12) {
-                        Spacer()
-                        ProgressView()
-                            .controlSize(.large)
-                            .tint(.primary)
-                        Text(L10n.tr("正在读取权限…", "Reading permissions…", "Чтение разрешений…"))
-                            .font(.system(size: 13))
-                            .foregroundStyle(.primary.opacity(0.6))
-                        Spacer()
-                    }
+                    ProtectionMessage(symbol: "lock.shield", text: L10n.tr("正在读取权限…", "Reading permissions…", "Чтение разрешений…"), loading: true)
                 } else {
+                    if snapshot.listing == .loaded {
+                        HStack(spacing: 12) {
+                            Picker(L10n.tr("筛选权限", "Filter permissions", "Фильтр разрешений"), selection: $permissionFilter) {
+                                Text(L10n.tr("全部权限", "All permissions", "Все разрешения")).tag(nil as PrivacyPermission?)
+                                ForEach(PrivacyPermission.allCases) { permission in
+                                    Text(permissionTitle(permission)).tag(Optional(permission))
+                                }
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                            Spacer()
+                            Text(grantCountLabel(apps.reduce(0) { $0 + $1.grants.count }))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(14)
+                        Divider()
+                    }
                     list
                 }
             }
-            .background {
-                if removeBackgroundColors { Color.clear }
-                else { Rectangle().fill(.ultraThinMaterial) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal, 20)
+            .clipShape(RoundedRectangle(cornerRadius: 17))
+            .toolSurface()
+            .padding(.horizontal, 24)
             .padding(.bottom, 20)
         }
         .task { await reload() }
@@ -81,7 +81,7 @@ struct AppPermissionsView: View {
                         "Приложения не показаны."
                     ))
                     .font(.system(size: 13))
-                    .foregroundStyle(.primary.opacity(0.4))
+                    .foregroundStyle(.secondary)
                     .listRowSeparator(.hidden)
                 } else {
                     ForEach(apps) { app in
@@ -93,6 +93,7 @@ struct AppPermissionsView: View {
             settingsJumpSection
         }
         .listStyle(.inset)
+        .scrollContentBackground(.hidden)
     }
 
     private func appSection(_ app: AppPermissionApp) -> some View {
@@ -104,7 +105,7 @@ struct AppPermissionsView: View {
             HStack(spacing: 8) {
                 Image(nsImage: icon(for: app))
                     .resizable()
-                    .frame(width: 18, height: 18)
+                    .frame(width: 26, height: 26)
                 Text(displayName(for: app))
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -118,8 +119,9 @@ struct AppPermissionsView: View {
     private func grantRow(_ grant: AppPermissionGrant) -> some View {
         HStack(spacing: 10) {
             Image(systemName: permissionIcon(grant.permission))
-                .foregroundStyle(.secondary)
-                .frame(width: 16)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 30, height: 30)
+                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(permissionTitle(grant.permission))
@@ -128,6 +130,8 @@ struct AppPermissionsView: View {
                         Text(L10n.tr("受限", "Limited", "Ограничено"))
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(.secondary.opacity(0.12), in: Capsule())
                     }
                 }
                 if let target = grant.indirectObjectIdentifier, !target.isEmpty {
@@ -142,7 +146,7 @@ struct AppPermissionsView: View {
             }
             .buttonStyle(.borderless)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 6)
     }
 
     private var settingsJumpSection: some View {
@@ -155,12 +159,14 @@ struct AppPermissionsView: View {
                         Label(permissionTitle(permission), systemImage: permissionIcon(permission))
                             .foregroundStyle(.primary)
                         Spacer()
-                        Text(L10n.tr("在系统设置中打开", "Open in System Settings", "Открыть в Системных настройках"))
-                            .font(.system(size: 12))
+                        Image(systemName: "arrow.up.forward")
                             .foregroundStyle(.secondary)
                     }
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help(L10n.tr("在系统设置中打开", "Open in System Settings", "Открыть в Системных настройках"))
             }
         } header: {
             Text(L10n.tr("在系统设置中打开类别", "Open a category in System Settings", "Открыть категорию в Системных настройках"))
@@ -178,10 +184,11 @@ struct AppPermissionsView: View {
 
     private var listingBanner: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(
+            Label(
                 snapshot.listing == .needsFullDiskAccess
                     ? L10n.tr("需要完全磁盘访问权限才能列出应用", "Full Disk Access needed to list apps", "Чтобы показать приложения, нужен полный доступ к диску")
-                    : L10n.tr("无法读取权限数据库", "Couldn't read the permission database", "Не удалось прочитать базу разрешений")
+                    : L10n.tr("无法读取权限数据库", "Couldn't read the permission database", "Не удалось прочитать базу разрешений"),
+                systemImage: "lock.trianglebadge.exclamationmark"
             )
             .font(.system(size: 13, weight: .semibold))
             Text(
@@ -204,11 +211,14 @@ struct AppPermissionsView: View {
                     client.openFullDiskAccessSettings()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.primary)
-                .controlSize(.small)
+                .controlSize(.regular)
             }
         }
-        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 13))
+        .padding(.vertical, 8)
+        .listRowSeparator(.hidden)
     }
 
     private func reload() async {

@@ -17,14 +17,7 @@ struct MaintenanceView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("维护", "Maintenance", "Обслуживание"))
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.primary)
-                    Text(L10n.tr("运行系统维护任务，让 Mac 保持健康", "Run system maintenance tasks to keep your Mac healthy", "Выполняйте задачи обслуживания, чтобы поддерживать Mac в хорошем состоянии"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.primary.opacity(0.6))
-                }
+                ToolHeader(item: .maintenance, subtitle: L10n.tr("运行系统维护任务，让 Mac 保持健康", "Run system maintenance tasks to keep your Mac healthy", "Выполняйте задачи обслуживания, чтобы поддерживать Mac в хорошем состоянии"))
                 Spacer()
                 // Was "Run All" — but blanket-running every task in this
                 // module hides hours-long Spotlight/Launch-Services
@@ -35,18 +28,18 @@ struct MaintenanceView: View {
                         gradient: ModuleTheme.performance.buttonGradient,
                         size: CGSize(width: 120, height: 34)
                     ))
+                    .disabled(MaintenanceTask.allCases.contains(where: isRunning))
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
 
             DirectionalScrollView {
-                LazyVStack(spacing: 6) {
-                    ForEach(MaintenanceTask.allCases) { task in
-                        taskRow(task)
-                    }
+                VStack(alignment: .leading, spacing: 20) {
+                    taskGroup(.safe, title: L10n.tr("安全任务", "Safe tasks", "Безопасные задачи"))
+                    taskGroup(.advanced, title: L10n.tr("需单独确认", "Individual confirmation required", "Отдельное подтверждение"))
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
             }
         }
         .alert(
@@ -70,28 +63,34 @@ struct MaintenanceView: View {
         }
     }
 
+    private func taskGroup(_ severity: MaintenanceTask.Severity, title: String) -> some View {
+        let tasks = MaintenanceTask.allCases.filter { $0.severity == severity }
+        return VStack(alignment: .leading, spacing: 9) {
+            Label(title, systemImage: severity == .safe ? "checkmark.shield" : "exclamationmark.triangle")
+                .font(.headline)
+                .foregroundStyle(severity == .safe ? Color.teal : Color.orange)
+            VStack(spacing: 0) {
+                ForEach(tasks) { task in
+                    if task != tasks.first { Divider().padding(.leading, 64) }
+                    taskRow(task)
+                }
+            }
+            .padding(.vertical, 4)
+            .toolSurface()
+        }
+    }
+
     private func taskRow(_ task: MaintenanceTask) -> some View {
         HStack(spacing: 12) {
             Image(systemName: task.icon)
-                .font(.system(size: 16))
-                .foregroundStyle(.primary.opacity(0.75))
-                .frame(width: 26)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(task.severity == .safe ? Color.teal : Color.orange)
+                .frame(width: 36, height: 36)
+                .background((task.severity == .safe ? Color.teal : Color.orange).opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(task.title)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.primary)
-                    if task.severity == .advanced {
-                        Text(L10n.tr("高级", "ADVANCED", "РАСШИРЕННАЯ"))
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.orange)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(.orange.opacity(0.15))
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
-                    }
-                }
+                Text(task.title).font(.headline)
                 if case .failed(let message) = taskStates[task] {
                     Text(message)
                         .font(.system(size: 11))
@@ -99,9 +98,9 @@ struct MaintenanceView: View {
                         .lineLimit(2)
                 } else {
                     Text(task.description)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.primary.opacity(0.45))
-                        .lineLimit(1)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -128,8 +127,7 @@ struct MaintenanceView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.primary.opacity(0.07))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+
     }
 
     @ViewBuilder

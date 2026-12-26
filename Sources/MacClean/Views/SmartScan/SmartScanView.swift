@@ -3,7 +3,6 @@ import MacCleanKit
 
 struct SmartScanView: View {
     @Environment(AppState.self) private var appState
-    @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
     @State private var scanState: SmartScanState = .idle
     @State private var completedModules: [CompletedModule] = []
     @State private var currentModuleName: String = ""
@@ -130,7 +129,7 @@ struct SmartScanView: View {
                         .frame(height: 6)
 
                     RoundedRectangle(cornerRadius: 3)
-                        .fill(.primary)
+                        .fill(ModuleTheme.smartScan.buttonGradient)
                         .frame(width: geo.size.width * progress, height: 6)
                         .animation(.easeInOut(duration: 0.3), value: progress)
                 }
@@ -149,18 +148,15 @@ struct SmartScanView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 20)
             }
-            .background {
-                if removeBackgroundColors { Color.clear }
-                else { Rectangle().fill(.ultraThinMaterial.opacity(0.5)) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: 17))
+            .toolSurface()
             .padding(.horizontal, 20)
 
             Button(L10n.tr("取消", "Cancel", "Отмена")) { cancelScan() }
                 .buttonStyle(.bordered)
                 .tint(.primary)
                 .controlSize(.large)
-                .padding(.bottom, 20)
+                .padding(.vertical, 14)
         }
     }
 
@@ -269,11 +265,8 @@ struct SmartScanView: View {
             // comfortably (issue #85), instead of a short fixed box.
             FileListView(results: cleanResults, selectedItems: $selectedItems, showsBulkSelection: true)
                 .frame(maxHeight: .infinity)
-                .background {
-                    if removeBackgroundColors { Color.clear }
-                    else { Rectangle().fill(.ultraThinMaterial) }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: 17))
+                .toolSurface()
                 .padding(.horizontal, 20)
 
             CleanupActionBar(

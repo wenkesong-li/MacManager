@@ -48,12 +48,17 @@ struct ContentView: View {
                     // blank) or previously visited (kept alive in the background).
                     if visited.contains(item) || item == appState.selectedSidebarItem {
                         let isSelected = item == appState.selectedSidebarItem
-                        moduleView(for: item)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .opacity(isSelected ? 1 : 0)
-                            .allowsHitTesting(isSelected)
-                            .accessibilityHidden(!isSelected)
-                            .environment(\.moduleIsSelected, isSelected)
+                        // A retained module must never enlarge the window's
+                        // minimum layout as more tools are opened.
+                        GeometryReader { bounds in
+                            moduleView(for: item)
+                                .frame(width: bounds.size.width, height: bounds.size.height)
+                                .environment(\.moduleIsSelected, isSelected)
+                        }
+                        .clipped()
+                        .opacity(isSelected ? 1 : 0)
+                        .allowsHitTesting(isSelected)
+                        .accessibilityHidden(!isSelected)
                     }
                 }
 
@@ -198,6 +203,8 @@ struct ContentView: View {
     @ViewBuilder
     private func moduleView(for item: SidebarItem) -> some View {
         switch item {
+        case .skills:
+            SkillsView()
         case .smartScan:
             SmartScanView()
         case .systemJunk:

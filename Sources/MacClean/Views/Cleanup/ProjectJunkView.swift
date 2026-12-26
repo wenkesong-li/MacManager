@@ -42,9 +42,9 @@ struct ProjectJunkView: View {
             return "\(rootURL.path(percentEncoded: false)) · \(noAutoSelect)"
         }
         return L10n.tr(
-            "选择项目文件夹（例如 ~/Code），查找 node_modules、venv、target、build 等可重建目录。",
-            "Choose a projects folder (e.g. ~/Code) to find regenerable folders like node_modules, venvs, target, and build.",
-            "Выберите папку с проектами (например ~/Code), чтобы найти восстанавливаемые каталоги вроде node_modules, venv, target и build."
+            "选择项目文件夹，查找 node_modules、venv、target、build 等可重建目录。扫描后手动勾选。",
+            "Choose a project folder to find node_modules, venvs, target and build directories. Select items manually.",
+            "Укажите папку для поиска node_modules, venv, target и build. Выбор вручную."
         )
     }
 

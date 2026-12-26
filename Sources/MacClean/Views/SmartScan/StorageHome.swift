@@ -58,7 +58,7 @@ struct StorageHome: View {
                     Text(L10n.tr("常用工具", "Pinned tools", "Избранное")).font(.title3.bold())
                     Spacer()
                     Menu {
-                        ForEach(SidebarItem.allCases.filter { $0.section != .main }) { item in
+                        ForEach(SidebarItem.allCases.filter { $0 != .smartScan && $0 != .settings }) { item in
                             Toggle(item.title, isOn: Binding(
                                 get: { HomeTools.items(tools).contains(item) },
                                 set: { if $0 != HomeTools.items(tools).contains(item) { HomeTools.toggle(item, in: &tools) } }

@@ -4,7 +4,6 @@ import MacCleanKit
 
 struct UnusedAppsView: View {
     @Environment(AppState.self) private var appState
-    @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
     @State private var horizon: UnusedAppHorizon = .sixMonths
     @State private var records: [UnusedAppRecord] = []
     @State private var isLoading = true
@@ -15,25 +14,8 @@ struct UnusedAppsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("未使用的应用", "Unused Apps", "Неиспользуемые приложения"))
-                        .font(.system(size: 22, weight: .bold))
-                    Text(L10n.tr(
-                        "按上次打开时间列出应用，并按占用空间排序。一键转到卸载器。",
-                        "Apps you have not opened recently, sorted by how much space they use. One click hands them to the Uninstaller.",
-                        "Приложения, которые давно не открывали, отсортированные по занятому месту. Одним нажатием можно перейти к удалению."
-                    ))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.primary.opacity(0.6))
-                }
+                ToolHeader(item: .unusedApps, subtitle: L10n.tr("按占用空间排序，选择应用可查看关联文件", "Sorted by disk space. Review associated files before uninstalling.", "По размеру. Проверьте файлы перед удалением."))
                 Spacer()
-                Picker(L10n.tr("时间", "Horizon", "Период"), selection: $horizon) {
-                    ForEach(UnusedAppHorizon.allCases) { h in
-                        Text(h.label).tag(h)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 260)
                 Button {
                     Task { await reload() }
                 } label: {
@@ -43,6 +25,25 @@ struct UnusedAppsView: View {
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
+
+            HStack(spacing: 12) {
+                Picker(L10n.tr("时间", "Horizon", "Период"), selection: $horizon) {
+                    ForEach(UnusedAppHorizon.allCases) { h in
+                        Text(h.label).tag(h)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 320)
+                Spacer(minLength: 8)
+                if !isLoading && !apps.isEmpty {
+                    Label(FileSizeFormatter.format(apps.reduce(UInt64(0)) { $0 + $1.totalBytes }),
+                          systemImage: "internaldrive")
+                        .font(.headline.monospacedDigit())
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 14)
 
             Group {
                 if isLoading {
@@ -58,6 +59,8 @@ struct UnusedAppsView: View {
                 } else if UnusedApps.usageDataUnavailable(in: records) {
                     VStack(spacing: 8) {
                         Spacer()
+                        Image(systemName: "magnifyingglass.circle")
+                            .font(.system(size: 44)).foregroundStyle(.secondary)
                         Text(L10n.tr("Spotlight 没有应用的使用记录", "Spotlight has no usage history for your apps", "В Spotlight нет истории использования приложений"))
                             .font(.system(size: 13, weight: .medium))
                         Text(L10n.tr(
@@ -73,8 +76,10 @@ struct UnusedAppsView: View {
                 } else if apps.isEmpty {
                     VStack {
                         Spacer()
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 44)).foregroundStyle(.teal)
                         Text(L10n.tr("没有符合条件的应用", "No unused apps in this window", "Нет неиспользуемых приложений за этот период"))
-                            .foregroundStyle(.primary.opacity(0.4))
+                            .font(.headline).foregroundStyle(.secondary)
                         Spacer()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -83,7 +88,7 @@ struct UnusedAppsView: View {
                         HStack(spacing: 12) {
                             Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
                                 .resizable()
-                                .frame(width: 28, height: 28)
+                                .frame(width: 34, height: 34)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
                                     Text(app.name)
@@ -110,18 +115,15 @@ struct UnusedAppsView: View {
                             }
                             .buttonStyle(.bordered)
                         }
-                        .padding(.vertical, 2)
+                        .padding(.vertical, 6)
                     }
                     .listStyle(.inset)
+                    .scrollContentBackground(.hidden)
                 }
             }
-            .background {
-                if removeBackgroundColors { Color.clear }
-                else { Rectangle().fill(.ultraThinMaterial) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
+            .toolSurface()
+            .padding(.horizontal, 24)
+            .padding(.bottom, 24)
         }
         .task { await reload() }
         .respondsToModuleShortcuts(onScan: { Task { await reload() } }, canScan: !isLoading)

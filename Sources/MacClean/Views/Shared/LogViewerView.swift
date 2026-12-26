@@ -16,12 +16,12 @@ struct LogViewerView: View {
         VStack(spacing: 0) {
             header
             Divider().opacity(0.2)
-            logBody
+            logBody.clipShape(RoundedRectangle(cornerRadius: 17)).toolSurface().padding(14)
             Divider().opacity(0.2)
             footer
         }
         .frame(minWidth: 640, idealWidth: 800, minHeight: 400, idealHeight: 540)
-        .background(Color(NSColor.windowBackgroundColor))
+        .background(GradientBackgroundView(theme: .settings))
         .onAppear { loadLog() }
     }
 
@@ -29,6 +29,7 @@ struct LogViewerView: View {
 
     private var header: some View {
         HStack(spacing: 14) {
+            ToolGlyph(item: .cleanHistory, size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.tr("活动日志", "Activity Log", "Журнал операций"))
                     .font(.system(size: 18, weight: .semibold))

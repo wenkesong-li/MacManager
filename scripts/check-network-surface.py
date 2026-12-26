@@ -28,6 +28,8 @@ APP_URLS = {
     "https://api.github.com/repos/iliyami/MacSai/releases/latest",
     "https://formulae.brew.sh/api/cask/mac-sai.json",
     "https://mb-api.abuse.ch/api/v1/",
+    # User-confirmed public skill source via GitHub; owner/repository validated in SkillCheckout.
+    "https://api.github.com/repos/", "https://raw.githubusercontent.com/",
     # These are user-initiated browser links, not background fetches.
     "https://auth.abuse.ch/", "https://buymeacoffee.com/iliyami",
     "https://buymeacoffee.com/iliyami/membership",
@@ -179,7 +181,7 @@ def main():
         except (ValueError, subprocess.CalledProcessError) as error:
             raise ValueError(f"{path}: {error}") from error
     print(f"Network-surface check passed: {len(binaries)} Mach-O files; all five Sparkle components checked.")
-    print("Dynamic destinations: configured signed appcast/notes/archives and user-requested other-app feeds.")
+    print("Dynamic destinations: configured signed appcast/notes/archives, user-requested other-app feeds and public GitHub skill files.")
     print("macOS certificate-revocation checks contact Apple through system trust services.")
 
 

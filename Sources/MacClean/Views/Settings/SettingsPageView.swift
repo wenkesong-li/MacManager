@@ -47,21 +47,66 @@ struct SettingsPageView: View {
         return selectable.filter { $0.name.localizedCaseInsensitiveContains(languageSearch) }
     }
 
-    var body: some View {
-        Form {
-            headerSection
-            generalSection
-            alertsSection
-            interfaceLanguageSection
-            appearanceSection
-            languageSection
-            excludedFoldersSection
-            malwareDatabasesSection
-            aboutSection
+    private enum Pane: CaseIterable {
+        case general, interface, cleanup, protection, about
+
+        var label: String {
+            switch self {
+            case .general: L10n.tr("通用", "General", "Основные")
+            case .interface: L10n.tr("界面", "Interface", "Интерфейс")
+            case .cleanup: L10n.tr("清理", "Cleanup", "Очистка")
+            case .protection: L10n.tr("防护", "Protection", "Защита")
+            case .about: L10n.tr("关于与更新", "About & updates", "О программе и обновления")
+            }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .frame(maxWidth: 680)
+    }
+
+    @State private var pane: Pane = .general
+
+    private var panePicker: some View {
+        Picker(SidebarItem.settings.title, selection: $pane) {
+            ForEach(Pane.allCases, id: \.self) { section in
+                Text(section.label).tag(section)
+            }
+        }
+        .labelsHidden()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ToolHeader(item: .settings, subtitle: "\(MCConstants.appName)  \(selfUpdater.installedVersion)")
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
+
+            ViewThatFits(in: .horizontal) {
+                panePicker.pickerStyle(.segmented).fixedSize(horizontal: true, vertical: false)
+                panePicker.pickerStyle(.menu)
+            }
+            .padding(.horizontal, 24)
+
+            Form {
+                switch pane {
+                case .general:
+                    generalSection
+                    alertsSection
+                case .interface:
+                    appearanceSection
+                    interfaceLanguageSection
+                case .cleanup:
+                    excludedFoldersSection
+                    languageSection
+                case .protection:
+                    malwareDatabasesSection
+                case .about:
+                    headerSection
+                    aboutSection
+                }
+            }
+            .id(pane)
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+        }
+        .frame(maxWidth: 820)
         .frame(maxWidth: .infinity)
         .onAppear {
             launchAtLogin = loginLauncher.refreshStatus()
@@ -83,7 +128,9 @@ struct SettingsPageView: View {
 
     private var headerSection: some View {
         Section {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(spacing: 12) {
+                Image(nsImage: NSApplication.shared.applicationIconImage)
+                    .resizable().frame(width: 56, height: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(MCConstants.appName)
                         .font(.title2.weight(.semibold))
@@ -383,7 +430,9 @@ struct SettingsPageView: View {
         Section(L10n.tr("外观", "Appearance", "Оформление")) {
             Picker(L10n.tr("主题", "Theme", "Тема"), selection: $appearanceRaw) {
                 ForEach(AppearanceMode.allCases) { mode in
-                    Text(mode.label).tag(mode.rawValue)
+                    Label(mode.label, systemImage: mode == .system ? "circle.lefthalf.filled" :
+                          (mode == .dark ? "moon.fill" : "sun.max.fill"))
+                        .tag(mode.rawValue)
                 }
             }
             .pickerStyle(.segmented)
@@ -431,8 +480,7 @@ struct SettingsPageView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                // Fixed-height scroll box: ~100 languages would otherwise
-                // stretch the page and push the About section out of reach.
+                // A fixed-height box keeps the long list of languages navigable.
                 DirectionalScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(filteredLanguages, id: \.name) { lang in

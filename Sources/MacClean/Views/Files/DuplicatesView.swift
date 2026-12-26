@@ -79,7 +79,7 @@ struct DuplicatesView: View {
                     resultsContent: {
                         AnyView(
                             VStack(spacing: 12) {
-                                Picker("", selection: $actionMode) {
+                                Picker(SidebarItem.duplicates.title, selection: $actionMode) {
                                     Text(L10n.tr("删除重复项", "Remove duplicates", "Удалить дубликаты"))
                                         .tag(DuplicatesActionMode.remove)
                                     Text(L10n.tr("合并", "Consolidate", "Объединить"))
@@ -101,8 +101,8 @@ struct DuplicatesView: View {
                                         "所选副本会被移到废纸篓，每组保留一个原件。",
                                         "Selected copies are moved to the Trash, one original is kept per group.",
                                         "Выбранные копии перемещаются в Корзину, в каждой группе остаётся один оригинал."))
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.primary.opacity(0.6))
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 20)
 
@@ -162,46 +162,20 @@ struct DuplicatesView: View {
     }
 
     private var idleView: some View {
-        VStack(spacing: 24) {
-            Spacer()
-
-            VStack(spacing: 10) {
-                Text(L10n.tr("重复文件", "Duplicates", "Дубликаты"))
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.primary)
-                Text(L10n.tr("使用渐进式 SHA-256 哈希检测\n查找重复文件", "Find duplicate files using progressive\nSHA-256 hash detection", "Поиск дубликатов с помощью поэтапного\nхеширования SHA-256"))
-                    .font(.system(size: 14))
-                    .foregroundStyle(.primary.opacity(0.65))
-                    .multilineTextAlignment(.center)
-            }
-
-            HStack(spacing: 10) {
-                Image(systemName: "clock.fill")
-                    .foregroundStyle(.yellow)
-                    .font(.system(size: 13))
-                Text(L10n.tr("大型个人目录可能需要几分钟扫描", "This scan may take several minutes on large home folders", "Сканирование большой домашней папки может занять несколько минут"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.primary.opacity(0.8))
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(.primary.opacity(0.1))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-
-            ScanButton(title: L10n.tr("扫描", "Scan", "Сканировать"), subtitle: L10n.tr("重复文件", "Duplicates", "Дубликаты"), theme: .files, action: scan)
-
-            Spacer()
-        }
+        ScanIntro(title: SidebarItem.duplicates.title,
+                  subtitle: L10n.tr(
+                    "按文件内容查重，每组保留一个原件。大型个人目录可能需要几分钟。",
+                    "Compare files by content and keep one original per group. Large home folders may take several minutes.",
+                    "Сравнение по содержимому с сохранением одного оригинала. Проверка большой папки может занять несколько минут."),
+                  theme: .files, action: scan)
     }
 
     private var scanningView: some View {
         VStack(spacing: 24) {
             Spacer()
 
-            ProgressView()
-                .controlSize(.large)
-                .tint(.primary)
-                .scaleEffect(1.4)
+            ToolGlyph(item: .duplicates, size: 68)
+            ProgressView().controlSize(.regular)
 
             VStack(spacing: 6) {
                 Text(scanPhase)

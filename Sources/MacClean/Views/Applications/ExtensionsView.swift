@@ -4,7 +4,6 @@ import MacCleanKit
 
 struct ExtensionsView: View {
     @Environment(AppState.self) private var appState
-    @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
     @State private var items: [ManagedExtension] = []
     @State private var isLoading = true
     @State private var isRemoving = false
@@ -15,18 +14,7 @@ struct ExtensionsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("扩展", "Extensions", "Расширения"))
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.primary)
-                    Text(L10n.tr(
-                        "查看第三方偏好设置面板、Internet 插件和 Safari 扩展。用户安装的面板和插件可移到废纸篓。",
-                        "Review third-party preference panes, Internet Plug-Ins, and Safari extensions. User-installed panes and plug-ins can go to the Trash.",
-                        "Просматривайте сторонние панели настроек, интернет-плагины и расширения Safari. Установленные пользователем панели и плагины можно переместить в Корзину."
-                    ))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.primary.opacity(0.6))
-                }
+                ToolHeader(item: .extensions, subtitle: L10n.tr("查看第三方偏好设置面板、Internet 插件和 Safari 扩展", "Review preference panes, Internet plug-ins and Safari extensions", "Панели настроек, интернет-плагины и расширения Safari"))
                 Spacer()
                 Button {
                     Task { await reload() }
@@ -54,17 +42,26 @@ struct ExtensionsView: View {
                     // Fill the card like the list does; otherwise the container
                     // shrinks to the text width instead of the fixed page width.
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if items.isEmpty {
+                    VStack(spacing: 16) {
+                        ToolGlyph(item: .extensions, size: 64)
+                        Text(L10n.tr(
+                            "未找到第三方扩展、插件或偏好设置面板。",
+                            "No third-party extensions, plug-ins, or preference panes found.",
+                            "Сторонние расширения, плагины и панели настроек не найдены."
+                        ))
+                        .font(.headline).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    }
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     list
                 }
             }
-            .background {
-                if removeBackgroundColors { Color.clear }
-                else { Rectangle().fill(.ultraThinMaterial) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
+            .toolSurface()
+            .padding(.horizontal, 24)
+            .padding(.bottom, 24)
         }
         .task { await reload() }
         .respondsToModuleShortcuts(
@@ -107,39 +104,26 @@ struct ExtensionsView: View {
 
     private var list: some View {
         List {
-            if items.isEmpty {
-                Text(L10n.tr(
-                    "未找到第三方扩展、插件或偏好设置面板。",
-                    "No third-party extensions, plug-ins, or preference panes found.",
-                    "Сторонние расширения, плагины и панели настроек не найдены."
-                ))
-                .font(.system(size: 13))
-                .foregroundStyle(.primary.opacity(0.4))
-                .listRowSeparator(.hidden)
-            } else {
-                // Only show a section that actually has items, so empty
-                // categories don't read as "the feature found nothing / is
-                // broken". The whole-empty case is handled above.
-                if items.contains(where: { $0.kind == .preferencePane }) {
-                    section(
-                        kind: .preferencePane,
-                        title: L10n.tr("偏好设置面板", "Preference Panes", "Панели настроек"),
-                        icon: "slider.horizontal.3"
-                    )
-                }
-                if items.contains(where: { $0.kind == .internetPlugin }) {
-                    section(
-                        kind: .internetPlugin,
-                        title: L10n.tr("Internet 插件", "Internet Plug-Ins", "Интернет-плагины"),
-                        icon: "puzzlepiece.extension"
-                    )
-                }
-                if items.contains(where: { $0.kind == .safariExtension }) {
-                    safariSection
-                }
+            if items.contains(where: { $0.kind == .preferencePane }) {
+                section(
+                    kind: .preferencePane,
+                    title: L10n.tr("偏好设置面板", "Preference Panes", "Панели настроек"),
+                    icon: "slider.horizontal.3"
+                )
+            }
+            if items.contains(where: { $0.kind == .internetPlugin }) {
+                section(
+                    kind: .internetPlugin,
+                    title: L10n.tr("Internet 插件", "Internet Plug-Ins", "Интернет-плагины"),
+                    icon: "puzzlepiece.extension"
+                )
+            }
+            if items.contains(where: { $0.kind == .safariExtension }) {
+                safariSection
             }
         }
         .listStyle(.inset)
+        .scrollContentBackground(.hidden)
     }
 
     private var safariSection: some View {
@@ -191,8 +175,10 @@ struct ExtensionsView: View {
                 }
             }
         } header: {
-            Label(title, systemImage: icon)
-                .font(.system(size: 13, weight: .semibold))
+            HStack {
+                Label(title, systemImage: icon).font(.headline)
+                Text(rows.count, format: .number).foregroundStyle(.secondary).monospacedDigit()
+            }
         }
     }
 
@@ -200,7 +186,7 @@ struct ExtensionsView: View {
         HStack(spacing: 10) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: item.path.path(percentEncoded: false)))
                 .resizable()
-                .frame(width: 22, height: 22)
+                .frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(item.name)
@@ -217,13 +203,14 @@ struct ExtensionsView: View {
                 }
                 Text(subtitle(for: item))
                     .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
+                    .truncationMode(.middle)
                     .lineLimit(1)
             }
             Spacer()
             actions(for: item)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 6)
     }
 
     @ViewBuilder

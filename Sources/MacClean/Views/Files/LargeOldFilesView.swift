@@ -16,7 +16,10 @@ struct LargeOldFilesView: View {
     var body: some View {
         ModuleContainerView(
             title: L10n.tr("大文件与旧文件", "Large & Old Files", "Большие и старые файлы"),
-            subtitle: L10n.tr("查找大于 50 MB 且最近未访问的文件", "Find files larger than 50 MB that haven't been accessed recently", "Поиск файлов размером более 50 МБ, к которым давно не обращались"),
+            subtitle: L10n.tr(
+                "查找至少 50 MB 的文件，并单列超过 180 天未修改的项目。清理前需手动勾选。",
+                "Find files of 50 MB or more, with a separate group for those unchanged for 180 days. Select files manually.",
+                "Файлы от 50 МБ. Файлы без изменений более 180 дней выделены в отдельную группу. Выбор вручную."),
             theme: .files,
             emptyMessage: L10n.tr("未找到大文件或旧文件", "No large or old files found", "Большие или старые файлы не найдены"),
             results: results,
@@ -69,7 +72,7 @@ struct LargeOldFilesView: View {
             async let scanTask = module.scan()
 
             try? await Task.sleep(for: .milliseconds(400))
-            scanPhase = L10n.tr("正在检查访问日期...", "Checking access dates...", "Проверка дат последнего доступа...")
+            scanPhase = L10n.tr("正在检查修改日期…", "Checking modification dates…", "Проверка дат изменения…")
             scanProgress = 0.7
 
             results = await scanTask

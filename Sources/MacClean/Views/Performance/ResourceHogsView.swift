@@ -17,6 +17,11 @@ struct ResourceHogsView: View {
     private let monitor = ProcessMonitor()
     private let listLimit = 40
 
+    // Scale bars to the busiest displayed process, including multi-core CPU values above 100%.
+    private func metric(_ row: ResourceHogRow) -> Double {
+        sortBy == .cpu ? row.snapshot.cpuPercent : Double(row.snapshot.memoryBytes)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
@@ -38,6 +43,7 @@ struct ResourceHogsView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
 
+            Divider()
             Group {
                 if isLoading && rows.isEmpty {
                     VStack(spacing: 12) {
@@ -63,15 +69,17 @@ struct ResourceHogsView: View {
                     }
                     .frame(maxWidth: .infinity)
                 } else {
+                    let peak = max(rows.map(metric).max() ?? 0, 1)
                     List {
                         ForEach(rows) { row in
-                            ResourceHogRowView(row: row) {
+                            ResourceHogRowView(row: row, byCPU: sortBy == .cpu, fraction: metric(row) / peak) {
                                 pendingQuit = row
                                 showQuitConfirm = true
                             }
                         }
                     }
                     .listStyle(.inset)
+                    .scrollContentBackground(.hidden)
                 }
             }
         }
@@ -164,12 +172,14 @@ struct ResourceHogsView: View {
 
 private struct ResourceHogRowView: View {
     let row: ResourceHogRow
+    let byCPU: Bool
+    let fraction: Double
     let onQuit: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
             appIcon
-                .frame(width: 28, height: 28)
+                .frame(width: 34, height: 34)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.snapshot.name)
@@ -182,14 +192,20 @@ private struct ResourceHogRowView: View {
 
             Spacer(minLength: 8)
 
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(String(format: "%.1f%%", row.snapshot.cpuPercent))
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                Text(FileSizeFormatter.format(row.snapshot.memoryBytes))
-                    .font(.system(size: 10).monospacedDigit())
-                    .foregroundStyle(.secondary)
+            ProgressView(value: min(1, max(0, fraction)))
+                .progressViewStyle(.linear)
+                .tint(byCPU ? .orange : .teal)
+                .frame(minWidth: 36, idealWidth: 96, maxWidth: 130)
+                .help(L10n.tr("相对于列表中占用最高的进程", "Relative to the busiest process in this list", "Относительно максимума в списке"))
+                .accessibilityHidden(true)
+            let cpu = String(format: "%.1f%%", row.snapshot.cpuPercent)
+            let memory = FileSizeFormatter.format(row.snapshot.memoryBytes)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(byCPU ? cpu : memory).font(.callout.weight(.semibold))
+                Text(byCPU ? memory : cpu).font(.caption).foregroundStyle(.secondary)
             }
-            .frame(minWidth: 72, alignment: .trailing)
+            .monospacedDigit()
+            .frame(minWidth: 74, alignment: .trailing)
 
             if row.canQuit {
                 Button(L10n.tr("退出", "Quit", "Завершить"), action: onQuit)
@@ -204,7 +220,7 @@ private struct ResourceHogRowView: View {
                     .help(L10n.tr("受保护，无法退出", "Protected — cannot quit", "Защищён — завершить нельзя"))
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 6)
     }
 
     @ViewBuilder

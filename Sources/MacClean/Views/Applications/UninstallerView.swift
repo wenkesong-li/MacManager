@@ -5,7 +5,6 @@ import MacCleanKit
 struct UninstallerView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.layoutDirection) private var layoutDirection
-    @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
     @State private var apps: [AppInfo] = []
     @State private var selectedApp: AppInfo?
     @State private var associatedFiles: [FileItem] = []
@@ -63,8 +62,13 @@ struct UninstallerView: View {
         } else {
             VStack {
                 Spacer()
+                Image(systemName: "rectangle.split.2x1")
+                    .font(.system(size: 36, weight: .light))
+                    .foregroundStyle(.secondary)
                 Text(L10n.tr("选择一个应用以查看相关文件", "Select an app to see its files", "Выберите приложение, чтобы увидеть связанные с ним файлы"))
-                    .foregroundStyle(.primary.opacity(0.4))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
                     .font(.system(size: 13))
                 Spacer()
             }
@@ -75,14 +79,7 @@ struct UninstallerView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("卸载器", "Uninstaller", "Удаление приложений"))
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.primary)
-                    Text(L10n.tr("彻底移除应用及其残留文件", "Completely remove apps and their leftover files", "Полностью удаляйте приложения и оставшиеся после них файлы"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.primary.opacity(0.6))
-                }
+                ToolHeader(item: .uninstaller, subtitle: L10n.tr("彻底移除应用及其残留文件", "Completely remove apps and their leftover files", "Полностью удаляйте приложения и оставшиеся после них файлы"))
                 Spacer()
             }
             .padding(.horizontal, 24)
@@ -101,8 +98,16 @@ struct UninstallerView: View {
                 Spacer()
             } else {
                 HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField(L10n.tr("搜索应用...", "Search apps...", "Поиск приложений..."), text: $searchText)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.plain)
+                    if !searchText.isEmpty {
+                        Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.tr("清除搜索", "Clear search", "Очистить поиск"))
+                    }
+                    Text(filteredApps.count, format: .number)
+                        .monospacedDigit().foregroundStyle(.secondary)
 
                     Picker(L10n.tr("筛选", "Filter", "Фильтр"), selection: $filter) {
                         ForEach(AppFilter.allCases, id: \.self) { f in
@@ -113,17 +118,15 @@ struct UninstallerView: View {
                     .labelsHidden()
                     .frame(width: 240)
                 }
+                .padding(12)
+                .toolSurface()
                 .padding(.horizontal, 24)
-                .padding(.bottom, 10)
+                .padding(.bottom, 12)
 
                 splitPanes
-                .background {
-                    if removeBackgroundColors { Color.clear }
-                    else { Rectangle().fill(.ultraThinMaterial) }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
+                    .toolSurface()
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 24)
             }
         }
         .task { await loadApps() }
@@ -211,7 +214,7 @@ struct UninstallerView: View {
                     HStack(spacing: 10) {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: app.path.path(percentEncoded: false)))
                             .resizable()
-                            .frame(width: 24, height: 24)
+                            .frame(width: 34, height: 34)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(app.name)
@@ -234,12 +237,19 @@ struct UninstallerView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .padding(.vertical, 2)
+                .padding(.vertical, 6)
                 .background(selectedApp?.id == app.id ? Color.accentColor.opacity(0.15) : .clear)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             }
         }
-        .listStyle(.sidebar)
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .overlay {
+            if filteredApps.isEmpty {
+                ContentUnavailableView(L10n.tr("没有找到应用", "No applications found", "Приложений не найдено"),
+                                       systemImage: "magnifyingglass")
+            }
+        }
     }
 
     private func appDetailView(_ app: AppInfo) -> some View {
@@ -247,17 +257,23 @@ struct UninstallerView: View {
             HStack {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: app.path.path(percentEncoded: false)))
                     .resizable()
-                    .frame(width: 32, height: 32)
+                    .frame(width: 44, height: 44)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.name).font(.headline)
                     Text(app.bundleIdentifier).font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle).help(app.bundleIdentifier)
                     if let version = app.version {
                         Text("v\(version)").font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
                 Spacer()
-
+                Text(app.formattedSize).monospacedDigit().font(.headline)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            HStack {
+                Spacer(minLength: 0)
                 if isUninstalling || isResetting {
                     // In-progress feedback: the button is gone (can't be
                     // re-tapped) and a spinner shows the work is happening.
@@ -293,7 +309,8 @@ struct UninstallerView: View {
                     ))
                 }
             }
-            .padding()
+            .padding(.horizontal, 16)
+            Divider()
 
             if isLoadingFiles {
                 Spacer()
@@ -340,6 +357,8 @@ struct UninstallerView: View {
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .environment(\.defaultMinListRowHeight, 42)
             } else {
                 Spacer()
                 Text(L10n.tr("未找到关联文件", "No associated files found", "Связанные файлы не найдены"))

@@ -3,7 +3,7 @@ import SwiftUI
 import MacCleanKit
 
 struct BrowserExtensionsView: View {
-    @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
+    @State private var query = ""
     @State private var scan = BrowserExtensionScan(records: [], safariListed: true)
     @State private var isLoading = true
     @State private var isWorking = false
@@ -11,16 +11,18 @@ struct BrowserExtensionsView: View {
     @State private var message: String?
     private let client = BrowserExtensionsClient()
 
+    private var filtered: [BrowserExtensionRecord] {
+        guard !query.isEmpty else { return scan.records }
+        return scan.records.filter { record in
+            [record.name, record.browser.label, record.profile, record.identifier]
+                .contains { $0.localizedCaseInsensitiveContains(query) }
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("浏览器扩展", "Browser Extensions", "Расширения браузеров"))
-                        .font(.system(size: 22, weight: .bold))
-                    Text(BrowserExtensionsStrings.subtitle)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.primary.opacity(0.6))
-                }
+            HStack(spacing: 16) {
+                ToolHeader(item: .browserExtensions, subtitle: BrowserExtensionsStrings.subtitle)
                 Spacer()
                 Button {
                     Task { await reload() }
@@ -41,38 +43,31 @@ struct BrowserExtensionsView: View {
                     .padding(.bottom, 10)
             }
 
-            Group {
+            VStack(spacing: 0) {
                 if isLoading {
-                    VStack {
-                        Spacer()
-                        ProgressView().controlSize(.large)
-                        Text(BrowserExtensionsStrings.reading)
-                            .font(.system(size: 13))
-                            .foregroundStyle(.primary.opacity(0.6))
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProtectionMessage(symbol: "puzzlepiece.extension", text: BrowserExtensionsStrings.reading, loading: true)
                 } else if scan.records.isEmpty {
-                    VStack {
-                        Spacer()
-                        Text(BrowserExtensionsStrings.empty)
-                            .foregroundStyle(.primary.opacity(0.4))
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProtectionMessage(symbol: "puzzlepiece.extension", text: BrowserExtensionsStrings.empty)
                 } else {
-                    List(scan.records) { ext in
-                        row(ext)
+                    let records = filtered
+                    ProtectionSearch(
+                        query: $query,
+                        placeholder: L10n.tr("搜索扩展、浏览器或配置文件", "Search extensions, browsers or profiles", "Поиск расширений, браузеров и профилей"),
+                        visible: records.count, total: scan.records.count
+                    )
+                    if isWorking { ProgressView().progressViewStyle(.linear) }
+                    if records.isEmpty {
+                        ProtectionMessage.noMatches
+                    } else {
+                        List(records) { ext in row(ext) }
+                            .listStyle(.inset)
+                            .scrollContentBackground(.hidden)
                     }
-                    .listStyle(.inset)
                 }
             }
-            .background {
-                if removeBackgroundColors { Color.clear }
-                else { Rectangle().fill(.ultraThinMaterial) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal, 20)
+            .clipShape(RoundedRectangle(cornerRadius: 17))
+            .toolSurface()
+            .padding(.horizontal, 24)
             .padding(.bottom, 20)
         }
         .task { await reload() }
@@ -109,10 +104,18 @@ struct BrowserExtensionsView: View {
 
     private func row(_ ext: BrowserExtensionRecord) -> some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+            Image(systemName: ext.isSuspicious ? "exclamationmark.shield.fill" : "puzzlepiece.extension.fill")
+                .font(.title3)
+                .foregroundStyle(ext.isSuspicious ? Color.orange : Color.accentColor)
+                .frame(width: 34, height: 34)
+                .background((ext.isSuspicious ? Color.orange : Color.accentColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(ext.name)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.headline)
+                        .lineLimit(2)
+                        .help(ext.identifier)
                     if ext.isSuspicious {
                         tag(BrowserExtensionsStrings.suspicious, color: .red)
                             .help(BrowserExtensionsStrings.suspiciousHelp)
@@ -134,13 +137,14 @@ struct BrowserExtensionsView: View {
             .buttonStyle(.bordered)
             .disabled(isWorking)
         }
+        .padding(.vertical, 7)
     }
 
     private func tag(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.system(size: 10))
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
             .background(color.opacity(0.2))
             .clipShape(Capsule())
     }

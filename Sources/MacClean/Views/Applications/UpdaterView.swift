@@ -3,7 +3,6 @@ import AppKit
 import MacCleanKit
 
 struct UpdaterView: View {
-    @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
     @State private var updates: [AppUpdateChecker.AppUpdate] = []
     @State private var isChecking = false
     @State private var hasChecked = false
@@ -17,22 +16,15 @@ struct UpdaterView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("应用更新", "Updater", "Обновления"))
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.primary)
-                    Text(L10n.tr("检查可用的应用更新", "Check for available app updates", "Проверка доступных обновлений приложений"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.primary.opacity(0.6))
-                }
+                ToolHeader(item: .updater, subtitle: L10n.tr("检查可用的应用更新", "Check for available app updates", "Проверка доступных обновлений приложений"))
                 Spacer()
-                if !isChecking {
-                    Button(hasChecked ? L10n.tr("重新检查", "Recheck", "Проверить снова") : L10n.tr("检查更新", "Check for Updates", "Проверить обновления")) {
+                if hasChecked && !isChecking {
+                    Button(L10n.tr("重新检查", "Recheck", "Проверить снова")) {
                         checkUpdates()
                     }
                     .buttonStyle(SuperEllipseButtonStyle(
                         gradient: ModuleTheme.applications.buttonGradient,
-                        size: CGSize(width: hasChecked ? 100 : 160, height: 34)
+                        size: CGSize(width: 112, height: 34)
                     ))
                 }
             }
@@ -41,15 +33,16 @@ struct UpdaterView: View {
 
             if isChecking {
                 Spacer()
-                ScanProgressRing(progress: 0.5, phase: L10n.tr("正在检查更新...", "Checking for updates...", "Проверка обновлений..."), theme: .applications)
+                ProgressView(L10n.tr("正在检查更新...", "Checking for updates...", "Проверка обновлений..."))
+                    .controlSize(.large)
                 Spacer()
             } else if hasChecked && updates.isEmpty {
                 Spacer()
                 VStack(spacing: 14) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 44))
-                        .foregroundStyle(.primary.opacity(0.8))
-                    Text(L10n.tr("所有应用均为最新", "All apps are up to date", "Все приложения обновлены"))
+                        .foregroundStyle(.teal)
+                    Text(L10n.tr("未发现可用更新", "No updates found", "Обновлений не найдено"))
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.primary.opacity(0.7))
                 }
@@ -60,7 +53,7 @@ struct UpdaterView: View {
                         HStack {
                             Image(nsImage: NSWorkspace.shared.icon(forFile: update.app.path.path(percentEncoded: false)))
                                 .resizable()
-                                .frame(width: 26, height: 26)
+                                .frame(width: 36, height: 36)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(update.app.name)
@@ -82,25 +75,25 @@ struct UpdaterView: View {
                                     .controlSize(.small)
                             }
                         }
+                        .padding(.vertical, 6)
                     }
                 }
                 .listStyle(.inset)
-                .background {
-                    if removeBackgroundColors { Color.clear }
-                    else { Rectangle().fill(.ultraThinMaterial) }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
+                .scrollContentBackground(.hidden)
+                .toolSurface()
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
             } else {
                 Spacer()
-                VStack(spacing: 14) {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 44))
-                        .foregroundStyle(.primary.opacity(0.4))
-                    Text(L10n.tr("点击上方按钮检查更新", "Click above to check for updates", "Нажмите кнопку выше, чтобы проверить обновления"))
-                        .font(.system(size: 14))
-                        .foregroundStyle(.primary.opacity(0.55))
+                VStack(spacing: 24) {
+                    ToolGlyph(item: .updater, size: 78)
+                    Button(L10n.tr("检查更新", "Check for Updates", "Проверить обновления")) {
+                        checkUpdates()
+                    }
+                    .buttonStyle(SuperEllipseButtonStyle(
+                        gradient: ModuleTheme.applications.buttonGradient,
+                        size: CGSize(width: 170, height: 44)
+                    ))
                 }
                 Spacer()
             }

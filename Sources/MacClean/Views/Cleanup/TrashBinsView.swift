@@ -17,7 +17,10 @@ struct TrashBinsView: View {
     var body: some View {
         ModuleContainerView(
             title: L10n.tr("废纸篓", "Trash Bins", "Корзины"),
-            subtitle: L10n.tr("清空所有废纸篓位置，包括外接驱动器", "Empty all trash locations including external drives", "Очистка всех корзин, в том числе на внешних дисках"),
+            subtitle: L10n.tr(
+                "检查本机和外接磁盘的废纸篓。清空后无法通过清理历史恢复。",
+                "Review the Trash on this Mac and external drives. Clean History cannot restore emptied items.",
+                "Проверьте Корзину на Mac и внешних дисках. После очистки восстановление из истории невозможно."),
             theme: .cleanup,
             emptyMessage: L10n.tr("废纸篓为空", "Trash is empty", "Корзины пусты"),
             results: results,

@@ -2,56 +2,55 @@ import SwiftUI
 import MacCleanKit
 
 struct CleanHistoryView: View {
-    @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
     @State private var sessions: [CleanHistorySession] = []
     @State private var pendingRestore: CleanHistorySession?
     @State private var lastSummary: CleanHistoryRestoreSummary?
     @State private var isRestoring = false
     @State private var confirmClear = false
+    @State private var details: CleanHistorySession?
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("清理历史", "Clean History", "История очистки"))
-                        .font(.system(size: 22, weight: .bold))
-                    Text(L10n.tr(
-                        "把最近一次清理整批恢复到原位置。已清空废纸篓或原路径已有文件的项会被跳过。",
-                        "Put a whole clean back in one click. Items already emptied from the Trash, or with a new file at their original place, are skipped.",
-                        "Верните всю очистку одним нажатием. Элементы, уже удалённые из Корзины, или те, на чьём месте появился новый файл, будут пропущены."
-                    ))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.primary.opacity(0.6))
-                }
+                ToolHeader(item: .cleanHistory, subtitle: L10n.tr(
+                    "从废纸篓批量恢复。已清空或原路径被占用的项目将跳过。",
+                    "Restore from Trash. Missing items and occupied paths are skipped.",
+                    "Возврат из Корзины. Отсутствующие файлы и занятые пути пропускаются."))
                 Spacer()
+                if isRestoring { ProgressView().controlSize(.small) }
                 Button {
                     confirmClear = true
                 } label: {
                     Label(L10n.tr("清除历史", "Clear History", "Очистить историю"), systemImage: "trash.slash")
                 }
                 .disabled(sessions.isEmpty || isRestoring)
+                .labelStyle(.iconOnly)
+                .help(L10n.tr("清除历史", "Clear History", "Очистить историю"))
                 Button {
                     sessions = CleanHistoryRecorder.load()
                 } label: {
                     Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
                 }
+                .disabled(isRestoring)
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
 
             Group {
                 if sessions.isEmpty {
-                    VStack {
-                        Spacer()
-                        Text(L10n.tr("还没有可恢复的清理记录", "No cleans to restore yet", "Пока нет очисток для восстановления"))
-                            .foregroundStyle(.primary.opacity(0.4))
-                        Spacer()
-                    }
+                    ContentUnavailableView(
+                        L10n.tr("暂无可恢复的清理记录", "No cleans to restore yet", "Пока нет очисток для восстановления"),
+                        systemImage: "clock.arrow.circlepath",
+                        description: Text(L10n.tr("清理后可在这里查看记录并核对原路径。", "Review original paths here after cleanup.", "После очистки здесь можно проверить исходные пути.")))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(sessions) { session in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 14) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.title3).foregroundStyle(.teal)
+                                .frame(width: 38, height: 38)
+                                .background(.teal.opacity(0.12), in: Circle())
+                            VStack(alignment: .leading, spacing: 5) {
                                 Text(session.date.formatted(date: .abbreviated, time: .shortened))
                                     .font(.system(size: 13, weight: .medium))
                                 Text("\(Self.itemCount(session.items.count)) · \(FileSizeFormatter.format(session.totalBytes))")
@@ -65,25 +64,61 @@ struct CleanHistoryView: View {
                                 }
                             }
                             Spacer()
+                            Button(L10n.tr("查看文件", "View files", "Файлы")) { details = session }
+                                .buttonStyle(.borderless)
+                                .disabled(isRestoring)
                             Button(L10n.tr("恢复", "Restore", "Восстановить")) {
                                 pendingRestore = session
                             }
                             .buttonStyle(.borderedProminent)
                             .disabled(isRestoring)
                         }
+                        .padding(.vertical, 8)
+                        .monospacedDigit()
                     }
                     .listStyle(.inset)
+                    .scrollContentBackground(.hidden)
                 }
             }
-            .background {
-                if removeBackgroundColors { Color.clear }
-                else { Rectangle().fill(.ultraThinMaterial) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .toolSurface()
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
         .task { sessions = CleanHistoryRecorder.load() }
+        .sheet(item: $details) { session in
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text(session.date.formatted(date: .abbreviated, time: .shortened))
+                        .font(.title2.bold())
+                    Spacer()
+                    Text(Self.itemCount(session.items.count)).foregroundStyle(.secondary)
+                }
+                if session.isPartial {
+                    Label(L10n.tr("部分可恢复", "Partly restorable", "Восстанавливается частично"),
+                          systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
+                List(session.items) { item in
+                    HStack(spacing: 10) {
+                        Text(item.originalPath)
+                            .lineLimit(1).truncationMode(.middle)
+                            .help(item.originalPath).textSelection(.enabled)
+                        Spacer()
+                        Text(FileSizeFormatter.format(item.bytes))
+                            .foregroundStyle(.secondary).monospacedDigit()
+                    }.padding(.vertical, 4)
+                }
+                .scrollContentBackground(.hidden)
+                .toolSurface()
+                HStack {
+                    Spacer()
+                    Button(L10n.tr("完成", "Done", "Готово")) { details = nil }
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(24)
+            .frame(width: 570, height: 420)
+        }
         .alert(
             L10n.tr("恢复这次清理？", "Restore this clean?", "Восстановить эту очистку?"),
             isPresented: Binding(

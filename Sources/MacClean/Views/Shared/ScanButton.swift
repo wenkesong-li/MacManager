@@ -51,7 +51,7 @@ public struct ScanButton: View {
                     .stroke(.primary.opacity(0.15), lineWidth: 6)
 
                 Circle()
-                    .trim(from: 0, to: progress)
+                    .trim(from: 0, to: min(1, max(0, progress)))
                     .stroke(.primary, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.easeInOut(duration: 0.3), value: progress)
@@ -82,16 +82,17 @@ public struct ScanProgressRing: View {
         VStack(spacing: 20) {
             ZStack {
                 Circle()
-                    .stroke(.primary.opacity(0.12), lineWidth: 7)
+                    .stroke(theme.accentColor.opacity(0.16), lineWidth: 9)
 
                 Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(.primary, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    .trim(from: 0, to: min(1, max(0, progress)))
+                    .stroke(theme.buttonGradient, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.easeInOut(duration: 0.35), value: progress)
 
                 Text("\(Int(progress * 100))%")
                     .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .monospacedDigit().contentTransition(.numericText())
                     .foregroundStyle(.primary)
             }
             .frame(width: 110, height: 110)

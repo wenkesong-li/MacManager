@@ -3,7 +3,6 @@ import MacCleanKit
 
 struct SystemJunkView: View {
     @Environment(AppState.self) private var appState
-    @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
     @State private var viewModel = SystemJunkViewModel()
     @State private var showLargeSelectionConfirm = false
     @State private var showActivityLog = false
@@ -78,7 +77,8 @@ struct SystemJunkView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.orange.opacity(0.15))
+        .background(.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 20)
     }
 
     private var idleView: some View {
@@ -104,21 +104,27 @@ struct SystemJunkView: View {
 
     private var resultsView: some View {
         VStack(spacing: 16) {
-            SizeDisplay(size: viewModel.totalSelectedSize,
-                        label: L10n.tr("已选择待清理", "selected to clean", "выбрано для очистки"))
-                .foregroundStyle(.primary)
-                .padding(.top, 16)
+            HStack(spacing: 12) {
+                ToolHeader(item: .systemJunk, subtitle: L10n.tr(
+                    "核对分类和文件路径后再清理。", "Check the categories and paths before cleaning.",
+                    "Проверьте категории и пути перед очисткой."))
+                Spacer()
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(FileSizeFormatter.format(viewModel.totalSelectedSize))
+                        .font(.system(size: 25, weight: .semibold, design: .rounded))
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    Text(L10n.tr("已选择待清理", "Selected to clean", "Выбрано для очистки"))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 24).padding(.top, 16)
 
             FileListView(
                 results: viewModel.results,
                 selectedItems: $viewModel.selectedItems,
                 showsBulkSelection: true
             )
-            .background {
-                if removeBackgroundColors { Color.clear }
-                else { Rectangle().fill(.ultraThinMaterial) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .toolSurface()
             .padding(.horizontal, 20)
 
             CleanupActionBar(
@@ -159,7 +165,9 @@ struct SystemJunkView: View {
             Spacer()
             Image(systemName: "checkmark.seal.fill")
                 .font(.system(size: 52))
-                .foregroundStyle(.primary.opacity(0.9))
+                .foregroundStyle(.green)
+                .frame(width: 92, height: 92)
+                .background(.green.opacity(0.12), in: Circle())
             Text(L10n.tr("未发现垃圾", "No junk found", "Мусор не найден"))
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.primary)

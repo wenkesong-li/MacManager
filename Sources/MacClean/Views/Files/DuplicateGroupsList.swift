@@ -15,10 +15,6 @@ struct DuplicateGroupsList: View {
     // the expand/collapse set upstream so groups don't fold on every click.
     @Binding var expanded: Set<UUID>
 
-    private var totalDuplicateCount: Int {
-        groups.reduce(0) { $0 + $1.duplicates.count }
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             banner
@@ -61,10 +57,11 @@ struct DuplicateGroupsList: View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark.shield.fill")
                 .foregroundStyle(.green)
+                .font(.title2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.tr("每组都会保留一个副本，且永远不会被移除。", "One copy of every set is kept and can never be removed.", "В каждой группе сохраняется одна копия — удалить её нельзя."))
                     .font(.system(size: 12, weight: .medium))
-                Text(L10n.tr("标记为“保留”的行受保护，只会删除勾选的副本。", "Rows marked KEPT are protected. Only the checked copies are deleted.", "Строки с меткой «ОСТАВЛЕНО» защищены. Удаляются только отмеченные копии."))
+                Text(L10n.tr("展开各组，核对标为“保留”的原件路径。", "Expand each group to check the path of the kept original.", "Разверните группу, чтобы проверить путь оригинала."))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -78,6 +75,7 @@ struct DuplicateGroupsList: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        .background(.green.opacity(0.07))
     }
 
     private var allExpanded: Bool {
@@ -121,6 +119,7 @@ private struct DuplicateGroupHeaderRow: View {
                     .frame(width: 18)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(group.original.name)
 
             // Select-all for this set's removable copies.
             Toggle(isOn: Binding(get: { allExtrasSelected }, set: { _ in onToggleAll() })) {
@@ -128,6 +127,7 @@ private struct DuplicateGroupHeaderRow: View {
             }
             .toggleStyle(.checkbox)
             .labelsHidden()
+            .accessibilityLabel(group.original.name)
 
             HStack(spacing: 8) {
                 Image(systemName: "plus.square.on.square")
@@ -144,13 +144,15 @@ private struct DuplicateGroupHeaderRow: View {
 
             Text(L10n.tr("\(group.copyCount) 个副本", "\(group.copyCount) copies", "\(group.copyCount) \(L10n.russianPlural(group.copyCount, one: "копия", few: "копии", many: "копий"))"))
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
 
             Text(L10n.tr("可节省 \(group.formattedWastedSpace)", "saves \(group.formattedWastedSpace)", "можно освободить \(group.formattedWastedSpace)"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fontWeight(.medium)
+                .monospacedDigit()
         }
+        .padding(.vertical, 8)
     }
 }
 
@@ -182,7 +184,7 @@ private struct DuplicateOriginalRow: View {
                 }
                 Text(item.url.deletingLastPathComponent().path(percentEncoded: false))
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.head)
             }
@@ -193,8 +195,9 @@ private struct DuplicateOriginalRow: View {
                 .font(.system(.caption, design: .monospaced))
                 .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
-        .opacity(0.85)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(.green.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
         .contextMenu {
             Button(L10n.tr("在 Finder 中显示", "Reveal in Finder", "Показать в Finder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([item.url])
@@ -230,7 +233,7 @@ private struct DuplicateCopyRow: View {
                     .truncationMode(.middle)
                 Text(item.url.deletingLastPathComponent().path(percentEncoded: false))
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.head)
             }
@@ -241,7 +244,9 @@ private struct DuplicateCopyRow: View {
                 .font(.system(.caption, design: .monospaced))
                 .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(isSelected ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 9))
         .contentShape(Rectangle())
         .onTapGesture { onToggle() }
         .contextMenu {
