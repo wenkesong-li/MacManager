@@ -27,9 +27,12 @@ MACHO_MAGIC = {bytes.fromhex(value) for value in (
 APP_URLS = {
     "https://api.github.com/repos/iliyami/MacSai/releases/latest",
     "https://formulae.brew.sh/api/cask/mac-sai.json",
+    # User-initiated app checks. Match casks locally, look up App Store receipts by bundle ID.
+    "https://formulae.brew.sh/api/cask.json", "https://itunes.apple.com/lookup",
     "https://mb-api.abuse.ch/api/v1/",
-    # User-confirmed public skill source via GitHub; owner/repository validated in SkillCheckout.
+    # Public skill discovery, installation and updates. Validate owner/repository in SkillCheckout.
     "https://api.github.com/repos/", "https://raw.githubusercontent.com/",
+    "https://github.com/",
     # These are user-initiated browser links, not background fetches.
     "https://auth.abuse.ch/", "https://buymeacoffee.com/iliyami",
     "https://buymeacoffee.com/iliyami/membership",
@@ -181,7 +184,7 @@ def main():
         except (ValueError, subprocess.CalledProcessError) as error:
             raise ValueError(f"{path}: {error}") from error
     print(f"Network-surface check passed: {len(binaries)} Mach-O files; all five Sparkle components checked.")
-    print("Dynamic destinations: configured signed appcast/notes/archives, user-requested other-app feeds and public GitHub skill files.")
+    print("Dynamic destinations: configured signed appcast/notes/archives, user-requested other-app feeds, App Store lookup, Homebrew casks and public GitHub skill files.")
     print("macOS certificate-revocation checks contact Apple through system trust services.")
 
 

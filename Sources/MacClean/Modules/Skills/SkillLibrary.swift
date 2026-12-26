@@ -4,6 +4,7 @@ import MacCleanKit
 struct SkillSource: Codable, Sendable, Equatable {
     var repository = ""
     var path = ""
+    var ref: String?
 
     // Suggestions are only queried on explicit checks. The installed name
     // alone cannot establish provenance, so flag these sources for review.
@@ -21,6 +22,15 @@ struct SkillSource: Codable, Sendable, Equatable {
             return Self(repository: "google/skills", path: "skills/*/" + name)
         }
         switch name {
+        case "deep-research", "gemini-frontend-design":
+            guard manifest.text.contains("author: Google Gemini") else { return Self() }
+            return Self(repository: "google-gemini/demolab", path: "skills/" + name)
+        case "safarier-browser":
+            guard manifest.summary.contains("Safarier") else { return Self() }
+            return Self(repository: "Cd1s/safarier", path: "skills/safarier-browser")
+        case "reverse-engineer-anything":
+            guard manifest.text.contains("github.com/morluto/rea/") else { return Self() }
+            return Self(repository: "morluto/rea", path: ".agents/skills/reverse-engineer-anything")
         case "design-taste-frontend": return Self(repository: "Leonxlnx/taste-skill", path: "skills/taste-skill")
         case "impeccable": return Self(repository: "pbakaus/impeccable", path: ".agents/skills/impeccable")
         case "ui-ux-pro-max": return Self(repository: "nextlevelbuilder/ui-ux-pro-max-skill", path: ".claude/skills/ui-ux-pro-max")

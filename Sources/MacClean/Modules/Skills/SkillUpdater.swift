@@ -45,16 +45,19 @@ final class SkillCheckout: Sendable {
         }
     }
 
-    private static func read(_ url: URL, session: URLSession) async throws -> Data {
-        let (data, response) = try await session.data(from: url)
+    struct RateLimited: Error {}
+
+    private static func validate(_ response: URLResponse, url: URL) throws {
         let status = (response as? HTTPURLResponse)?.statusCode
         guard status == 200, response.url?.host == url.host else {
             if status == 403 || status == 429 {
+                if url.host == "api.github.com" && (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0" {
+                    throw RateLimited()
+                }
                 throw SkillFailure(L10n.tr("GitHub 限制了请求，请稍后重试。", "GitHub rate limit reached. Try again later."))
             }
             throw SkillFailure(L10n.tr("请检查公开仓库及文件路径。", "Check the public repository and file path.") + " HTTP " + String(status ?? 0))
         }
-        return data
     }
 
     static func validate(_ source: SkillSource) throws {
@@ -66,7 +69,15 @@ final class SkillCheckout: Sendable {
         }
         let requested = source.path.components(separatedBy: "/")
         guard parts.count == 2, parts.allSatisfy(validPart), parts.allSatisfy({ !$0.hasPrefix(".") }),
-              source.path.isEmpty || requested.allSatisfy({ $0 == "*" || validPart($0) })
+              source.repository.utf8.count < 200, source.path.utf8.count < 2048,
+              source.ref.map({ validPart($0) && $0.utf8.count < 256 }) ?? true,
+              source.path.isEmpty || requested.allSatisfy({ component in
+                  if component == "*" { return true }
+                  return !component.isEmpty && ![".", "..", ".git"].contains(component.lowercased()) &&
+                      component.unicodeScalars.allSatisfy {
+                          CharacterSet.alphanumerics.contains($0) || "-_. ".unicodeScalars.contains($0)
+                      }
+              })
         else { throw SkillFailure(L10n.tr("请填写 GitHub 的所有者/仓库和相对目录。", "Use a GitHub owner/repository and a relative folder.")) }
 
     }
@@ -80,11 +91,23 @@ final class SkillCheckout: Sendable {
         return URLSession(configuration: config)
     }
 
-    static func loadTree(_ repository: String, session: URLSession) async throws -> Tree {
+    static func loadTree(_ repository: String, ref: String, session: URLSession) async throws -> Tree {
         let api = URL(string: "https://api.github.com/repos/")!
-            .appendingPathComponent(repository + "/git/trees/HEAD")
+            .appendingPathComponent(repository + "/git/trees/" + ref)
             .appending(queryItems: [URLQueryItem(name: "recursive", value: "1")])
-        return try JSONDecoder().decode(Tree.self, from: await Self.read(api, session: session))
+        let (data, response) = try await session.data(from: api)
+        try validate(response, url: api)
+        return try JSONDecoder().decode(Tree.self, from: data)
+    }
+
+    private actor TransferLimit {
+        private var remaining = 256 * 1024 * 1024
+        func reserve(_ count: Int) throws {
+            guard count >= 0 && count <= remaining else {
+                throw SkillFailure(L10n.tr("Skill 大小超过 256 MB。", "Skill exceeds 256 MB."))
+            }
+            remaining -= count
+        }
     }
 
     // GitHub lists blob IDs in its tree response. Match those IDs locally to
@@ -96,10 +119,10 @@ final class SkillCheckout: Sendable {
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    func fetch(_ source: SkillSource, local: URL, index: SkillIndex) async throws -> (URL, SkillSource) {
+    func fetch(_ source: SkillSource, local: URL? = nil, index: SkillIndex) async throws -> (URL, SkillSource) {
         try Self.validate(source)
         let requested = source.path.components(separatedBy: "/")
-        let tree = try await index.tree(for: source.repository)
+        let tree = try await index.tree(for: source)
         let session = index.session
         let invalid = SkillFailure(L10n.tr("目录不完整、包含链接或超出限制。请改用本地文件夹。", "Incomplete, linked or oversized tree. Use a local folder."))
         guard !tree.truncated, tree.sha.count == 40, tree.sha.allSatisfy(\.isHexDigit) else { throw invalid }
@@ -125,8 +148,8 @@ final class SkillCheckout: Sendable {
         guard files.count <= 9000 else { throw invalid }
         var budget = 256 * 1024 * 1024
         for file in files {
-            guard ["100644", "100755"].contains(file.mode), let size = file.size,
-                  size >= 0, size <= budget,
+            let size = file.size ?? 0  // Git ls-tree without blobs omits the size.
+            guard ["100644", "100755"].contains(file.mode), size >= 0, size <= budget,
                   file.path.components(separatedBy: "/").allSatisfy({
                       !$0.isEmpty && ![".", "..", ".git"].contains($0.lowercased()) && !$0.contains("\0")
                   }) else { throw invalid }
@@ -136,24 +159,34 @@ final class SkillCheckout: Sendable {
         // Pin every blob to the tree we just inspected, even if HEAD moves.
         let base = URL(string: "https://raw.githubusercontent.com/")!
             .appendingPathComponent(source.repository + "/" + tree.sha)
+        let limit = TransferLimit()
         try await withThrowingTaskGroup(of: Void.self) { group in
             for (index, file) in files.enumerated() {
                 try Task.checkCancellation()
                 if index >= 5 { try await group.next() }
                 let relative = String(file.path.dropFirst(prefix.count))
-                let existing = local.appendingPathComponent(relative)
+                let existing = local?.appendingPathComponent(relative)
                 let target = root.appendingPathComponent(relative)
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 group.addTask {
                     let data: Data
-                    if existing.path == existing.resolvingSymlinksInPath().path,
+                    if let existing, existing.path == existing.resolvingSymlinksInPath().path,
                        let info = try? existing.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-                       info.isRegularFile == true, info.fileSize == file.size,
+                       info.isRegularFile == true, let count = info.fileSize, count <= 256 * 1024 * 1024,
+                       file.size == nil || count == file.size,
                        let bytes = try? Data(contentsOf: existing), Self.blobID(bytes) == file.sha {
+                        try await limit.reserve(bytes.count)
                         data = bytes
                     } else {
-                        data = try await Self.read(base.appendingPathComponent(file.path), session: session)
-                        guard data.count == file.size, Self.blobID(data) == file.sha else { throw invalid }
+                        let url = base.appendingPathComponent(file.path)
+                        let (temp, response) = try await session.download(from: url)
+                        defer { try? FileManager.default.removeItem(at: temp) }
+                        try Self.validate(response, url: url)
+                        guard let count = try temp.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                              file.size == nil || count == file.size else { throw invalid }
+                        try await limit.reserve(count)
+                        data = try Data(contentsOf: temp)
+                        guard Self.blobID(data) == file.sha else { throw invalid }
                     }
                     try data.write(to: target, options: .withoutOverwriting)
                     if file.mode == "100755" {
@@ -172,16 +205,27 @@ final class SkillCheckout: Sendable {
 actor SkillIndex {
     nonisolated let session = SkillCheckout.session()
     private var results: [String: Result<SkillCheckout.Tree, Error>] = [:]
+    private var limited = false
     deinit { session.invalidateAndCancel() }
 
-    func tree(for repository: String) async throws -> SkillCheckout.Tree {
-        if let result = results[repository] { return try result.get() }
+    func tree(for source: SkillSource) async throws -> SkillCheckout.Tree {
+        try SkillCheckout.validate(source)
+        let ref = source.ref ?? "HEAD"
+        let key = source.repository + "/" + ref
+        if let result = results[key] { return try result.get() }
         do {
-            let tree = try await SkillCheckout.loadTree(repository, session: session)
-            results[repository] = .success(tree)
+            let tree: SkillCheckout.Tree
+            do {
+                if limited { throw SkillCheckout.RateLimited() }
+                tree = try await SkillCheckout.loadTree(source.repository, ref: ref, session: session)
+            } catch is SkillCheckout.RateLimited {
+                limited = true
+                tree = try await SkillGitTree.load(source)
+            }
+            results[key] = .success(tree)
             return tree
         } catch {
-            results[repository] = .failure(error)
+            results[key] = .failure(error)
             throw error
         }
     }
@@ -213,7 +257,7 @@ enum SkillUpdater {
         UserDefaults.standard.set(try JSONEncoder().encode(source), forKey: sourceKey(url))
     }
 
-    private static func snapshot(_ root: URL) throws -> [String: String] {
+    static func snapshot(_ root: URL) throws -> [String: String] {
         let invalid = SkillFailure(L10n.tr("更新已暂停。目录内含链接、仓库、特殊文件、不可读项目或超过 256 MB。", "Update paused. Check for links, repositories, special files, unreadable entries or a folder over 256 MB."))
         var files = [String: String]()
         var size = 0
@@ -270,6 +314,12 @@ enum SkillUpdater {
         try Task.checkCancellation()
         let before = try snapshot(skill.directory)
         let after = try snapshot(candidate)
+        if before.contains(where: { path, value in
+            let file = path.split(separator: "/").last?.lowercased() ?? ""
+            return [".env", ".env.local"].contains(file) && after[path] != value
+        }) {
+            throw SkillFailure(L10n.tr("更新会覆盖或移除本机环境配置。请保留配置并手动合并。", "Update would overwrite local environment settings. Preserve them and merge manually."))
+        }
         let changes = Set(before.keys).union(after.keys).sorted().compactMap { path -> SkillChange? in
             guard before[path] != after[path] else { return nil }
             var change = SkillChange(path: path, old: before[path] != nil, new: after[path] != nil)
@@ -291,7 +341,9 @@ enum SkillUpdater {
     private static func normalizedText(_ url: URL) -> Data? {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 2_000_000,
               let text = try? String(contentsOf: url, encoding: .utf8), !text.contains("\0") else { return nil }
-        return Data(text.replacingOccurrences(of: "\r\n", with: "\n").utf8)
+        var normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+        if normalized.hasSuffix("\n") { normalized.removeLast() }
+        return Data(normalized.utf8)
     }
 
     static func lastBackup(for directory: URL) -> URL? {

@@ -38,7 +38,7 @@ struct SkillReviewSheet: View {
                     comparison = SkillChange(path: "SKILL.md", old: true, new: true)
                 }.buttonStyle(ToolActionStyle(.secondary))
             }
-            Text(verbatim: review.source.map { "GitHub · " + $0.repository + "/" + $0.path } ?? review.folder.path)
+            Text(verbatim: review.source.map { "GitHub · " + $0.title } ?? review.folder.path)
                 .textSelection(.enabled).foregroundStyle(.secondary)
             if !review.manifest.version.isEmpty || !review.skill.manifest.version.isEmpty {
                 Text([review.skill.manifest.version, review.manifest.version].map { $0.isEmpty ? "—" : $0 }.joined(separator: "  →  "))

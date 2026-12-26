@@ -26,7 +26,10 @@ enum SkillChinese {
         if original.contains("browser profiles"), original.contains("authorized browsing") {
             return "通过本机命令行切换浏览器配置，在独立环境中测试表单、查看页面并截图。"
         }
-        return descriptions[name]
+        return descriptions[name] ?? CommunitySkill.catalog.first {
+            $0.name == skill.name && $0.source.repository.lowercased() == skill.source.repository.lowercased()
+                && $0.source.path == skill.source.path
+        }?.summary
     }
 
     private static let descriptions = [

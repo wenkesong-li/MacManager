@@ -3,116 +3,289 @@ import AppKit
 import MacCleanKit
 
 struct UpdaterView: View {
-    @State private var updates: [AppUpdateChecker.AppUpdate] = []
-    @State private var isChecking = false
-    @State private var hasChecked = false
-    @State private var apps: [AppInfo] = []
-    /// Update rows currently mid-action — drives the per-row spinner + disable.
-    @State private var updatingIDs: Set<UUID> = []
+    private typealias Row = AppUpdateChecker.AppUpdate
+    private typealias Status = AppUpdateChecker.Status
+    @State private var updates: [Row] = []
+    @State private var additionalApps = UserDefaults.standard.stringArray(forKey: "extraUpdateApplications")?.map { URL(filePath: $0) } ?? []
+    @State private var search = ""
+    @State private var filter: Status?
+    @State private var loading = true
+    @State private var check: Task<Void, Never>?
+    @State private var expanded: UUID?
+    @State private var editing: Row?
+    @State private var error = ""
+    @State private var copied: UUID?
 
     private let discovery = AppDiscovery()
     private let checker = AppUpdateChecker()
 
+    private var visible: [Row] {
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return updates.filter { row in
+            (filter == nil || row.status == filter) &&
+            (term.isEmpty || [row.app.name, row.app.path.lastPathComponent, row.app.bundleIdentifier,
+                              row.source.title].contains { $0.localizedCaseInsensitiveContains(term) })
+        }
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                ToolHeader(item: .updater, subtitle: L10n.tr("检查可用的应用更新", "Check for available app updates", "Проверка доступных обновлений приложений"))
-                Spacer()
-                if hasChecked && !isChecking {
-                    Button(L10n.tr("重新检查", "Recheck", "Проверить снова")) {
-                        checkUpdates()
+        VStack(spacing: 16) {
+            HStack(spacing: 10) {
+                ToolHeader(item: .updater, subtitle: subtitle)
+                Button { addApps() } label: {
+                    Label(L10n.tr("添加应用", "Add apps"), systemImage: "plus")
+                }
+                .buttonStyle(ToolActionStyle(.secondary)).disabled(check != nil || loading)
+                if check != nil {
+                    Button(L10n.tr("停止", "Stop")) { check?.cancel() }
+                        .buttonStyle(ToolActionStyle(.secondary))
+                } else {
+                    Button { startCheck() } label: {
+                        Label(L10n.tr("检查全部更新", "Check all updates"), systemImage: "arrow.triangle.2.circlepath")
                     }
-                    .buttonStyle(ToolActionStyle(.primary))
+                    .buttonStyle(ToolActionStyle(.primary)).disabled(loading)
                 }
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 16)
-
-            if isChecking {
-                Spacer()
-                ProgressView(L10n.tr("正在检查更新...", "Checking for updates...", "Проверка обновлений..."))
-                    .controlSize(.large)
-                Spacer()
-            } else if hasChecked && updates.isEmpty {
-                Spacer()
-                VStack(spacing: 14) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 44))
-                        .foregroundStyle(.teal)
-                    Text(L10n.tr("未发现可用更新", "No updates found", "Обновлений не найдено"))
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.primary.opacity(0.7))
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(L10n.tr("搜索应用、标识符或来源", "Search name, identifier or source"), text: $search)
+                    .textFieldStyle(.plain)
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).accessibilityLabel(L10n.tr("清空", "Clear"))
                 }
-                Spacer()
-            } else if !updates.isEmpty {
-                List {
-                    ForEach(updates) { update in
-                        HStack {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: update.app.path.path(percentEncoded: false)))
-                                .resizable()
-                                .frame(width: 36, height: 36)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(update.app.name).lineLimit(1).truncationMode(.middle).help(update.app.name)
-                                    .font(.system(size: 13, weight: .medium))
-                                Text("\(update.currentVersion) → \(update.availableVersion ?? "?")")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            Spacer()
-
-                            if updatingIDs.contains(update.id) {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .frame(width: 60)
-                            } else {
-                                Button(L10n.tr("更新", "Update", "Обновить")) { startUpdate(update) }
-                                    .buttonStyle(ToolActionStyle(.primary, compact: true))
-                            }
+                if check != nil { ProgressView().controlSize(.small) }
+                Picker("", selection: $filter) {
+                    Text(L10n.tr("全部", "All") + " \(updates.count)").tag(nil as Status?)
+                    ForEach(Status.allCases, id: \.self) { status in
+                        let count = updates.filter { $0.status == status }.count
+                        if count > 0 { Text(status.title + " \(count)").tag(Optional(status)) }
+                    }
+                }.labelsHidden().pickerStyle(.menu).frame(width: 160)
+            }
+            .padding(12).toolSurface()
+            List(visible) { row in
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 14) {
+                        Button {
+                            expanded = expanded == row.id ? nil : row.id
+                        } label: {
+                            summary(row)
+                        }.buttonStyle(.plain)
+                        Button(copied == row.id ? L10n.tr("已复制", "Copied") : actionLabel(row)) {
+                            perform(row)
                         }
-                        .padding(.vertical, 6)
+                        .buttonStyle(ToolActionStyle(row.hasUpdate ? .primary : .secondary, compact: true))
+                        .disabled(check != nil).fixedSize()
                     }
+                    if expanded == row.id { details(row) }
                 }
-                .listStyle(.inset)
-                .scrollContentBackground(.hidden)
-                .toolSurface()
-                .padding(.horizontal, 24)
-                .padding(.bottom, 24)
-            } else {
-                Spacer()
-                VStack(spacing: 24) {
-                    ToolGlyph(item: .updater, size: 78)
-                    Button(L10n.tr("检查更新", "Check for Updates", "Проверить обновления")) {
-                        checkUpdates()
+                .padding(.vertical, 6)
+                .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
+            }
+            .listStyle(.inset).scrollContentBackground(.hidden)
+            .overlay {
+                if loading { ProgressView() }
+                else if visible.isEmpty {
+                    ContentUnavailableView(L10n.tr("没有匹配的应用", "No matching applications"), systemImage: "app.dashed")
+                }
+            }
+            .padding(6).toolSurface()
+            Text(L10n.tr("检查时会查询应用更新源、GitHub 和 Homebrew，仅向 Apple 提交商店应用标识符。展开应用可设置来源，安装由你确认。",
+                         "Checks use app feeds, GitHub and Homebrew. Only store app IDs go to Apple. Expand an app to set its GitHub source. No automatic installs."))
+                .font(.callout).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(24)
+        .task { if loading { await reload() } }
+        .onDisappear { check?.cancel() }
+        .respondsToModuleShortcuts(onScan: startCheck, canScan: !loading && check == nil && editing == nil)
+        .sheet(item: $editing) { row in
+            UpdateRepositoryEditor(app: row.app) {
+                if let index = updates.firstIndex(where: { $0.id == row.id }) {
+                    updates[index] = Row.initial(row.app)
+                    filter = nil
+                }
+            }
+        }
+        .alert(L10n.tr("无法打开更新入口", "Unable to open update source"),
+               isPresented: Binding(get: { !error.isEmpty }, set: { if !$0 { error = "" } })) {
+            Button(L10n.tr("好", "OK"), role: .cancel) { error = "" }
+        } message: { Text(error) }
+    }
+
+    private var subtitle: String {
+        if loading { return L10n.tr("正在读取本机应用…", "Reading installed apps…") }
+        if check != nil { return L10n.tr("正在核对已安装应用的版本…", "Comparing installed versions…") }
+        if updates.contains(where: { $0.status == .pending }) {
+            return L10n.tr("已发现 \(updates.count) 个应用，含系统和用户目录", "\(updates.count) apps in system and user folders")
+        }
+        let newer = updates.filter(\.hasUpdate).count
+        let manual = updates.filter { $0.status == .manual }.count
+        let failed = updates.filter { $0.status == .failed }.count
+        return L10n.tr("可更新 \(newer) · 手动检查 \(manual) · 失败 \(failed)",
+                       "\(newer) updates · \(manual) manual · \(failed) failed")
+    }
+
+    private func summary(_ row: Row) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: expanded == row.id ? "chevron.down" : "chevron.forward")
+                .font(.caption.weight(.medium)).foregroundStyle(.secondary).frame(width: 12)
+            Image(nsImage: NSWorkspace.shared.icon(forFile: row.app.path.path)).resizable().frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: row.app.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(verbatim: row.currentVersion)
+                    if row.hasUpdate, let version = row.availableVersion {
+                        Image(systemName: "arrow.right")
+                        Text(verbatim: version).foregroundStyle(.primary).fontWeight(.medium)
                     }
-                    .buttonStyle(ToolActionStyle(.primary))
+                    if row.source != .custom || row.status != .pending {
+                        Text("·")
+                        Text(verbatim: row.source.title).truncationMode(.middle)
+                    }
+                }.font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Text(row.status.title).font(.callout.weight(.medium)).fixedSize()
+                .foregroundStyle(row.hasUpdate ? Color.indigo : row.status == .failed ? .orange : .secondary)
+        }
+        .padding(.vertical, 4).contentShape(Rectangle())
+        .help(row.app.path.path)
+    }
+
+    private func details(_ row: Row) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: row.app.path.path).textSelection(.enabled)
+            if !row.app.bundleIdentifier.isEmpty { Text(verbatim: row.app.bundleIdentifier).textSelection(.enabled) }
+            if row.status == .failed {
+                Text(L10n.tr("更新源暂时不可用，请重试或在应用内检查。", "Source unavailable. Retry or check in the app."))
+            } else if row.status == .manual {
+                Text(L10n.tr("缺少可核实的版本信息，请通过原安装渠道核对。", "No comparable version found. Check the original distributor."))
+            }
+            if case .homebrew(let token) = row.source {
+                Text(verbatim: "brew upgrade --cask " + token).font(.body.monospaced()).textSelection(.enabled)
+            }
+            HStack {
+                Button(L10n.tr("在访达中显示", "Reveal in Finder")) {
+                    NSWorkspace.shared.activateFileViewerSelecting([row.app.path])
                 }
-                Spacer()
+                if additionalApps.contains(where: { $0.path == row.app.path.path }) {
+                    Button(L10n.tr("移出列表", "Remove from list")) {
+                        additionalApps.removeAll { $0.path == row.app.path.path }
+                        saveExtraApps()
+                    }.disabled(check != nil)
+                }
+                if row.canConfigure {
+                    Button(L10n.tr("设置 GitHub 来源", "Set GitHub source")) { editing = row }.disabled(check != nil)
+                }
+            }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+        }
+        .font(.callout).foregroundStyle(.secondary).padding(.leading, 22)
+    }
+
+    private func actionLabel(_ row: Row) -> String {
+        if row.revealOnly { return L10n.tr("在访达中显示", "Show in Finder") }
+        switch row.source {
+        case .system: return L10n.tr("系统更新", "System Update")
+        case .store: return "App Store"
+        case .homebrew: return L10n.tr("复制升级命令", "Copy command")
+        case .catalog where row.downloadURL != nil: return L10n.tr("访问官网", "Website")
+        case .gitHub where row.downloadURL != nil: return L10n.tr("发布页面", "Releases")
+        case .sparkle where row.hasUpdate && row.downloadURL != nil: return L10n.tr("下载更新", "Download")
+        default: return L10n.tr("打开应用", "Open app")
+        }
+    }
+
+    private func perform(_ row: Row) {
+        Task {
+            if !(await UpdaterActions.perform(row)) { error = row.app.name }
+            else if case .homebrew = row.source {
+                copied = row.id
+                try? await Task.sleep(for: .seconds(2))
+                if copied == row.id { copied = nil }
             }
         }
     }
 
-    private func checkUpdates() {
-        isChecking = true
-        Task {
-            apps = await discovery.discoverApps()
-            updates = await checker.checkForUpdates(apps: apps)
-            isChecking = false
-            hasChecked = true
+    private func addApps() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK else { return }
+        let paths = Set(updates.map { $0.app.path.path })
+        let added = panel.urls.map { $0.resolvingSymlinksInPath() }.filter { !paths.contains($0.path) }
+        guard !added.isEmpty else {
+            search = panel.urls.first?.lastPathComponent ?? ""
+            filter = nil
+            return
         }
+        additionalApps.append(contentsOf: added)
+        saveExtraApps()
     }
 
-    /// Flip the row to a spinner + disable it the instant Update is tapped,
-    /// fire the action, then hold the indicator briefly so the user clearly
-    /// sees that the tap registered and something is happening.
-    private func startUpdate(_ update: AppUpdateChecker.AppUpdate) {
-        guard !updatingIDs.contains(update.id) else { return }
-        updatingIDs.insert(update.id)
-        Task {
-            UpdaterActions.perform(update)
-            try? await Task.sleep(for: .milliseconds(1200))
-            updatingIDs.remove(update.id)
+    private func saveExtraApps() {
+        UserDefaults.standard.set(additionalApps.map(\.path), forKey: "extraUpdateApplications")
+        search = ""
+        loading = true
+        Task { await reload() }
+    }
+
+    private func reload() async {
+        let apps = await discovery.updateInventory(extra: additionalApps)
+        updates = apps.map(Row.initial)
+        filter = nil
+        expanded = nil
+        loading = false
+    }
+
+    private func startCheck() {
+        guard check == nil, !loading else { return }
+        check = Task {
+            defer { check = nil }
+            let apps = await discovery.updateInventory(extra: additionalApps)
+            guard !Task.isCancelled else { return }
+            let result = await checker.checkForUpdates(apps: apps)
+            guard !Task.isCancelled else { return }
+            updates = result
+            filter = nil
+            expanded = nil
         }
+    }
+}
+
+private struct UpdateRepositoryEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let app: AppInfo
+    let onSave: () -> Void
+    @State private var repository = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            Text(app.name).font(.title2.bold())
+            Text(L10n.tr("填写应用官方的公开 GitHub 仓库。下次检查时优先对比最新正式发布版本，清空后恢复自动识别。",
+                         "Enter the app’s official public GitHub repository. The next check will use its latest release. Clear to restore automatic detection."))
+            TextField("owner/repository", text: $repository)
+            HStack {
+                Spacer()
+                Button(L10n.tr("取消", "Cancel")) { dismiss() }
+                    .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
+                Button(L10n.tr("保存", "Save")) {
+                    let key = UpdaterActions.repositoryKey(app)
+                    if let name = UpdaterActions.repositoryName(repository) {
+                        UserDefaults.standard.set(name, forKey: key)
+                    } else {
+                        UserDefaults.standard.removeObject(forKey: key)
+                    }
+                    onSave()
+                    dismiss()
+                }
+                .buttonStyle(ToolActionStyle(.primary)).keyboardShortcut(.defaultAction)
+                .disabled(!repository.isEmpty && UpdaterActions.repositoryName(repository) == nil)
+            }
+        }
+        .frame(width: 420).padding(22)
+        .onAppear { repository = UpdaterActions.repository(for: app) ?? "" }
     }
 }

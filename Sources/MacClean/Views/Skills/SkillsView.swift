@@ -10,6 +10,10 @@ struct SkillsView: View {
     @State private var selection: String?
     @State private var loading = true
     @State private var batch = false
+    @State private var community = false
+    @State private var category = ""
+    @State private var request: SkillInstallRequest?
+    @State private var installedURL: URL?
 
     private var visible: [InstalledSkill] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -26,12 +30,18 @@ struct SkillsView: View {
     var body: some View {
         let rows = visible
         let managed = items.filter(\.readOnly).count
-        VStack(spacing: 18) {
+        VStack(spacing: 14) {
             HStack {
-                ToolHeader(item: .skills, subtitle: L10n.tr("管理本机 Skill 和更新来源", "Manage skills and update sources"))
+                ToolHeader(item: .skills, subtitle: community
+                    ? L10n.tr("精选开源 Skill，安装前可预览文件", "Curated public skills with file previews")
+                    : L10n.tr("管理本机 Skill 和更新来源", "Manage skills and update sources"))
                 Button { reload() } label: {
-                    Label(L10n.tr("重新扫描", "Rescan"), systemImage: "arrow.clockwise")
-                }.buttonStyle(ToolActionStyle(.secondary)).disabled(loading)
+                    Image(systemName: "arrow.clockwise")
+                }.buttonStyle(ToolIconStyle()).disabled(loading)
+                    .help(L10n.tr("重新扫描", "Rescan")).accessibilityLabel(L10n.tr("重新扫描", "Rescan"))
+                Button { request = SkillInstallRequest() } label: {
+                    Label(L10n.tr("GitHub 安装", "Install from GitHub"), systemImage: "plus")
+                }.buttonStyle(ToolActionStyle(.secondary))
                 Button { batch = true } label: {
                     Label(L10n.tr("检查全部更新", "Check all updates"), systemImage: "arrow.triangle.2.circlepath")
                 }
@@ -40,6 +50,11 @@ struct SkillsView: View {
                 .help(L10n.tr("检查全部 Skill，包括当前筛选以外的项目。", "Check all skills, including filtered items."))
             }
             HStack(spacing: 12) {
+                Picker("", selection: $community) {
+                    Text(L10n.tr("本机", "Installed") + " \(items.count)").tag(false)
+                    Text(L10n.tr("社区推荐", "Community")).tag(true)
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                    .onChange(of: community) { _, _ in query = "" }
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField(L10n.tr("名称、描述或路径", "Name, description or path"), text: $query)
@@ -49,15 +64,30 @@ struct SkillsView: View {
                             .buttonStyle(.plain).accessibilityLabel(L10n.tr("清空", "Clear"))
                     }
                 }.padding(9).toolSurface()
-                Picker("", selection: $scope) {
-                    Text(L10n.tr("全部", "All") + " \(items.count)").tag(Scope.all)
-                    Text(L10n.tr("可管理", "Editable") + " \(items.count - managed)").tag(Scope.local)
-                    Text(L10n.tr("只读", "Read only") + " \(managed)").tag(Scope.managed)
-                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                if community {
+                    Picker("", selection: $category) {
+                        Text(L10n.tr("全部分类", "Categories") + " \(CommunitySkill.catalog.count)").tag("")
+                        ForEach(["开发", "效率", "设计", "研究"], id: \.self) { key in
+                            Text(CommunitySkill.catalog.first { $0.category == key }?.localizedCategory ?? key).tag(key)
+                        }
+                    }.labelsHidden().frame(width: 132)
+                } else {
+                    Picker("", selection: $scope) {
+                        Text(L10n.tr("全部", "All") + " \(items.count)").tag(Scope.all)
+                        Text(L10n.tr("可管理", "Editable") + " \(items.count - managed)").tag(Scope.local)
+                        Text(L10n.tr("只读", "Read only") + " \(managed)").tag(Scope.managed)
+                    }.labelsHidden().frame(width: 132)
+                }
             }
             Group {
                 if loading {
                     ProgressView(L10n.tr("读取本机 Skill…", "Reading local skills…"))
+                } else if community {
+                    CommunitySkillsView(items: items, query: query, category: category) { item in
+                        showInstalled(item.id)
+                    } install: { entry in
+                        request = SkillInstallRequest(entry: entry)
+                    }
                 } else if rows.isEmpty {
                     ContentUnavailableView(L10n.tr("没有找到 Skill", "No skills found"),
                         systemImage: "doc.text.magnifyingglass",
@@ -67,22 +97,25 @@ struct SkillsView: View {
                 } else {
                     GeometryReader { geometry in
                         HStack(spacing: 0) {
-                            List(rows, selection: $selection) { skill in
-                                HStack(spacing: 8) {
-                                    Image(systemName: skill.readOnly ? "lock.fill" : "doc.text.fill")
-                                        .foregroundStyle(skill.readOnly ? Color.secondary : Color.indigo)
-                                        .frame(width: 17)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(skill.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                                        Text(skill.provider).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            ScrollViewReader { proxy in
+                                List(rows, selection: $selection) { skill in
+                                    HStack(spacing: 8) {
+                                        Image(systemName: skill.readOnly ? "lock.fill" : "doc.text.fill")
+                                            .foregroundStyle(skill.readOnly ? Color.secondary : Color.indigo)
+                                            .frame(width: 17)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(skill.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                                            Text(skill.provider).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        }
                                     }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 6)
+                                    .contentShape(Rectangle())
+                                    .help(skill.chinese ?? skill.id).tag(skill.id)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 6)
-                                .contentShape(Rectangle())
-                                .help(skill.chinese ?? skill.id).tag(skill.id)
+                                .listStyle(.inset).scrollContentBackground(.hidden)
+                                .onAppear { if let selection { proxy.scrollTo(selection) } }
                             }
-                            .listStyle(.inset).scrollContentBackground(.hidden)
                             .frame(width: min(288, max(184, geometry.size.width * 0.32)))
                             .padding(6)
                             Divider()
@@ -102,7 +135,23 @@ struct SkillsView: View {
             if !ids.contains(selection ?? "") { selection = ids.first }
         }
         .sheet(isPresented: $batch, onDismiss: reload) { SkillBatchView() }
-        .respondsToModuleShortcuts(onScan: reload, canScan: !loading && !batch)
+        .sheet(item: $request, onDismiss: {
+            if let installedURL {
+                showInstalled(installedURL.path)
+                self.installedURL = nil
+                reload()
+            }
+        }) { request in
+            SkillInstallView(entry: request.entry) { installedURL = $0 }
+        }
+        .respondsToModuleShortcuts(onScan: reload, canScan: !loading && !batch && request == nil)
+    }
+
+    private func showInstalled(_ id: String) {
+        query = ""
+        scope = .all
+        selection = id
+        community = false
     }
 
     private func reload() {
@@ -212,8 +261,10 @@ private struct SkillDetail: View {
                 Spacer()
                 Button(L10n.tr("保存来源", "Save source")) {
                     do {
-                        try SkillUpdater.saveSource(source, for: skill.directory)
-                        saved = source
+                        let normalized = try updateSource()
+                        try SkillUpdater.saveSource(normalized, for: skill.directory)
+                        source = normalized
+                        saved = normalized
                         failed = false
                         message = L10n.tr("已保存，将用于全量检查。", "Saved for future checks.")
                     } catch {
@@ -225,12 +276,21 @@ private struct SkillDetail: View {
                 .disabled(source.repository.isEmpty || configured == source || checking)
             }
             VStack(alignment: .leading, spacing: 8) {
-                TextField(L10n.tr("GitHub 所有者/仓库", "GitHub owner/repository"), text: $source.repository)
+                TextField(L10n.tr("GitHub 链接或所有者/仓库", "GitHub URL or owner/repository"), text: $source.repository)
                 TextField(L10n.tr("仓库内目录，根目录留空", "Folder in repository, blank for root"), text: $source.path)
+                if source.ref != nil {
+                    TextField(L10n.tr("分支或标签", "Branch or tag"), text: Binding(
+                        get: { source.ref ?? "" }, set: { source.ref = $0.isEmpty ? nil : $0 }))
+                }
             }
             .textFieldStyle(.roundedBorder).disabled(checking)
-            Text(L10n.tr("仅在检查时读取 GitHub 公开仓库的默认分支。请核对文件差异，确认后才会替换。", "Checks read the public GitHub default branch. Review the changes before replacing files."))
-                .font(.callout).foregroundStyle(.secondary)
+            if source.repository.isEmpty {
+                Text(L10n.tr("本机维护。没有已核实的上游，可粘贴原仓库链接或选择本地文件夹。", "Locally maintained. Paste a verified repository URL or choose a folder."))
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                Text(L10n.tr("仅在检查时读取公开仓库，未指定分支时使用默认分支。确认后才会替换文件。", "Checks use the public repository's default branch unless specified. Review before replacing files."))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             ViewThatFits(in: .horizontal) {
                 HStack { checkButton; localButton }.fixedSize()
                 VStack(alignment: .leading) { checkButton; localButton }
@@ -279,14 +339,24 @@ private struct SkillDetail: View {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
+    private func updateSource() throws -> SkillSource {
+        if source.repository.contains("://") {
+            let link = try SkillSource.parse(source.repository)
+            if !link.path.isEmpty { return link }
+            return try SkillSource.parse(source.repository, path: source.path)
+        }
+        return source
+    }
+
     private func check(local: URL? = nil) {
         checking = true
         message = ""
         let target = skill
-        let origin = local == nil ? source : nil
         inspection = Task {
             defer { checking = false; inspection = nil }
             do {
+                let origin = try local == nil ? updateSource() : nil
+                if let origin { source = origin }
                 let update = try await SkillUpdater.prepare(target, source: origin, local: local)
                 try Task.checkCancellation()
                 failed = false
