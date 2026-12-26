@@ -34,23 +34,14 @@ public struct ScanButton: View {
             }
             .buttonStyle(SuperEllipseButtonStyle(
                 gradient: theme.buttonGradient,
-                size: CGSize(width: 160, height: 160)
+                size: CGSize(width: 172, height: 44)
             ))
         }
     }
 
     private var idleContent: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 32, weight: .light))
-            Text(title)
-                .font(.system(size: 18, weight: .semibold))
-            if let subtitle {
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .opacity(0.7)
-            }
-        }
+        Label(title, systemImage: "magnifyingglass")
+            .accessibilityHint(subtitle ?? "")
     }
 
     private var scanningContent: some View {

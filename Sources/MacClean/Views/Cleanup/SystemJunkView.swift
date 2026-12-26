@@ -82,30 +82,9 @@ struct SystemJunkView: View {
     }
 
     private var idleView: some View {
-        VStack(spacing: 28) {
-            Spacer()
-
-            VStack(spacing: 10) {
-                    Text(L10n.tr("系统垃圾", "System Junk", "Системный мусор"))
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.primary)
-
-                    Text(L10n.tr("查找并移除系统缓存、日志、\n语言文件和其他垃圾", "Find and remove system caches, logs,\nlanguage files, and other junk", "Поиск и удаление системных кэшей, журналов,\nфайлов локализации и другого мусора"))
-                    .font(.system(size: 14))
-                    .foregroundStyle(.primary.opacity(0.65))
-                    .multilineTextAlignment(.center)
-            }
-
-            ScanButton(
-                title: L10n.tr("扫描", "Scan", "Сканировать"),
-                subtitle: L10n.tr("系统垃圾", "System Junk", "Системный мусор"),
-                theme: .cleanup
-            ) {
-                viewModel.startScan()
-            }
-
-            Spacer()
-        }
+        ScanIntro(title: SidebarItem.systemJunk.title,
+                  subtitle: L10n.tr("检查缓存、日志和多余的语言文件", "Review caches, logs and unused language files", "Проверьте кэши, журналы и языковые файлы"),
+                  theme: .cleanup) { viewModel.startScan() }
     }
 
     private func scanningView(progress: Double) -> some View {

@@ -21,6 +21,7 @@ public struct FileListView: View {
     let showsBulkSelection: Bool
     @Binding var selectedItems: Set<URL>
     @State private var expansion = FileListExpansion()
+    @State private var reviewing = false
     @State private var sort: FileListSort = .default
     /// Bundle ids of apps running right now, so item rows can show an "App open"
     /// badge. Snapshotted on appear; the set rarely changes during a review.
@@ -48,6 +49,10 @@ public struct FileListView: View {
     public var body: some View {
         VStack(spacing: 0) {
             sortBar
+                .sheet(isPresented: $reviewing) {
+                    SelectionReview(selection: $selectedItems)
+                }
+            Divider()
 
             FileTableView(
                 rows: rows,
@@ -187,6 +192,13 @@ public struct FileListView: View {
 
     private var sortControl: some View {
         HStack(spacing: 6) {
+            Button {
+                reviewing = true
+            } label: {
+                Label(L10n.tr("核对所选", "Review selection", "Проверить выбор"), systemImage: "checklist")
+            }
+            .disabled(selectedItems.isEmpty)
+            .controlSize(.small)
             Image(systemName: "arrow.up.arrow.down")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
@@ -220,5 +232,69 @@ public struct FileListView: View {
     /// threats can only be cleared here; adding one requires its own checkbox.
     private func toggleAll(_ category: ScanCategory) {
         selectedItems = CleanupSelectionPolicy.togglingCategory(category, in: results, selection: selectedItems)
+    }
+}
+
+private struct SelectionReview: View {
+    @Binding var selection: Set<URL>
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var paths: [URL] = []
+    @State private var loading = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(L10n.tr("核对所选", "Review selection", "Проверить выбор")).font(.title2.bold())
+                Spacer()
+                Text("\(paths.count) / \(selection.count)").monospacedDigit().foregroundStyle(.secondary)
+            }
+            TextField(L10n.tr("搜索完整路径", "Search full paths", "Поиск по пути"), text: $query)
+                .textFieldStyle(.roundedBorder)
+            List(paths, id: \.self) { url in
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(url.lastPathComponent).fontWeight(.medium)
+                        Text(url.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                    }.help(url.path)
+                    Spacer()
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                    } label: { Image(systemName: "folder") }
+                    .help(L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder"))
+                    Button(L10n.tr("取消勾选", "Deselect", "Снять выбор")) {
+                        selection.remove(url)
+                    }
+                }.buttonStyle(.borderless).padding(.vertical, 4)
+            }
+            .overlay {
+                if loading { ProgressView() }
+                else if paths.isEmpty {
+                    Text(L10n.tr("没有匹配的已选项目", "No matching selected items", "Нет совпадений"))
+                }
+            }
+            HStack {
+                Spacer()
+                Button(L10n.tr("完成", "Done", "Готово")) { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(22).frame(width: 580, height: 440)
+        .task(id: Filter(query: query, selection: selection)) {
+            loading = true
+            let snapshot = selection
+            let term = query
+            let filtered = await Task.detached(priority: .userInitiated) {
+                snapshot.filter { term.isEmpty || $0.path.localizedCaseInsensitiveContains(term) }
+                    .sorted { $0.path < $1.path }
+            }.value
+            guard !Task.isCancelled else { return }
+            paths = filtered
+            loading = false
+        }
+    }
+
+    private struct Filter: Equatable {
+        let query: String
+        let selection: Set<URL>
     }
 }

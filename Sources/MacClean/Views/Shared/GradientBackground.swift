@@ -124,7 +124,14 @@ public struct GradientBackgroundView: View {
         if removeBackgroundColors {
             neutralGradient
         } else {
-            theme.gradient
+            ZStack {
+                Color(light: Color(red: 0.96, green: 0.98, blue: 1),
+                      dark: Color(red: 0.065, green: 0.09, blue: 0.15))
+                RadialGradient(colors: [theme.accentColor.opacity(0.20), .clear],
+                               center: .topLeading, startRadius: 0, endRadius: 630)
+                RadialGradient(colors: [.cyan.opacity(0.10), .clear],
+                               center: .bottomTrailing, startRadius: 0, endRadius: 430)
+            }
         }
     }
 }

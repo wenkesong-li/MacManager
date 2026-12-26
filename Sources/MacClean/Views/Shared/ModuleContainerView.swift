@@ -221,21 +221,7 @@ struct ModuleContainerView: View {
     }
 
     private var idleView: some View {
-        VStack(spacing: 28) {
-            Spacer()
-            VStack(spacing: 10) {
-                Text(title)
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.system(size: 14))
-                    .foregroundStyle(.primary.opacity(0.65))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 380)
-            }
-            ScanButton(title: L10n.tr("扫描", "Scan", "Сканировать"), subtitle: title, theme: theme, action: onScan)
-            Spacer()
-        }
+        ScanIntro(title: title, subtitle: subtitle, theme: theme, action: onScan)
     }
 
     private var scanningView: some View {

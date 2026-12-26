@@ -30,9 +30,12 @@ struct CleanupActionBar: View {
     }
 
     private var selectionSummary: some View {
-        Text(CleanupStrings.selectionSummary(selected: selectedCount, total: totalCount))
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(CleanupStrings.selectionSummary(selected: selectedCount, total: totalCount))
+                .font(.callout.weight(.medium)).monospacedDigit()
+            ProgressView(value: Double(min(selectedCount, totalCount)), total: Double(max(1, totalCount)))
+                .frame(width: 146).tint(.teal).accessibilityHidden(true)
+        }
     }
 
     private var cleanButton: some View {

@@ -105,29 +105,7 @@ struct SmartScanView: View {
     // MARK: - Idle
 
     private var idleView: some View {
-        VStack(spacing: 28) {
-            Spacer()
-
-            VStack(spacing: 8) {
-                Text(L10n.tr("智能扫描", "Smart Scan", "Умное сканирование"))
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.primary)
-                Text(L10n.tr("扫描 Mac 中的垃圾文件、恶意威胁\n和性能问题", "Scan your Mac for junk files, malware threats,\nand performance issues", "Поиск на Mac мусора, вредоносных программ\nи проблем с производительностью"))
-                    .font(.system(size: 14))
-                    .foregroundStyle(.primary.opacity(0.65))
-                    .multilineTextAlignment(.center)
-            }
-
-            ScanButton(
-                title: L10n.tr("扫描", "Scan", "Сканировать"),
-                subtitle: L10n.tr("一键清理", "One-click cleanup", "Очистка одним нажатием"),
-                theme: .smartScan,
-                action: startScan
-            )
-
-            Spacer()
-        }
-        .padding(.horizontal, 40)
+        StorageHome(startScan: startScan)
     }
 
     // MARK: - Scanning (redesigned)

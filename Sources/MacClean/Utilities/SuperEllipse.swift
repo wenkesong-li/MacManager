@@ -78,8 +78,8 @@ public struct SuperEllipseButtonStyle: ButtonStyle {
                     Color.white.opacity(0.08)
                 }
             }
-            .clipShape(SuperEllipse(cornerRadius: size.width * 0.28))
-            .shadow(color: .black.opacity(0.25), radius: 16, y: 8)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
             .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
             .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
     }

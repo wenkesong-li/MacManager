@@ -166,6 +166,18 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
 }
 
 public struct SidebarView: View {
+    @State private var query = ""
+    @AppStorage("homeTools") private var homeTools = HomeTools.defaults
+
+    private var matches: [SidebarItem] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return SidebarItem.allCases.filter { item in
+            item != .settings && (term.isEmpty ||
+                [item.title, item.rawValue, item.deepLinkID.replacingOccurrences(of: "-", with: " "), item.section.title]
+                    .contains { $0.localizedCaseInsensitiveContains(term) })
+        }
+    }
+
     @Binding var selection: SidebarItem?
     /// Sections the user has collapsed. Native `.sidebar` Sections only reveal
     /// a collapse chevron on hover and don't fold on a title click, so we render
@@ -178,31 +190,57 @@ public struct SidebarView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(L10n.tr("搜索工具", "Search tools", "Поиск инструментов"), text: $query)
+                    .textFieldStyle(.plain)
+                    .onSubmit {
+                        if let first = matches.first {
+                            selection = first
+                            query = ""
+                        }
+                    }
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(L10n.tr("清空", "Clear", "Очистить")))
+                }
+            }
+            .padding(8)
+            .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+
             List(selection: $selection) {
-                ForEach(SidebarSection.allCases) { section in
-                    if section == .main {
-                        ForEach(section.items) { item in
-                            sidebarRow(item)
-                        }
-                    } else {
-                        sectionHeader(section)
+                if query.isEmpty {
+                    ForEach(SidebarSection.allCases) { section in
+                        if section != .main { sectionHeader(section) }
                         if !collapsedSections.contains(section) {
-                            ForEach(section.items) { item in
-                                sidebarRow(item)
-                            }
+                            ForEach(section.items) { item in sidebarRow(item) }
                         }
+                    }
+                } else {
+                    ForEach(matches) { item in sidebarRow(item) }
+                    if matches.isEmpty {
+                        Text(L10n.tr("没有匹配的工具", "No matching tools", "Нет совпадений"))
+                            .foregroundStyle(.secondary).selectionDisabled()
                     }
                 }
             }
             .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
 
             Divider().opacity(0.4)
 
             settingsFooter
         }
+        .background {
+            Color(light: Color(red: 0.915, green: 0.94, blue: 0.975),
+                  dark: Color(red: 0.098, green: 0.12, blue: 0.185))
+                .ignoresSafeArea()
+        }
         .frame(
-            minWidth: AppLanguage.current.resolved == .de ? 250 : 180,
-            idealWidth: AppLanguage.current.resolved == .de ? 260 : 200
+            minWidth: AppLanguage.current.resolved == .de ? 250 : 210,
+            idealWidth: AppLanguage.current.resolved == .de ? 260 : 225
         )
     }
 
@@ -271,8 +309,25 @@ public struct SidebarView: View {
             Text(item.title)
                 .fontWeight(item == .smartScan ? .semibold : .regular)
         } icon: {
-            Image(systemName: item.icon)
-                .foregroundStyle(item.theme.accentColor)
+            ToolGlyph(item: item, size: 21)
+        }
+        .padding(.vertical, 3)
+        .help(item.title)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(item.title)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, 14)
+        .overlay(alignment: .trailing) {
+            if HomeTools.items(homeTools).contains(item) {
+                Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .contextMenu {
+            if item != .smartScan {
+                Button(HomeTools.toggleTitle(item, homeTools)) {
+                    HomeTools.toggle(item, in: &homeTools)
+                }
+            }
         }
         .tag(item)
     }
