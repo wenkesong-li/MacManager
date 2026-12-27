@@ -108,7 +108,7 @@ final class MenuAppDelegate: NSObject, NSApplicationDelegate {
 
 @MainActor
 private enum MonitorActions {
-    static var tools: [SidebarItem] { SidebarSection.utilities.items }
+    static var tools: [SidebarItem] { SidebarSection.utilities.items + [.devControl] }
 
     static func openTrash(_ action: MenuStatusItem.TrashAction) {
         // Only the main app can present the confirmation and perform the operation.

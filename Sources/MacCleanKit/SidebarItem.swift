@@ -32,8 +32,8 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
     case shredder = "文件粉碎"
     case browserExtensions = "浏览器扩展"
 
-    // Cleanup, declared last so the ⌘1…⌘9 shortcuts above keep their digits
-    case diskHogs = "开发者数据管理"
+    // Grouped with the main pages without shifting existing ⌘1…⌘9 shortcuts.
+    case diskHogs = "开发者管理"
     // Listed under Cleanup (see `section`); declared last so it doesn't
     // shift the Cmd+1...9 shortcuts of the items above.
     case projectJunk = "项目垃圾"
@@ -54,11 +54,25 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
     // Footer (pinned below the list, not rendered in any section)
     case settings = "设置"
 
+    // Append new routes to preserve existing hot-key registration IDs.
+    case aiBuilds = "AI 缓存与构建"
+    case devControl = "环境控制"
+
+    /// Nested pages have independent shortcuts and deep links but share one sidebar row.
+    public var sidebarParent: SidebarItem {
+        switch self {
+        case .skills, .aiBuilds, .devControl: .diskHogs
+        default: self
+        }
+    }
+
     public var id: String { rawValue }
     public var title: String {
         switch self {
         case .diskHogs: DiskHogsText.title
         case .skills: L10n.tr(rawValue, "Skills")
+        case .aiBuilds: L10n.tr(rawValue, "AI Cache & Builds")
+        case .devControl: L10n.tr(rawValue, "Environment Control")
         case .menuBar: L10n.tr(rawValue, "Menu Bar & Dock")
         case .awake: L10n.tr(rawValue, "Keep Awake")
         case .captures: L10n.tr("截图和录屏", "Capture & Record")
@@ -96,6 +110,8 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         case .cleanHistory: "clean-history"
         case .unusedApps: "unused-apps"
         case .skills: "skills"
+        case .aiBuilds: "ai-builds"
+        case .devControl: "dev-control"
         case .menuBar: "menu-bar"
         case .awake: "keep-awake"
         case .captures: "captures"
@@ -114,7 +130,10 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
 
     package var searchAliases: String {
         switch self {
-        case .diskHogs: "开发者磁盘占用 安装包 安装程序 工具链 缓存 版本 SDK Xcode Docker Homebrew Node Node.js MySQL Redis Nginx Python Go JDK Java Maven PostgreSQL 运行环境 developer disk hogs"
+        case .diskHogs: "开发者数据管理 开发者磁盘占用 开发工具 安装包 安装程序 工具链 缓存 版本 SDK Xcode Docker Homebrew Node Node.js MySQL Redis Nginx Python Go JDK Java Maven PostgreSQL 运行环境 developer data disk hogs"
+        case .skills: "Skill管理 技能 技能管理 本机技能 社区推荐"
+        case .devControl: "软件自启动 开机自启 登录启动 快捷启动 运行服务 环境管理 服务管理 FlyEnv launch apps services"
+        case .aiBuilds: "AI缓存与构建 AI编译 AI 编译 AI构建 AI 构建 缓存清理 构建产物 编译产物 旧版本 旧包 Codex Claude Cursor DerivedData SwiftPM build artifacts"
         case .menuBar: "任务栏管理 菜单栏管理 聚合浮窗 图标搜索 Dock 状态栏 快捷键 taskbar shortcuts"
         case .clips: "剪切板 复制 粘贴 clipboard paste"
         case .awake: "防睡眠 常亮 防休眠 咖啡因 caffeine caffeinated keep awake"
@@ -146,7 +165,9 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         case .duplicates: "plus.square.on.square"
         case .shredder: "scissors"
         case .browserExtensions: "puzzlepiece"
-        case .diskHogs: "hammer.fill"
+        case .diskHogs: "chevron.left.forwardslash.chevron.right"
+        case .aiBuilds: "shippingbox.fill"
+        case .devControl: "switch.2"
         case .projectJunk: "shippingbox"
         case .cleanHistory: "arrow.uturn.backward.circle"
         case .unusedApps: "app.badge.checkmark"
@@ -164,8 +185,8 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
 
     public var section: SidebarSection {
         switch self {
-        case .smartScan, .skills: .main
-        case .systemJunk, .mailAttachments, .trashBins, .projectJunk, .diskHogs, .cleanHistory: .cleanup
+        case .smartScan, .diskHogs, .skills, .aiBuilds, .devControl: .main
+        case .systemJunk, .mailAttachments, .trashBins, .projectJunk, .cleanHistory: .cleanup
         case .malwareRemoval, .privacy, .browserExtensions, .wifiNetworks, .appPermissions: .protection
         case .optimization, .maintenance: .performance
         case .uninstaller, .unusedApps, .extensions, .updater: .applications
@@ -202,7 +223,11 @@ public enum SidebarSection: String, CaseIterable, Identifiable, Sendable {
     public var title: String { self == .utilities ? L10n.tr(rawValue, "Utilities") : L10n.tr(rawValue) }
 
     public var items: [SidebarItem] {
-        // .settings is pinned to the footer; it never renders inside a section.
+        shortcutItems.filter { $0.sidebarParent == $0 }
+    }
+
+    /// Home can also pin a specific developer tab. Settings has its own footer.
+    package var shortcutItems: [SidebarItem] {
         SidebarItem.allCases.filter { $0.section == self && $0 != .settings }
     }
 }

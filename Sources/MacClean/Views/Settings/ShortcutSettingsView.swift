@@ -38,7 +38,8 @@ struct ShortcutSettingsView: View {
     private var categories: [ShortcutGroup] {
         guard let source else { return ShortcutCategory.groups(for: DesktopShortcut.all) }
         let actions = DesktopShortcut.actions.filter { ShortcutCategory($0).applies(to: source) }
-        return ShortcutCategory.groups(for: actions + [.page(source)])
+        let pages = SidebarItem.allCases.filter { $0.sidebarParent == source.sidebarParent }
+        return ShortcutCategory.groups(for: actions + pages.map(DesktopShortcut.page))
     }
 
     private func filtered(_ groups: [ShortcutGroup]) -> [ShortcutGroup] {

@@ -119,7 +119,7 @@ private struct HomeToolEditor: View {
 
     private func candidates(_ section: SidebarSection) -> [SidebarItem] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return section.items.filter { item in
+        return section.shortcutItems.filter { item in
             guard item != .smartScan, !pinned.contains(item) else { return false }
             return term.isEmpty || [item.title, item.searchAliases, item.deepLinkID, section.title]
                 .contains(where: { $0.localizedCaseInsensitiveContains(term) })

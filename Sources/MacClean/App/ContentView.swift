@@ -37,7 +37,7 @@ struct ContentView: View {
         } detail: {
             ZStack {
                 if let item = appState.selectedSidebarItem {
-                    GradientBackgroundView(theme: item.theme)
+                    GradientBackgroundView(theme: item.sidebarParent.theme)
                         .ignoresSafeArea()
                 }
 
@@ -213,6 +213,10 @@ struct ContentView: View {
         case .finderActions: FinderActionsView()
         case .skills:
             SkillsView()
+        case .aiBuilds:
+            AIBuildsView()
+        case .devControl:
+            DeveloperControlView()
         case .smartScan:
             SmartScanView()
         case .systemJunk:

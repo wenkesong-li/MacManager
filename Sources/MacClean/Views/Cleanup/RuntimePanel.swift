@@ -43,6 +43,11 @@ struct RuntimePanel: View {
                 }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 320)
                 Spacer()
                 if !containers {
+                    Button {
+                        ManagerStatus.shared.open(.devControl)
+                    } label: {
+                        Label(SidebarItem.devControl.title, systemImage: "switch.2")
+                    }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                     Menu {
                         Button(L10n.tr("添加安装目录…", "Add install directory…"), action: addDirectory)
                         if !folders.isEmpty {

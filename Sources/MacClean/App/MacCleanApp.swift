@@ -253,11 +253,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return SelfUpdateController.shared.prepareForTermination(sender)
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        LocalDeveloperServices.shared.stopAll()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let background = LoginPresentation.startHidden
         NSApp.servicesProvider = FileWorkspace.shared
         FinderActionStore().refresh()
         ManagerStatus.shared.start()
+        DeveloperLaunchers.shared.startAtLogin()
+        DeveloperStatusItem.shared.start()
         ClipHistory.shared.start()
         KeepAwake.shared.start()
         DesktopTools.shared.start()

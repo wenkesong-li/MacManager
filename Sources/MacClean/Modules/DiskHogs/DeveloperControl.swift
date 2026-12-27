@@ -1,0 +1,165 @@
+import AppKit
+import Observation
+import MacCleanKit
+
+/// Shared by the in-app service list and the optional menu bar icon.
+@MainActor @Observable
+final class DeveloperControl {
+    static let shared = DeveloperControl()
+    enum Action: Equatable {
+        case start, stop, restart, enableLogin, disableLogin
+
+        var title: String {
+            switch self {
+            case .start: L10n.tr("启动", "Start")
+            case .stop: L10n.tr("停止", "Stop")
+            case .restart: L10n.tr("重启", "Restart")
+            case .enableLogin: L10n.tr("开启登录自启", "Enable at login")
+            case .disableLogin: L10n.tr("关闭登录自启", "Disable at login")
+            }
+        }
+
+        var local: LocalDeveloperServices.Action {
+            switch self {
+            case .start: .start
+            case .stop: .stop
+            case .restart: .restart
+            case .enableLogin: .enableLogin
+            case .disableLogin: .disableLogin
+            }
+        }
+
+        var brew: DeveloperServices.Action {
+            switch self {
+            case .start: .start
+            case .stop: .stop
+            case .restart: .restart
+            case .enableLogin: .enableAutoStart
+            case .disableLogin: .disableAutoStart
+            }
+        }
+    }
+
+    struct State {
+        let running, autoStart, canStart, canStop, canRestart, canToggleLogin: Bool
+        let status: String
+        let reason: String?
+
+        func allows(_ action: Action) -> Bool {
+            switch action {
+            case .start: canStart
+            case .stop: canStop
+            case .restart: canRestart
+            case .enableLogin: canToggleLogin && !autoStart
+            case .disableLogin: canToggleLogin && autoStart
+            }
+        }
+    }
+
+    private(set) var runtimes: [DeveloperRuntime] = []
+    private(set) var tools: [DeveloperRuntime] = []
+    private(set) var services: [String: DeveloperServices.Service] = [:]
+    private(set) var scanning = false
+    private(set) var busy = false
+    var message: String?
+    private let local = LocalDeveloperServices.shared
+
+    func refresh() {
+        guard !scanning, !busy else { return }
+        scanning = true
+        DeveloperLaunchers.shared.refresh()
+        let folders = (UserDefaults.standard.stringArray(forKey: "developerRuntimeFolders") ?? [])
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+        Task {
+            let items = await DeveloperInventory.quickRuntimes(folders: folders)
+            do {
+                let rows = try await DeveloperServices.scan(items)
+                services = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            } catch {
+                services = [:]
+                message = error.localizedDescription
+            }
+            runtimes = items.filter { $0.isService || services[$0.id] != nil }
+            tools = items.filter { !$0.isService && services[$0.id] == nil }
+            scanning = false
+        }
+    }
+
+    func control(for item: DeveloperRuntime) -> State {
+        if let brew = services[item.id] {
+            let ok = brew.lock == nil
+            return State(running: brew.running, autoStart: brew.autoStart, canStart: ok && !brew.running,
+                         canStop: ok && brew.running, canRestart: ok && brew.running, canToggleLogin: ok,
+                         status: brew.status, reason: brew.lock)
+        }
+        let state = local.status(for: item)
+        let status = state.managed ? L10n.tr("托管中", "Managed")
+            : state.running ? L10n.tr("外部运行中", "External") : L10n.tr("未运行", "Stopped")
+        return State(running: state.running, autoStart: state.loginEnabled, canStart: state.canStart,
+                     canStop: state.canStop, canRestart: state.canRestart,
+                     canToggleLogin: !state.busy && (state.loginEnabled || state.canEnableLogin),
+                     status: status, reason: state.reason)
+    }
+
+    func request(_ action: Action, for item: DeveloperRuntime) {
+        guard !busy, !scanning, !ManagedUpgradeCenter.shared.busy,
+              !AppOperationActivity.shared.isPreparingUpdate, !AppOperationActivity.shared.isBusy,
+              let current = runtimes.first(where: { $0.id == item.id }),
+              control(for: current).allows(action) else {
+            message = L10n.tr("状态已变化或有任务执行中，请刷新后重试。", "Busy or state changed. Refresh and retry.")
+            return
+        }
+        let brew = services[current.id]
+        if brew == nil && action == .enableLogin && !LaunchAtLoginManager.shared.refreshStatus() {
+            message = L10n.tr("请先在设置中开启 Mac Manager 的「登录时启动」。",
+                              "First enable Launch at login for Mac Manager in Settings.")
+            return
+        }
+
+        busy = true
+        let alert = NSAlert()
+        alert.messageText = action.title + " · " + current.name
+        if let brew {
+            let note: String
+            switch action {
+            case .enableLogin:
+                note = L10n.tr("同时启动服务，临时运行的服务将重启。", "This also starts the service. A temporary instance will restart.")
+            case .disableLogin:
+                note = L10n.tr("同时停止该服务。", "This also stops the service.")
+            default:
+                note = L10n.tr("保留当前登录自启设置。", "The login setting will be kept.")
+            }
+            alert.informativeText = "Homebrew · " + brew.formula + "\n" + brew.path + "\n\n" + note
+        } else {
+            let details = action == .stop || action == .disableLogin ? current.root.path : local.launchDescription(for: current)
+            let note: String
+            switch action {
+            case .enableLogin: note = L10n.tr("下次登录时由 Mac Manager 启动。", "Mac Manager will launch this service at next login.")
+            case .disableLogin: note = L10n.tr("当前运行状态不变。", "Current processes will be left as they are.")
+            case .stop: note = L10n.tr("只停止 Mac Manager 启动的进程。", "Only the process started by Mac Manager will stop.")
+            default: note = L10n.tr("退出 Mac Manager 时停止托管进程。", "The managed process stops when Mac Manager quits.")
+            }
+            alert.informativeText = details + "\n\n" + note
+        }
+        alert.addButton(withTitle: action.title)
+        alert.addButton(withTitle: L10n.tr("取消", "Cancel")).keyEquivalent = "\u{1b}"
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { busy = false; return }
+        message = nil
+        Task {
+            if let brew {
+                do {
+                    let token = try await AppOperationActivity.shared.begin()
+                    defer { AppOperationActivity.shared.end(token) }
+                    message = try await DeveloperServices.perform(action.brew, service: brew)
+                } catch {
+                    message = error.localizedDescription
+                }
+            } else {
+                message = await local.perform(action.local, for: current)
+            }
+            busy = false
+            refresh()
+        }
+    }
+}

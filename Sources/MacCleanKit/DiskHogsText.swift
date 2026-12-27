@@ -3,7 +3,7 @@ import Foundation
 /// User-facing copy for the Disk Hogs module. Kept static (no interpolation)
 /// so every string resolves through the de, fr and zh-Hant dictionaries.
 public enum DiskHogsText {
-    public static var title: String { L10n.tr("开发者数据管理", "Developer Data", "Данные разработчика") }
+    public static var title: String { L10n.tr("开发者管理", "Developer Tools", "Инструменты разработчика") }
     public static var subtitle: String {
         L10n.tr("查看开发工具、安装包、缓存和运行环境。",
                 "Inspect tools, installers, caches and runtimes.")

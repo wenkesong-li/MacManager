@@ -173,6 +173,8 @@ struct DeveloperInventory: Sendable {
         "io.github.clash-verge-rev.clash-verge-rev"
     ]
 
+    static func isDeveloperApp(_ url: URL) -> Bool { app(url) != nil }
+
     private static func app(_ url: URL) -> Target? {
         guard url.pathExtension.lowercased() == "app", let package = metadata(url), package.st_mode & S_IFMT == S_IFDIR else { return nil }
         let info = plist(url.appending(path: "Contents/Info.plist"))
@@ -231,6 +233,15 @@ struct DeveloperInventory: Sendable {
         }
         targets.append(contentsOf: toolchains())
         return targets
+    }
+
+    // The status menu needs executable locations, not recursive disk usage.
+    static func quickRuntimes(folders: [URL]) async -> [DeveloperRuntime] {
+        let installed = toolchains().map {
+            Entry(url: $0.url, name: $0.name, kind: .installed, version: $0.version,
+                  source: $0.source, bytes: 0, partial: true, modified: nil, bundleID: nil, file: nil, location: nil)
+        }
+        return await DeveloperRuntime.scan(inventory: installed, folders: folders)
     }
 
     private static func toolchains() -> [Target] {
@@ -313,7 +324,46 @@ struct DeveloperInventory: Sendable {
         }
     }
 
+    // For build cleanup, parent timestamps alone miss an in-place write to a
+    // nested file. Track metadata while the existing no-follow walker runs.
+    struct BuildAudit: Equatable, Sendable {
+        var newest = Date.distantPast
+        private var digest = 0
+        private var count = 0
+        private(set) var sensitive = false
+
+        mutating func record(_ name: String, _ info: stat) {
+            let modified = Date(timeIntervalSince1970: Double(info.st_mtimespec.tv_sec)
+                                + Double(info.st_mtimespec.tv_nsec) / 1e9)
+            newest = max(newest, modified)
+            var hasher = Hasher()
+            hasher.combine(name)
+            hasher.combine(info.st_ino)
+            hasher.combine(info.st_size)
+            hasher.combine(info.st_mtimespec.tv_sec)
+            hasher.combine(info.st_mtimespec.tv_nsec)
+            hasher.combine(info.st_ctimespec.tv_sec)
+            hasher.combine(info.st_ctimespec.tv_nsec)
+            digest ^= hasher.finalize()
+            count += 1
+            let lower = name.lowercased()
+            if info.st_uid != getuid() || lower.hasPrefix(".env") || Self.keep.contains(lower)
+                || Self.suffixes.contains(where: lower.hasSuffix) {
+                sensitive = true
+            }
+        }
+
+        private static let keep: Set<String> = [
+            ".git", ".hg", ".svn", ".ssh", ".codex", ".claude", ".agents", "skill.md", "agents.md",
+            "sessions", "worktrees", "appcast.xml", "package.swift", "pom.xml", "cargo.toml", "go.mod",
+            "credentials", "auth.json", "cookies", "login data", "history"
+        ]
+        private static let suffixes = [".pem", ".p12", ".keystore", ".keychain-db", ".mobileprovision",
+                                       ".xcarchive", ".dmg", ".pkg", ".ipa", ".delta", ".zip", ".sql", ".jsonl"]
+    }
+
     private struct Measurement {
+        var audit: BuildAudit?
         let links: Links
         var bytes: UInt64 = 0
         var partial = false
@@ -350,6 +400,7 @@ struct DeveloperInventory: Sendable {
                 var child = stat()
                 guard fstatat(fd, name, &child, AT_SYMLINK_NOFOLLOW) == 0,
                       child.st_dev == current.st_dev else { partial = true; continue }
+                audit?.record(name, child)
                 switch child.st_mode & S_IFMT {
                 case S_IFDIR:
                     let nested = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -359,6 +410,14 @@ struct DeveloperInventory: Sendable {
                 }
             }
         }
+    }
+
+    static func measureBuildDirectory(_ url: URL) -> (bytes: UInt64, audit: BuildAudit, partial: Bool, protected: Bool)? {
+        guard let info = metadata(url), info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        var measurement = Measurement(audit: BuildAudit(), links: Links())
+        measurement.walk(open(url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC), expected: info)
+        guard !Task.isCancelled, let audit = measurement.audit else { return nil }
+        return (measurement.bytes, audit, measurement.partial, measurement.protected || audit.sensitive)
     }
 
     private static func measure(_ target: Target, links: Links) -> Entry? {

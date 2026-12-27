@@ -132,7 +132,7 @@ public struct SafetyGuard: Sendable {
     /// under `/private/` (e.g. `/private/var/db`, which is a real
     /// protected location) keep their form so the protected-paths check
     /// stays effective.
-    static func canonicalizeMacOSFirmlinks(_ path: String) -> String {
+    package static func canonicalizeMacOSFirmlinks(_ path: String) -> String {
         for firmlink in ["var", "tmp", "etc"] {
             let privatePrefix = "/private/\(firmlink)"
             if path == privatePrefix {

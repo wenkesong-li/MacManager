@@ -33,9 +33,9 @@ struct SkillsView: View {
     var body: some View {
         let rows = visible
         let managed = items.filter(\.readOnly).count
-        VStack(spacing: 14) {
+        VStack(spacing: 13) {
             HStack {
-                ToolHeader(item: .skills, subtitle: community
+                ToolHeader(item: .diskHogs, subtitle: community
                     ? L10n.tr("精选开源 Skill，安装前可预览文件", "Curated public skills with file previews")
                     : L10n.tr("管理本机 Skill 和更新来源", "Manage skills and update sources"))
                 Button { reload() } label: {
@@ -53,6 +53,7 @@ struct SkillsView: View {
                 .disabled(loading)
                 .help(L10n.tr("检查全部 Skill，包括当前筛选以外的项目。", "Check all skills, including filtered items."))
             }
+            DeveloperNavigation(page: .skills)
             HStack(spacing: 12) {
                 Picker("", selection: $community) {
                     Text(L10n.tr("本机", "Installed") + " \(items.count)").tag(false)
@@ -133,7 +134,7 @@ struct SkillsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 17)).toolSurface()
         }
-        .padding(24)
+        .padding(.horizontal, 22).padding(.vertical, 17)
         .task(id: scanID) {
             let requested = scanID
             guard requested != displayedScan else { return }

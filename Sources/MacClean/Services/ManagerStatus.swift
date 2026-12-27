@@ -212,7 +212,7 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
                 "menubar.rectangle", "divider", shortcut: .menu)
         }
         menu.addItem(.separator())
-        for page in SidebarSection.utilities.items {
+        for page in SidebarSection.utilities.items + [.devControl] {
             add(menu, page.title, page.icon, DesktopShortcut.page(page).id, shortcut: .page(page))
         }
         menu.addItem(.separator())

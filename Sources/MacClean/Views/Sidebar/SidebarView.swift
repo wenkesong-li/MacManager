@@ -9,10 +9,10 @@ extension SidebarItem {
     public var theme: ModuleTheme {
         switch self {
         case .smartScan: .smartScan
-        case .systemJunk, .mailAttachments, .trashBins, .projectJunk, .diskHogs, .cleanHistory: .cleanup
+        case .systemJunk, .mailAttachments, .trashBins, .projectJunk, .cleanHistory: .cleanup
         case .malwareRemoval, .privacy, .browserExtensions, .wifiNetworks, .appPermissions: .protection
         case .optimization, .maintenance: .performance
-        case .uninstaller, .unusedApps, .extensions, .updater, .skills: .applications
+        case .uninstaller, .unusedApps, .extensions, .updater, .diskHogs, .skills, .aiBuilds, .devControl: .applications
         case .spaceLens, .largeOldFiles, .duplicates, .shredder: .files
         case .menuBar, .awake: .performance
         case .captures: .applications
@@ -30,13 +30,33 @@ public struct SidebarView: View {
     @AppStorage(MenuQuickTools.key, store: SharedAppState.defaults) private var menuTools = MenuQuickTools.defaults
     @AppStorage("homeTools") private var homeTools = HomeTools.defaults
 
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private var matches: [SidebarItem] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return SidebarItem.allCases.filter { item in
-            item != .settings && (term.isEmpty ||
-                [item.title, item.rawValue, item.searchAliases, item.deepLinkID.replacingOccurrences(of: "-", with: " "), item.section.title]
-                    .contains { $0.localizedCaseInsensitiveContains(term) })
+        let text = term
+        guard !text.isEmpty else { return SidebarSection.allCases.flatMap(\.items) }
+        var direct: [SidebarItem] = []
+        var related: [SidebarItem] = []
+        for item in SidebarItem.allCases where item != .settings {
+            // A search for “AI” should open AI builds before mail or maintenance.
+            let names = [item.title, item.rawValue, item.deepLinkID]
+            if names.contains(where: { $0.range(of: text, options: [.caseInsensitive, .anchored]) != nil }) {
+                direct.append(item)
+            } else {
+                let aliases = [item.searchAliases, item.deepLinkID.replacingOccurrences(of: "-", with: " "), item.section.title]
+                if (names + aliases).contains(where: { $0.localizedCaseInsensitiveContains(text) }) {
+                    related.append(item)
+                }
+            }
         }
+        return direct + related
+    }
+
+    private var visibleSelection: Binding<SidebarItem?> {
+        Binding(
+            get: { term.isEmpty ? selection?.sidebarParent : selection },
+            set: { selection = $0 }
+        )
     }
 
     @Binding var selection: SidebarItem?
@@ -72,8 +92,8 @@ public struct SidebarView: View {
             .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
             .padding(.horizontal, 12).padding(.vertical, 8)
 
-            List(selection: $selection) {
-                if query.isEmpty {
+            List(selection: visibleSelection) {
+                if term.isEmpty {
                     ForEach(SidebarSection.allCases) { section in
                         if section != .main { sectionHeader(section) }
                         if !collapsedSections.contains(section) {

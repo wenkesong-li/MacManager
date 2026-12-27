@@ -12,6 +12,7 @@ private extension DevEntry {
 
 struct DeveloperDataView: View {
     @Environment(AppState.self) private var state
+    @Environment(\.moduleIsSelected) private var visible
     @State private var entries: [DevEntry] = []
     @State private var kind: DevKind? = .installed
     @State private var selected: Set<String> = []
@@ -85,6 +86,7 @@ struct DeveloperDataView: View {
                     }
                 }
             }
+            DeveloperNavigation(page: .diskHogs)
             HStack(spacing: 9) {
                 tab(.installed, L10n.tr("已安装", "Installed"), "terminal", .indigo)
                 tab(.installer, L10n.tr("安装包", "Installers"), "shippingbox", .orange)
@@ -113,6 +115,9 @@ struct DeveloperDataView: View {
         .onChange(of: query) { selected.removeAll() }
         .onChange(of: kind) { query = ""; selected.removeAll(); feedback = nil }
         .onDisappear { stop() }
+        .onChange(of: visible) { _, active in
+            if active { folders = UserDefaults.standard.stringArray(forKey: "developerRuntimeFolders") ?? [] }
+        }
         .onChange(of: folders) {
             UserDefaults.standard.set(folders, forKey: "developerRuntimeFolders")
             stop()
