@@ -42,6 +42,7 @@ APP_URLS = {
     "arc://extensions", "brave://extensions", "edge://extensions",
     "macappstore://showUpdatesPage", "macmanager://module/",
 }
+BROWSER_URLS = {"macmanager://module/file-browser"}
 SPARKLE_URLS = {
     # An XML namespace identifier and diagnostics documentation, not endpoints.
     "http://www.andymatuschak.org/xml-namespaces/sparkle",
@@ -126,7 +127,9 @@ def binaries_for(target):
         framework = bundle / "Contents/Frameworks/Sparkle.framework"
         binaries = framework_binaries(framework)
         covered = {path for path, _ in binaries}
+        browser = "Contents/Helpers/MacManagerBrowser.app/Contents/MacOS/MacManagerBrowser"
         expected_app_paths = {
+            browser,
             "Contents/MacOS/MacManager",
             "Contents/Library/LoginItems/MacManagerMenu.app/Contents/MacOS/MacManagerMenu",
         }
@@ -138,13 +141,15 @@ def binaries_for(target):
             require(relative in expected_app_paths,
                     f"Unreviewed shipped Mach-O component: {path}")
             found_app_paths.add(relative)
-            binaries.append((path, "app"))
+            binaries.append((path, "browser" if relative == browser else "app"))
         require(found_app_paths == expected_app_paths, f"Missing app executables: {sorted(expected_app_paths - found_app_paths)}")
         return binaries
     require(target.name == "MacManager" and is_macho(target), "Expected MacManager Mach-O executable or .app bundle")
     menu = target.with_name("MacManagerMenu")
     require(is_macho(menu), "Missing SwiftPM menu helper; build all products before checking")
-    return [(target, "app"), (menu, "app")] + framework_binaries(PINNED_FRAMEWORK)
+    browser = target.with_name("MacManagerBrowser")
+    require(is_macho(browser), "Missing SwiftPM Dock helper; build all products before checking")
+    return [(target, "app"), (menu, "app"), (browser, "browser")] + framework_binaries(PINNED_FRAMEWORK)
 
 
 def inspect(path, role):
@@ -170,7 +175,7 @@ def audit_surface(symbols, strings, role):
         elif role in {"Sparkle", "Downloader"}:
             allowed = symbol in URLSESSION_IMPORTS | {"_NSURLSessionTransferSizeUnknown"}
         require(allowed, f"Unlisted network import in {role}: {symbol}")
-    allowed_urls = APP_URLS if role == "app" else SPARKLE_URLS
+    allowed_urls = {"app": APP_URLS, "browser": BROWSER_URLS}.get(role, SPARKLE_URLS)
     unexpected = set(URL_PATTERN.findall(strings)) - allowed_urls
     require(not unexpected, f"Unlisted static URL in {role}: {sorted(unexpected)}")
 

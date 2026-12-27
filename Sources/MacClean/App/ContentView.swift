@@ -180,6 +180,7 @@ struct ContentView: View {
         // keeps it out of the toolbar where the overlay draws instead.
         static func apply(to window: NSWindow?) {
             guard let window else { return }
+            ManagerStatus.shared.track(window)
             window.title = MCConstants.appName
             window.titleVisibility = .hidden
         }
@@ -204,9 +205,11 @@ struct ContentView: View {
     private func moduleView(for item: SidebarItem) -> some View {
         switch item {
         case .menuBar: MenuBarManagementView()
+        case .awake: KeepAwakeView()
         case .captures: CapturesView()
         case .clips: ClipsView()
         case .archives: ArchivesView()
+        case .fileBrowser: FileBrowserView()
         case .finderActions: FinderActionsView()
         case .skills:
             SkillsView()

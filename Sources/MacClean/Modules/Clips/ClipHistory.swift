@@ -3,6 +3,29 @@ import ImageIO
 import MacCleanKit
 import Observation
 
+/// Prefer a source tag supplied by the copying app. The foreground app
+/// at the next poll is only an estimate, especially after switching windows.
+struct ClipOrigin: Identifiable {
+    let id: String
+    let name: String
+    let estimated: Bool
+
+    @MainActor init(id: String, estimated: Bool = false) {
+        self.id = id
+        self.estimated = estimated
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+            let displayName = FileManager.default.displayName(atPath: url.path)
+            name = displayName.hasSuffix(".app") ? String(displayName.dropLast(4)) : displayName
+        } else {
+            name = id
+        }
+    }
+
+    var description: String {
+        estimated ? L10n.tr("可能来自 \(name)", "Likely from \(name)") : name
+    }
+}
+
 struct ClipEntry: Identifiable {
     enum Kind: CaseIterable {
         case text, image, files
@@ -57,8 +80,20 @@ struct ClipEntry: Identifiable {
 
     let id = UUID()
     let payload: Payload
+    var origin: ClipOrigin?
+    var formatting: Data?
+
+    var size: Int { payload.size + (formatting?.count ?? 0) }
+    var plainAction: String? {
+        switch payload {
+        case .text: L10n.tr("粘贴纯文本", "Paste as plain text")
+        case .files: L10n.tr("粘贴文件路径", "Paste paths")
+        case .image: nil
+        }
+    }
     var date = Date()
     var pinned = false
+    var label = ""
 
     var title: String {
         switch payload {
@@ -75,6 +110,9 @@ struct ClipEntry: Identifiable {
 
     func contains(_ term: String) -> Bool {
         guard !term.isEmpty else { return true }
+        if label.localizedCaseInsensitiveContains(term)
+            || origin?.name.localizedCaseInsensitiveContains(term) == true
+            || origin?.id.localizedCaseInsensitiveContains(term) == true { return true }
         switch payload {
         case .text(let value): return value.localizedCaseInsensitiveContains(term)
         case .image: return title.localizedCaseInsensitiveContains(term)
@@ -89,14 +127,21 @@ struct ClipEntry: Identifiable {
 final class ClipHistory {
     static let shared = ClipHistory()
     static let limits = [20, 50, 100, 200]
+    private static let formattingKey = "clips.history.keepRTF"
+    private static let pasteKey = "clips.history.pasteOnSelect"
     private static let enabledKey = "clips.history.enabled"
     private static let limitKey = "clips.history.limit"
+    private static let ignoredKey = "clips.history.ignoredApps"
     private static let memoryLimit = 48 * 1024 * 1024
 
     private(set) var entries: [ClipEntry] = []
     private(set) var enabled: Bool
+    private(set) var keepFormatting: Bool
+    private(set) var pasteOnSelect: Bool
     private(set) var limit: Int
     private(set) var warning: String?
+    private(set) var skippingNext = false
+    private(set) var ignoredApps: [ClipOrigin]
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let board: () -> NSPasteboard
     @ObservationIgnored private let frontApp: () -> String?
@@ -111,6 +156,9 @@ final class ClipHistory {
         let stored = defaults.integer(forKey: Self.limitKey)
         limit = Self.limits.contains(stored) ? stored : 50
         enabled = defaults.bool(forKey: Self.enabledKey)
+        keepFormatting = defaults.bool(forKey: Self.formattingKey)
+        pasteOnSelect = defaults.bool(forKey: Self.pasteKey)
+        ignoredApps = (defaults.stringArray(forKey: Self.ignoredKey) ?? []).map { ClipOrigin(id: $0) }
     }
 
     func start() {
@@ -129,10 +177,41 @@ final class ClipHistory {
     func setEnabled(_ value: Bool) {
         enabled = value
         defaults.set(value, forKey: Self.enabledKey)
+        skippingNext = false
+        resetMonitor()
+    }
+
+    private func resetMonitor() {
         warning = nil
         monitor?.cancel()
         monitor = nil
         start()
+    }
+
+    func toggleSkipNext() {
+        guard enabled else { return }
+        skippingNext.toggle()
+        // A previous, unobserved copy must not consume the skip. Likewise,
+        // cancelling the skip should never pick up a pending private item.
+        resetMonitor()
+    }
+
+    func isIgnored(_ id: String) -> Bool {
+        ignoredApps.contains { $0.id.caseInsensitiveCompare(id) == .orderedSame }
+    }
+
+    func setIgnored(_ ignored: Bool, id: String) {
+        guard !id.isEmpty, ignored != isIgnored(id) else { return }
+        if ignored {
+            ignoredApps.append(ClipOrigin(id: id))
+            ignoredApps.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        } else {
+            ignoredApps.removeAll { $0.id.caseInsensitiveCompare(id) == .orderedSame }
+        }
+        // Only these explicit preferences persist. The list of seen sources,
+        // labels and history are never written to defaults.
+        defaults.set(ignoredApps.map(\.id), forKey: Self.ignoredKey)
+        resetMonitor()
     }
 
     var pinnedCount: Int { entries.lazy.filter(\.pinned).count }
@@ -149,47 +228,93 @@ final class ClipHistory {
         entries[i].pinned.toggle()
     }
 
+    func setLabel(_ label: String, for id: UUID) {
+        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
+        entries[i].label = String(label.trimmingCharacters(in: .whitespacesAndNewlines).prefix(48))
+    }
+
     func remove(_ id: UUID) { entries.removeAll { $0.id == id } }
 
     func clear(keepingPinned: Bool) {
         entries.removeAll { !keepingPinned || !$0.pinned }
-        if enabled {
-            // Cancel a pending thumbnail so it cannot repopulate a cleared history.
-            monitor?.cancel()
-            monitor = nil
-            start()
-        }
-        warning = nil
+        // Cancel a pending thumbnail so it cannot repopulate a cleared history.
+        resetMonitor()
     }
 
-    func copy(_ entry: ClipEntry) -> Bool {
-        guard entries.contains(where: { $0.id == entry.id }) else { return false }
+    func setPasteOnSelect(_ value: Bool) {
+        pasteOnSelect = value
+        defaults.set(value, forKey: Self.pasteKey)
+    }
+
+    func setKeepFormatting(_ value: Bool) {
+        keepFormatting = value
+        defaults.set(value, forKey: Self.formattingKey)
+        if !value {
+            for i in entries.indices { entries[i].formatting = nil }
+        }
+    }
+
+    func copy(_ requested: ClipEntry, plain: Bool = false) -> Bool {
+        // Read the live entry, as rich data may have been cleared since the
+        // selected row rendered. A deleted item must not be copied either.
+        guard let entry = entries.first(where: { $0.id == requested.id }) else { return false }
+        if plain && entry.plainAction == nil { return false }
         let target = board()
         target.prepareForNewContents(with: [.currentHostOnly])
         let written: Bool
         switch entry.payload {
-        case .text(let text): written = target.setString(text, forType: .string)
+        case .text(let text):
+            if let formatting = entry.formatting, keepFormatting, !plain {
+                let item = NSPasteboardItem()
+                item.setData(formatting, forType: .rtf)
+                item.setString(text, forType: .string)
+                written = target.writeObjects([item])
+            } else {
+                written = target.setString(text, forType: .string)
+            }
         case .image(let bytes, let type, _): written = target.setData(bytes, forType: type)
-        case .files(let paths): written = target.writeObjects(paths as [NSURL])
+        case .files(let paths):
+            written = plain
+                ? target.setString(paths.map(\.path).joined(separator: "\n"), forType: .string)
+                : target.writeObjects(paths as [NSURL])
         }
         observedCount = target.changeCount
-        if written { insert(entry.payload) }
+        if written, let index = entries.firstIndex(where: { $0.id == entry.id }) {
+            var current = entries.remove(at: index)
+            current.date = Date()
+            entries.insert(current, at: 0)
+        }
         return written
     }
 
+    func hasCurrentCopy(_ count: Int) -> Bool {
+        count == observedCount && board().changeCount == count
+    }
+
+    var copyGeneration: Int { observedCount }
+
     private func trim() {
-        var bytes = entries.reduce(0) { $0 + $1.payload.size }
+        var bytes = entries.reduce(0) { $0 + $1.size }
         while entries.count > limit || bytes > Self.memoryLimit {
             guard let index = entries.lastIndex(where: { !$0.pinned }) else { break }
-            bytes -= entries.remove(at: index).payload.size
+            bytes -= entries.remove(at: index).size
         }
     }
 
-    private func insert(_ payload: ClipEntry.Payload) {
-        var entry = ClipEntry(payload: payload)
+    private func insert(_ payload: ClipEntry.Payload, origin: ClipOrigin?, formatting: Data?) {
+        var entry = ClipEntry(payload: payload, origin: origin)
         if let index = entries.firstIndex(where: { $0.payload.matches(payload) }) {
             entry = entries.remove(at: index)
+            entry.origin = origin
             entry.date = Date()
+        }
+        // Pinned records may already fill the budget. Drop optional styles
+        // before allowing a duplicate to push those records over the limit.
+        if let formatting, keepFormatting,
+           entries.lazy.filter(\.pinned).reduce(entry.payload.size, { $0 + $1.size }) + formatting.count <= Self.memoryLimit {
+            entry.formatting = formatting
+        } else {
+            entry.formatting = nil
         }
         entries.insert(entry, at: 0)
         trim()
@@ -205,14 +330,23 @@ final class ClipHistory {
         guard count != observedCount else { return }
         observedCount = count
         warning = nil
-        guard !ClipPrivacy.excludedApp(frontApp()) else { return }
+        if skippingNext {
+            skippingNext = false
+            return
+        }
+        let foreground = frontApp()
+        guard !ClipPrivacy.excludedApp(foreground), foreground.map(isIgnored) != true else { return }
         if #available(macOS 15.4, *), source.accessBehavior == .alwaysDeny {
             warning = L10n.tr("系统已拒绝剪贴板访问，请在系统设置中允许从其他 App 粘贴。", "Clipboard access denied. Allow pasting from other apps in System Settings.")
             return
         }
         guard let items = source.pasteboardItems, !items.isEmpty, items.count <= 256,
               !items.contains(where: ClipPrivacy.excludedItem) else { return }
+        let tags = items.compactMap(ClipPrivacy.sourceID)
+        guard !tags.contains(where: { ClipPrivacy.excludedApp($0) || isIgnored($0) }) else { return }
+        let sourceID = tags.first ?? foreground
         let payload: ClipEntry.Payload
+        var formatting: Data?
         if items.contains(where: { $0.types.contains(.fileURL) }) {
             let paths = items.compactMap { item -> URL? in
                 guard let raw = item.string(forType: .fileURL), let file = URL(string: raw),
@@ -250,9 +384,16 @@ final class ClipHistory {
             }.value
             guard allowed else { return }
             payload = .text(text)
+            // Keep only an explicitly opted-in RTF alternative to an accepted
+            // plain-text item. No HTML, RTFD or attributed-string parsing.
+            if keepFormatting, items.count == 1, !Task.isCancelled, source.changeCount == count,
+               let item = items.first, item.types.contains(.rtf),
+               let data = item.data(forType: .rtf), data.count <= 1_048_576 {
+                formatting = data
+            }
         }
         guard enabled, !Task.isCancelled, source.changeCount == count else { return }
-        insert(payload)
+        insert(payload, origin: sourceID.map { ClipOrigin(id: $0, estimated: tags.isEmpty) }, formatting: formatting)
     }
 }
 
@@ -260,19 +401,28 @@ private enum ClipPrivacy {
     private static let excludedTypes: Set<String> = [
         "org.nspasteboard.concealedtype", "org.nspasteboard.transienttype", "org.nspasteboard.autogeneratedtype",
         "com.agilebits.onepassword", "com.typeit4me.clipping", "de.petermaurer.transientpasteboardtype",
-        "com.apple.is-remote-clipboard", "com.apple.passwordmanager", "com.apple.pasteboard.promised-file-url"
+        "com.apple.is-remote-clipboard", "com.apple.passwordmanager", "com.apple.pasteboard.promised-file-url",
+        "pasteboard generator type", "net.antelle.keeweb"
     ]
 
     static func excludedApp(_ name: String?) -> Bool {
         guard let id = name?.lowercased() else { return false }
         return ["1password", "onepassword", "agilebits", "bitwarden", "dashlane", "keepass", "lastpass",
-                "enpass", "protonpass", "com.apple.passwords", "com.apple.keychainaccess"].contains { id.contains($0) }
+                "enpass", "protonpass", "keeweb", "com.apple.passwords", "com.apple.keychainaccess"].contains { id.contains($0) }
     }
 
     @MainActor static func excludedItem(_ item: NSPasteboardItem) -> Bool {
-        if item.types.contains(where: { excludedTypes.contains($0.rawValue.lowercased()) }) { return true }
+        item.types.contains(where: { excludedTypes.contains($0.rawValue.lowercased()) })
+    }
+
+    @MainActor static func sourceID(_ item: NSPasteboardItem) -> String? {
         let type = NSPasteboard.PasteboardType("org.nspasteboard.source")
-        return item.types.contains(type) && excludedApp(item.string(forType: type))
+        guard item.types.contains(type),
+              let id = item.string(forType: type)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !id.isEmpty, id.utf8.count <= 255,
+              id.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil
+        else { return nil }
+        return id
     }
 
     // Heuristics supplement pasteboard privacy tags. Untagged text cannot

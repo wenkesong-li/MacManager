@@ -50,6 +50,35 @@ extension View {
     func toolSurface() -> some View { modifier(ToolSurface()) }
 }
 
+/// State belongs to the individual control, even if the parent supplies one
+/// button style for a whole toolbar.
+struct ToolFeedback: ViewModifier {
+    let radius: CGFloat
+    var pressed = false
+    var tint: Color = .primary
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var hover = false
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let highlight = enabled && hover
+        let ring = enabled && focused
+        content
+            .overlay {
+                shape.fill(tint.opacity(enabled && pressed ? 0.13 : highlight ? 0.07 : 0))
+                    .overlay(shape.strokeBorder(ring ? Color.accentColor : tint.opacity(
+                        highlight ? 0.22 : (contrast == .increased && enabled ? 0.35 : 0)), lineWidth: ring ? 2 : 1))
+                    .allowsHitTesting(false)
+            }
+            .scaleEffect(enabled && pressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: highlight)
+            .onHover { hover = $0 }
+    }
+}
+
 /// Shared control sizes for tool panes. Keep alert, menu and toolbar controls native.
 struct ToolActionStyle: ButtonStyle {
     enum Kind { case primary, secondary, destructive }
@@ -94,24 +123,26 @@ struct ToolActionStyle: ButtonStyle {
                 shape.strokeBorder(Color.primary.opacity(secondary ? 0.11 : 0.06))
                     .allowsHitTesting(false)
             }
-            .brightness(configuration.isPressed ? -0.09 : 0)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .modifier(ToolFeedback(radius: compact ? 8 : 10, pressed: configuration.isPressed,
+                                   tint: secondary ? .primary : .white))
     }
 }
 
 struct ToolIconStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     var destructive = false
+    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
         let ink = destructive ? Color.red : Color.primary
         configuration.label
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(ink.opacity(enabled ? 0.88 : 0.4))
-            .frame(width: 28, height: 28)
-            .background(ink.opacity(configuration.isPressed ? 0.18 : 0.07),
+            .frame(width: compact ? 24 : 28, height: compact ? 24 : 28)
+            .background(ink.opacity(compact ? 0 : 0.07),
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
+            .modifier(ToolFeedback(radius: compact ? 6 : 8, pressed: configuration.isPressed, tint: ink))
     }
 }
 
@@ -138,6 +169,7 @@ struct ToolRowToggleStyle: ToggleStyle {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 8, tint: .accentColor))
         .opacity(enabled ? 1 : 0.6)
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.checkbox)

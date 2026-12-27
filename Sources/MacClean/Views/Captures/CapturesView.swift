@@ -3,63 +3,94 @@ import MacCleanKit
 
 struct CapturesView: View {
     @Environment(\.moduleIsSelected) private var visible
+    @Environment(\.scenePhase) private var scenePhase
+    private let recorder = ScreenRecorder.shared
+    private let permission = CapturePermission.shared
+    private let shortcuts = ShortcutCenter.shared
     @State private var manager = CaptureManager.shared
-    @State private var query = ""
-    @State private var screenshotsOnly = true
+    @AppStorage(CaptureManager.editKey) private var annotate = true
     @AppStorage(CaptureManager.copyKey) private var copyAfterCapture = false
-    @State private var selecting = false
-    @State private var selected: Set<URL> = []
-    @State private var preview: CaptureFile?
-    @State private var removal: [CaptureFile] = []
+    @AppStorage(CaptureManager.delayKey) private var delay = 0
+    private let pins = CapturePins.shared
+    @State private var acceptingDrop = false
+    @State private var history: URL?
 
-    private var filtered: [CaptureFile] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return manager.files.filter { file in
-            (!screenshotsOnly || file.isScreenshot) &&
-                (term.isEmpty || file.name.localizedCaseInsensitiveContains(term))
-        }
+    private var gallery: CaptureSource? {
+        guard visible else { return nil }
+        if recorder.recordingPage { return CaptureSource(directory: recorder.location, recordings: true) }
+        return (manager.directory ?? history).map { CaptureSource(directory: $0, recordings: false) }
     }
 
     var body: some View {
-        let files = filtered
         VStack(spacing: 13) {
             HStack(spacing: 8) {
-                ToolHeader(item: .captures, subtitle: L10n.tr("截图时自动隐藏本窗口", "This window hides during capture"))
+                ToolHeader(item: .captures, subtitle: recorder.recordingPage
+                    ? L10n.tr("录制屏幕、窗口或选定区域", "Record a display, window or area")
+                    : L10n.tr("单击选窗口 · 拖动框选 · 空格切换窗口", "Click a window · Drag a region · Space to cycle"))
+                Picker(L10n.tr("工具模式", "Mode"), selection: Binding(
+                    get: { recorder.recordingPage }, set: { recorder.showPage($0) })) {
+                    Text(L10n.tr("截图", "Capture")).tag(false)
+                    Text(L10n.tr("录屏", "Record")).tag(true)
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 148).disabled(manager.busy)
+                ShortcutSettingsLink()
+            }
+            if permission.denied { permissionNotice }
+            if recorder.recordingPage { RecordingPage() }
+            else { screenshotPage }
+        }
+        .padding(24)
+        .onChange(of: gallery, initial: true) { _, source in manager.observe(source) }
+        .onChange(of: recorder.recordingPage) { _, _ in history = nil }
+        .onChange(of: manager.directory) { _, _ in history = nil }
+        .onChange(of: visible) { _, active in if !active { history = nil } }
+        .task(id: visible && scenePhase == .active) {
+            if visible && scenePhase == .active { await permission.refresh() }
+        }
+        .onDisappear { manager.observe(nil) }
+    }
+
+    private var screenshotPage: some View {
+        VStack(spacing: 11) {
+            HStack(spacing: 8) {
                 Button { manager.capture(.screen) } label: {
                     Label(L10n.tr("全屏", "Screen"), systemImage: "display")
-                }.buttonStyle(ToolActionStyle(.secondary))
-                    .help(L10n.tr("截取主显示器", "Capture the main display"))
+                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    .help(shortcuts.hint(.screen, label: L10n.tr("截取主显示器", "Capture the main display")))
                 Button { manager.capture(.window) } label: {
                     Label(L10n.tr("窗口", "Window"), systemImage: "macwindow")
-                }.buttonStyle(ToolActionStyle(.secondary))
+                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    .help(shortcuts.hint(.window, label: L10n.tr("选择一个窗口截图", "Capture a window")))
                 Button { manager.capture(.region) } label: {
                     Label(L10n.tr("区域截图", "Selection"), systemImage: "viewfinder")
-                }.buttonStyle(ToolActionStyle(.primary))
+                }.buttonStyle(ToolActionStyle(.primary, compact: true))
+                    .help(shortcuts.hint(.capture, label: L10n.tr("截取选定区域", "Capture a selection")))
+                Spacer(minLength: 0)
+                SelectionAppearance()
             }
-            .disabled(manager.busy)
-
-            if manager.needsPermission {
-                HStack {
-                    Label(L10n.tr("请允许屏幕录制，重启应用后再试。", "Allow screen recording, then restart the app."),
-                          systemImage: "lock.circle")
-                    Spacer()
-                    Button(L10n.tr("打开设置", "Open Settings")) {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
-                    }.buttonStyle(ToolActionStyle(.secondary, compact: true))
-                }.padding(10).toolSurface()
-            }
-
+            .controlSize(.small).toggleStyle(.switch)
+            .disabled(manager.busy || permission.checking)
+            captureTools
             outputControls
-            if let directory = manager.directory {
-                galleryToolbar(directory: directory, count: files.count)
-            }
             Group {
-                if manager.directory != nil {
-                    gallery(files)
+                if let gallery {
+                    CaptureGallery(source: gallery, history: $history)
+                        .id(gallery.directory)
                 } else {
                     clipboardOnly
                 }
             }
+            .overlay {
+                if acceptingDrop {
+                    RoundedRectangle(cornerRadius: 16).strokeBorder(Color.indigo, style: StrokeStyle(lineWidth: 2, dash: [6,4]))
+                        .background(.indigo.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
+                        .allowsHitTesting(false)
+                }
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                guard !manager.busy, urls.count == 1, let url = urls.first, url.isFileURL else { return false }
+                manager.editURL(url)
+                return true
+            } isTargeted: { acceptingDrop = $0 }
             .overlay(alignment: .bottom) {
                 if !manager.notice.isEmpty {
                     Text(manager.notice)
@@ -67,63 +98,96 @@ struct CapturesView: View {
                         .background(.regularMaterial, in: Capsule()).padding(.bottom, 10).allowsHitTesting(false)
                 }
             }
+        }
+    }
 
-            if selecting, manager.directory != nil {
-                HStack {
-                    Button(selected.count == files.count ? L10n.tr("取消全选", "Deselect all") : L10n.tr("全选", "Select all")) {
-                        selected = selected.count == files.count ? [] : Set(files.map(\.id))
-                    }.buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(files.isEmpty)
-                    Text(L10n.tr("已选择 \(selected.count) 项", "\(selected.count) selected")).foregroundStyle(.secondary)
-                    Spacer()
-                    Button { removal = files.filter { selected.contains($0.id) } } label: {
-                        Label(L10n.tr("移到废纸篓", "Move to Trash"), systemImage: "trash")
-                    }.buttonStyle(ToolActionStyle(.destructive)).disabled(selected.isEmpty || manager.busy)
+    private var permissionNotice: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock.circle.fill").foregroundStyle(.orange).font(.title2)
+            Text(L10n.tr("macOS 拒绝了当前版本的录屏请求。若已开启，请退出并重新打开 Mac Manager 后再检测。",
+                         "macOS denied screen access for this build. If already enabled, quit and reopen Mac Manager, then recheck."))
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(L10n.tr("重新检测", "Recheck")) {
+                Task { await manager.recheckPermission() }
+            }
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
+            .disabled(permission.checking || manager.busy)
+            Button(L10n.tr("打开设置", "Open Settings")) {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+            }.buttonStyle(ToolActionStyle(.primary, compact: true))
+        }.padding(10).toolSurface()
+    }
+
+    private var captureTools: some View {
+        HStack(spacing: 6) {
+            captureButton(.ocr, L10n.tr("识字", "OCR")) { manager.recognize() }
+            captureButton(.pin, L10n.tr("钉图", "Pin")) { manager.pin() }
+            captureButton(.pickColor, L10n.tr("取色", "Pick")) { CaptureColors.shared.pick() }
+            captureButton(.palette, L10n.tr("配色", "Palette")) { manager.palette() }
+            Spacer(minLength: 0)
+            if manager.busy || permission.checking { ProgressView().controlSize(.small) }
+            Menu {
+                Button(L10n.tr("打开图片标注…", "Annotate an image…")) { manager.openImage() }
+                Button(L10n.tr("标注剪贴板图片", "Annotate clipboard image")) { manager.editClipboard() }
+                Button(L10n.tr("钉住剪贴板图片", "Pin clipboard image")) { manager.pinClipboard() }
+                Button(L10n.tr("直接区域截图", "Quick selection")) { manager.capture(.region, edit: false) }
+                Button(L10n.tr("区域截图并标注", "Capture and annotate")) { manager.capture(.region, edit: true) }
+                if pins.count > 0 {
+                    Divider()
+                    Button(L10n.tr("关闭全部钉图", "Close all pins") + " (\(pins.count))") { pins.closeAll() }
                 }
+            } label: {
+                Image(systemName: "ellipsis.circle").frame(width: 22)
             }
-        }
-        .padding(24)
-        .onChange(of: visible, initial: true) { _, active in
-            manager.setVisible(active)
-            if !active { preview = nil; selecting = false; selected.removeAll() }
-        }
-        .onDisappear { manager.setVisible(false) }
-        .onChange(of: manager.directory) { _, _ in
-            query = ""
-            preview = nil
-            removal = []
-            screenshotsOnly = true
-            selected.removeAll()
-            selecting = false
-        }
-        .onChange(of: files.map(\.id)) { _, ids in selected.formIntersection(ids) }
-        .respondsToModuleShortcuts(onScan: { manager.refresh() }, canScan: !manager.busy && manager.directory != nil)
-        .sheet(item: $preview) { file in
-            CapturePreview(file: file, manager: manager)
-        }
-        .alert(L10n.tr("将 \(removal.count) 项移到废纸篓？", "Move \(removal.count) items to Trash?"),
-               isPresented: Binding(get: { !removal.isEmpty }, set: { if !$0 { removal = [] } }),
-               presenting: removal) { files in
-            Button(L10n.tr("取消", "Cancel"), role: .cancel) {}
-            Button(L10n.tr("移到废纸篓", "Move to Trash"), role: .destructive) {
-                manager.trash(files)
-                selected.removeAll()
-                selecting = false
+            .menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true))
+            .accessibilityLabel(L10n.tr("更多截图操作", "More screenshot actions"))
+            Menu {
+                Picker(L10n.tr("截图延时", "Capture delay"), selection: $delay) {
+                    ForEach(CaptureManager.delayChoices, id: \.self) { seconds in
+                        Text(delayLabel(seconds)).tag(seconds)
+                    }
+                }.pickerStyle(.inline)
+            } label: {
+                Label(delayLabel(delay), systemImage: "timer")
             }
-        } message: { files in
-            Text(verbatim: files.prefix(5).map(\.name).joined(separator: "\n") + (files.count > 5 ? "\n…" : ""))
+            .menuStyle(.button)
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
+            .fixedSize()
+            .help(L10n.tr("同时用于截图、贴图和文字框选。", "Applies to screenshots, pins and text selections."))
         }
+        .disabled(manager.busy || permission.checking || CaptureColors.shared.sampling)
+    }
+
+    private func captureButton(_ action: DesktopShortcut, _ title: String, _ perform: @escaping () -> Void) -> some View {
+        Button(action: perform) { Label(title, systemImage: action.icon).lineLimit(1) }
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
+            .help(shortcuts.hint(action, label: action.title))
+    }
+
+    private func delayLabel(_ seconds: Int) -> String {
+        seconds == 0 ? L10n.tr("无延时", "No delay") : L10n.tr("延时 \(seconds) 秒", "\(seconds)s delay")
     }
 
     private var outputControls: some View {
         HStack(spacing: 16) {
+            Toggle(L10n.tr("截图后编辑", "Edit after capture"), isOn: $annotate)
+                .help(L10n.tr("区域截图显示浮动工具栏，全屏与窗口截图使用独立编辑器。", "Show tools beside the selection, or in an editor for screen and window captures."))
+            Divider().frame(height: 15)
             Toggle(L10n.tr("保存到文件", "Save to file"),
                    isOn: Binding(get: { manager.directory != nil }, set: { manager.setSaving($0) }))
             Spacer(minLength: 4)
             if manager.directory != nil {
                 Toggle(L10n.tr("同时复制到剪贴板", "Also copy to clipboard"), isOn: $copyAfterCapture)
             } else {
-                Label(L10n.tr("仅复制到剪贴板", "Clipboard only"), systemImage: "doc.on.clipboard")
-                    .foregroundStyle(.secondary)
+                Button {
+                    history = history == nil ? CaptureManager.savedDirectory : nil
+                } label: {
+                    Label(history == nil ? L10n.tr("查看已保存截图", "Saved screenshots") : L10n.tr("关闭图库", "Close library"),
+                          systemImage: history == nil ? "photo.on.rectangle" : "xmark")
+                }
+                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .help(L10n.tr("新截图仅复制到剪贴板，查看旧图不会开启保存。", "New captures stay on the clipboard. Browsing does not enable saving."))
             }
         }
         .toggleStyle(.switch)
@@ -135,202 +199,45 @@ struct CapturesView: View {
 
     private var clipboardOnly: some View {
         VStack(spacing: 10) {
-            Image(systemName: "clipboard.fill")
-                .font(.system(size: 38, weight: .medium))
-                .foregroundStyle(Color.accentColor.gradient)
-                .accessibilityHidden(true)
-            Text(L10n.tr("截图后按 ⌘V 粘贴", "Press ⌘V to paste your screenshot"))
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
-            Text(L10n.tr("不会生成图片文件，也不会读取截图目录。", "No files are created and no screenshot folder is read."))
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            HStack(spacing: 14) {
+                ForEach([MarkupTool.arrow, .text, .mosaic, .picker], id: \.self) { tool in
+                    Button { manager.capture(.region, edit: true, tool: tool) } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: tool.icon).font(.system(size: 17, weight: .medium)).frame(height: 21)
+                            Text(tool.title).font(.caption.weight(.medium))
+                        }
+                        .foregroundStyle(Color.indigo)
+                        .frame(width: 60, height: 54)
+                        .background(.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.tr("框选并使用", "Select an area and use ") + tool.title)
+                    .disabled(permission.checking)
+                }
+            }
+            VStack(spacing: 6) {
+                Text(L10n.tr("拖入图片，开始标注", "Drop an image to annotate"))
+                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                Text(annotate ? L10n.tr("框选后使用浮动工具栏，按回车复制，再用 ⌘V 粘贴。", "Annotate in place, press Return to copy, then ⌘V to paste.")
+                     : L10n.tr("新截图直接复制，不打开编辑器。", "New screenshots are copied without editing."))
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            HStack(spacing: 9) {
+                Button { manager.openImage() } label: {
+                    Label(L10n.tr("打开图片", "Open image"), systemImage: "folder")
+                }
+                Button { manager.editClipboard() } label: {
+                    Label(L10n.tr("标注剪贴板图片", "Annotate clipboard"), systemImage: "pencil.tip")
+                }
+                Button { manager.pinClipboard() } label: {
+                    Label(L10n.tr("钉住剪贴板图片", "Pin clipboard"), systemImage: "pin.fill")
+                }
+            }.buttonStyle(ToolActionStyle(.secondary, compact: true))
         }
-        .padding(14)
+        .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .toolSurface()
-    }
-
-    @ViewBuilder private func galleryToolbar(directory: URL, count: Int) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(L10n.tr("搜索文件名", "Search filenames"), text: $query).textFieldStyle(.plain)
-            if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).accessibilityLabel(L10n.tr("清空", "Clear"))
-            }
-            Picker("", selection: $screenshotsOnly) {
-                Text(L10n.tr("仅截图", "Screenshots")).tag(true)
-                Text(L10n.tr("全部图片", "All images")).tag(false)
-            }.labelsHidden().pickerStyle(.segmented).fixedSize()
-            Button(selecting ? L10n.tr("完成", "Done") : L10n.tr("选择", "Select")) {
-                selecting.toggle()
-                selected.removeAll()
-            }.buttonStyle(ToolActionStyle(.secondary, compact: true))
-                .disabled(count == 0 && !selecting)
-        }
-        .padding(.horizontal, 13).padding(.vertical, 9).toolSurface()
-
-        HStack(spacing: 8) {
-            Button { NSWorkspace.shared.open(directory) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "folder.fill").foregroundStyle(Color.accentColor)
-                    Text(verbatim: (directory.path as NSString).abbreviatingWithTildeInPath)
-                        .lineLimit(1).truncationMode(.middle)
-                }.contentShape(Rectangle())
-            }.buttonStyle(.plain).help(directory.path)
-            Text(L10n.tr("\(count) 张", "\(count) images"))
-                .foregroundStyle(.secondary).monospacedDigit().fixedSize()
-            Spacer(minLength: 2)
-            if manager.busy || manager.scanning { ProgressView().controlSize(.small) }
-            Menu {
-                Button(L10n.tr("选择保存位置…", "Choose destination…")) { manager.chooseFolder() }
-                Button(L10n.tr("使用系统截图目录", "Use system screenshot folder")) { manager.changeFolder(nil) }
-            } label: {
-                Label(L10n.tr("保存位置", "Destination"), systemImage: "folder.badge.gearshape")
-            }.menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true))
-                .fixedSize().disabled(manager.busy)
-            Button { manager.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(ToolIconStyle()).disabled(manager.busy || manager.scanning)
-                .accessibilityLabel(L10n.tr("刷新", "Refresh"))
-        }
-    }
-
-    @ViewBuilder private func gallery(_ files: [CaptureFile]) -> some View {
-        Group {
-            if !manager.failure.isEmpty {
-                ContentUnavailableView {
-                    Label(L10n.tr("无法读取文件夹", "Folder unavailable"), systemImage: "folder.badge.questionmark")
-                } description: {
-                    Text(manager.failure)
-                } actions: {
-                    Button(L10n.tr("选择文件夹", "Choose folder")) { manager.chooseFolder() }
-                        .buttonStyle(ToolActionStyle(.secondary))
-                }
-            } else if manager.scanning && files.isEmpty {
-                ProgressView()
-            } else if files.isEmpty {
-                ContentUnavailableView {
-                    Label(L10n.tr("未找到图片", "No images found"), systemImage: "photo.on.rectangle")
-                } description: {
-                    Text(screenshotsOnly && query.isEmpty
-                         ? L10n.tr("截取一张新图，或切换到“全部图片”查看其他文件。", "Take a screenshot or switch to All images to browse this folder.")
-                         : L10n.tr("请更换文件夹或搜索词。", "Try another folder or search term."))
-                }
-            } else {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 194, maximum: 310), spacing: 15)], spacing: 18) {
-                        ForEach(files) { file in
-                            card(file)
-                        }
-                    }
-                    .padding(15)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 17)).toolSurface()
-    }
-
-    private func card(_ file: CaptureFile) -> some View {
-        let checked = selected.contains(file.id)
-        return Button {
-            if selecting {
-                if checked { selected.remove(file.id) } else { selected.insert(file.id) }
-            } else { preview = file }
-        } label: {
-            VStack(alignment: .leading, spacing: 5) {
-                Rectangle().fill(Color.primary.opacity(0.055))
-                    .aspectRatio(1.65, contentMode: .fit)
-                    .overlay { CaptureImage(file: file, pixels: 620) }
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10).strokeBorder(
-                            checked ? Color.accentColor : .primary.opacity(0.09), lineWidth: checked ? 3 : 1)
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if selecting {
-                            Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                                .symbolRenderingMode(.palette)
-                                .foregroundStyle(checked ? Color.white : .primary, Color.accentColor)
-                                .font(.title2).background(.regularMaterial, in: Circle()).padding(8)
-                        }
-                    }
-                Text(verbatim: file.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                HStack {
-                    Text(file.date.formatted(date: .numeric, time: .shortened))
-                    Spacer(minLength: 4)
-                    Text(FileSizeFormatter.format(file.bytes))
-                }.font(.caption).lineLimit(1).foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(checked ? .isSelected : [])
-        .help(file.name)
-        .contextMenu {
-            Button(L10n.tr("预览", "Preview")) { preview = file }
-            Button(L10n.tr("复制图片", "Copy image")) { manager.copyImage(file) }
-            Button(L10n.tr("在访达中显示", "Reveal in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
-            Divider()
-            Button(L10n.tr("移到废纸篓…", "Move to Trash…"), role: .destructive) { removal = [file] }
-        }
-    }
-}
-
-private struct CaptureImage: View {
-    let file: CaptureFile
-    let pixels: Int
-    @State private var image: CGImage?
-    @State private var failed = false
-
-    var body: some View {
-        Group {
-            if let image {
-                Image(decorative: image, scale: 1).resizable().scaledToFit()
-            } else if failed {
-                Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary)
-            } else {
-                ProgressView().controlSize(.small)
-            }
-        }
-        .task(id: file) {
-            failed = false
-            image = nil
-            let result = await CaptureLibrary.shared.thumbnail(file, pixels: pixels)
-            guard !Task.isCancelled else { return }
-            image = result
-            failed = result == nil
-        }
-        .onDisappear { image = nil }
-    }
-}
-
-private struct CapturePreview: View {
-    @Environment(\.dismiss) private var dismiss
-    let file: CaptureFile
-    let manager: CaptureManager
-
-    var body: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Text(verbatim: file.name).font(.headline).truncationMode(.middle).lineLimit(1).textSelection(.enabled)
-                Spacer()
-                Button(L10n.tr("完成", "Done")) { dismiss() }
-                    .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
-            }
-            CaptureImage(file: file, pixels: 2048)
-                .frame(maxWidth: .infinity, maxHeight: .infinity).toolSurface()
-            HStack {
-                Text(FileSizeFormatter.format(file.bytes)).foregroundStyle(.secondary)
-                Spacer()
-                Button { NSWorkspace.shared.activateFileViewerSelecting([file.url]) } label: {
-                    Label(L10n.tr("在访达中显示", "Reveal in Finder"), systemImage: "folder")
-                }.buttonStyle(ToolActionStyle(.secondary))
-                Button { manager.copyImage(file) } label: {
-                    Label(L10n.tr("复制图片", "Copy image"), systemImage: "doc.on.doc")
-                }.buttonStyle(ToolActionStyle(.primary)).disabled(manager.busy)
-            }
-            if !manager.notice.isEmpty { Text(manager.notice).font(.callout).foregroundStyle(.secondary) }
-        }
-        .padding(20).frame(width: 710, height: 472)
+        .disabled(manager.busy)
     }
 }

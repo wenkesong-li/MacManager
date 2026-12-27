@@ -8,6 +8,11 @@ enum ArchiveFormat: String, CaseIterable, Sendable {
 
     static let extensions = ["tar.gz", "tar.bz2", "tar.xz", "tbz2", "tbz", "txz", "tgz", "tar", "zip", "7z", "rar"]
 
+    static func recognizes(_ url: URL) -> Bool {
+        let name = url.lastPathComponent.lowercased()
+        return !url.hasDirectoryPath && extensions.contains { name.hasSuffix("." + $0) }
+    }
+
     static func baseName(_ url: URL) -> String {
         let file = url.lastPathComponent
         let suffix = extensions.first { file.lowercased().hasSuffix("." + $0) }
@@ -16,11 +21,49 @@ enum ArchiveFormat: String, CaseIterable, Sendable {
     }
 }
 
+enum ArchiveLevel: String, CaseIterable, Sendable {
+    case store, fast, balanced, compact
+
+    var title: String {
+        switch self {
+        case .store: L10n.tr("仅存储", "Store only")
+        case .fast: L10n.tr("快速压缩", "Fast")
+        case .balanced: L10n.tr("均衡压缩", "Balanced")
+        case .compact: L10n.tr("更小体积", "Smaller size")
+        }
+    }
+
+    fileprivate func configure(_ writer: OpaquePointer, format: ArchiveFormat) -> Int32 {
+        let level: String = switch self {
+        case .store: "0"
+        case .fast: "1"
+        case .balanced: "5"
+        case .compact: format == .sevenZip ? "7" : "9"
+        }
+        if format == .tarGzip {
+            return archive_write_set_filter_option(writer, "gzip", "compression-level", level)
+        }
+        let codec = format == .zip ? "zip" : "7zip"
+        if self == .store {
+            return archive_write_set_format_option(writer, codec, "compression", "store")
+        }
+        return archive_write_set_format_option(writer, codec, "compression-level", level)
+    }
+}
+
 struct ArchiveItem: Sendable, Identifiable, Equatable {
     let path: String
     let directory: Bool
     let size: Int64
+    let encrypted: Bool
     var id: String { path }
+
+    init(path: String, directory: Bool, size: Int64, encrypted: Bool = false) {
+        self.path = path
+        self.directory = directory
+        self.size = size
+        self.encrypted = encrypted
+    }
 }
 
 struct ArchivePreview: Sendable {
@@ -28,6 +71,8 @@ struct ArchivePreview: Sendable {
     let items: [ArchiveItem]
     let bytes: Int64
     fileprivate let signature: ArchiveSignature
+    var packedBytes: Int64 { signature.size }
+    var encrypted: Bool { items.contains(where: \.encrypted) }
 }
 
 private struct ArchiveSignature: Equatable, Sendable {
@@ -50,6 +95,9 @@ private struct ArchiveIssue: LocalizedError {
     let errorDescription: String?
     init(_ message: String) { errorDescription = message }
     static var invalid: Self { Self(L10n.tr("压缩包损坏或格式不受支持。", "Damaged or unsupported archive.")) }
+    static var password: Self {
+        Self(L10n.tr("需要 ZIP 密码。批量处理时请开启“统一密码”。", "This ZIP requires a password. Enable Shared password for a batch."))
+    }
     static var changed: Self { Self(L10n.tr("源文件已变动，请重新选择。", "The source changed. Select it again.")) }
     static var unsafe: Self {
         Self(L10n.tr("包含不安全路径、链接或特殊文件，已停止。", "Unsafe path, link or special file. Operation stopped."))
@@ -102,6 +150,9 @@ enum ArchiveService {
     private static func check(_ status: Int32, _ handle: OpaquePointer) throws {
         if status == 0 { return }
         if let error = archive_error_string(handle), let message = String(validatingCString: error) {
+            if message.localizedCaseInsensitiveContains("passphrase") || message.localizedCaseInsensitiveContains("password") {
+                throw ArchiveIssue(L10n.tr("密码不正确，或压缩包的加密格式不受支持。", "Incorrect password or unsupported encryption."))
+            }
             throw ArchiveIssue(L10n.tr("压缩包处理失败", "Archive operation failed") + " · " + message)
         }
         throw ArchiveIssue.invalid
@@ -173,9 +224,21 @@ enum ArchiveService {
         throw ArchiveIssue(L10n.tr("请换一个输出名称。", "Choose a different output name."))
     }
 
-    static func create(_ sources: [URL], format: ArchiveFormat, folder: URL, name: String, progress: Progress) throws -> URL {
+    static func create(_ sources: [URL], format: ArchiveFormat, level: ArchiveLevel = .balanced,
+                       verifyAfterWriting: Bool = false, password: String? = nil,
+                       folder: URL, name: String, progress: Progress) throws -> URL {
         let plan = try scan(sources, progress: progress)
-        progress.totalUnitCount = plan.bytes + Int64(plan.inputs.count)
+        if password != nil {
+            guard format == .zip, plan.bytes > 0 else {
+                throw ArchiveIssue(L10n.tr("密码保护需要选择 ZIP 格式并至少包含一个非空文件。", "Password protection requires ZIP and at least one non-empty file."))
+            }
+        }
+        let packing = verifyAfterWriting ? Progress(totalUnitCount: -1) : progress
+        if verifyAfterWriting {
+            progress.totalUnitCount = 10
+            progress.addChild(packing, withPendingUnitCount: 7)
+        }
+        packing.totalUnitCount = plan.bytes + Int64(plan.inputs.count)
         let temp = folder.resolvingSymlinksInPath().appendingPathComponent(".manager-" + UUID().uuidString)
         let fd = try outputFile(temp)
         defer { close(fd); try? FileManager.default.removeItem(at: temp) }
@@ -184,12 +247,18 @@ enum ArchiveService {
         switch format {
         case .zip:
             try check(archive_write_set_format_zip(writer), writer)
+            if let password {
+                guard !password.isEmpty, !password.utf8.contains(0) else { throw ArchiveIssue.password }
+                try check(archive_write_set_format_option(writer, "zip", "encryption", "aes256"), writer)
+                try check(archive_write_set_passphrase(writer, password), writer)
+            }
         case .sevenZip:
             try check(archive_write_set_format_7zip(writer), writer)
         case .tarGzip:
             try check(archive_write_set_format_pax_restricted(writer), writer)
             try check(archive_write_add_filter_gzip(writer), writer)
         }
+        try check(level.configure(writer, format: format), writer)
         try check(archive_write_open_fd(writer, fd), writer)
         var buffer = [UInt8](repeating: 0, count: 256 * 1024)
         for input in plan.inputs {
@@ -207,16 +276,30 @@ enum ArchiveService {
                     guard count > 0 else { throw ArchiveIssue.changed }
                     guard archive_write_data(writer, buffer, count) == count else { throw ArchiveIssue.io(temp) }
                     remaining -= Int64(count)
-                    progress.completedUnitCount += Int64(count)
+                    packing.completedUnitCount += Int64(count)
                 }
                 var current = stat()
                 guard fstat(source, &current) == 0, ArchiveSignature(current) == signature else { throw ArchiveIssue.changed }
             }
             try check(archive_write_finish_entry(writer), writer)
-            progress.completedUnitCount += 1
+            packing.completedUnitCount += 1
         }
         try check(archive_write_close(writer), writer)
         try checkCancelled(progress)
+        if verifyAfterWriting || password != nil {
+            progress.localizedAdditionalDescription = L10n.tr("正在测试新压缩包…", "Testing the new archive…")
+            let verification = Progress(totalUnitCount: -1)
+            if verifyAfterWriting { progress.addChild(verification, withPendingUnitCount: 3) }
+            let archive = try preview(temp, progress: verification)
+            guard archive.bytes == plan.bytes, archive.items.count == plan.inputs.count else { throw ArchiveIssue.invalid }
+            // Do not publish an unprotected payload if the platform codec
+            // accepted our settings but did not actually encrypt each file.
+            if password != nil && archive.items.contains(where: { $0.size > 0 && !$0.encrypted }) {
+                throw ArchiveIssue(L10n.tr("未能加密全部内容，已取消保存。", "Encryption failed. No archive was published."))
+            }
+            if verifyAfterWriting { try verify(archive, password: password, progress: verification) }
+            try checkCancelled(progress)
+        }
         return try publish(temp, name: name, suffix: "." + format.rawValue)
     }
 
@@ -229,15 +312,80 @@ enum ArchiveService {
             items.append(item)
             return false
         }
+        try validate(fd, signature: signature)
         return ArchivePreview(url: url, items: items, bytes: total, signature: signature)
     }
 
-    static func extract(_ archive: ArchivePreview, selected: Set<String>, folder: URL, name: String, progress: Progress) throws -> URL {
+    private static func validate(_ fd: Int32, signature: ArchiveSignature) throws {
+        var info = stat()
+        guard fstat(fd, &info) == 0, ArchiveSignature(info) == signature else { throw ArchiveIssue.changed }
+    }
+
+    // Read every selected stream through EOF so libarchive also checks any
+    // format-specific checksums. Verification never opens an output file.
+    private static func stream(_ item: ArchiveItem, from reader: OpaquePointer,
+                               buffer: inout [UInt8], progress: Progress,
+                               receive: (UnsafeRawBufferPointer) throws -> Void) throws {
+        var bytes: Int64 = 0
+        while true {
+            try checkCancelled(progress)
+            let count = archive_read_data(reader, &buffer, buffer.count)
+            if count == 0 { break }
+            if count < 0 { try check(Int32(count), reader) }
+            guard count <= item.size - bytes else { throw ArchiveIssue.invalid }
+            try buffer.withUnsafeBytes { try receive(UnsafeRawBufferPointer(rebasing: $0[..<count])) }
+            bytes += Int64(count)
+            progress.completedUnitCount += Int64(count)
+        }
+        guard bytes == item.size else { throw ArchiveIssue.invalid }
+    }
+
+    private static func reopen(_ archive: ArchivePreview) throws -> Int32 {
         let (fd, signature) = try openFile(archive.url)
+        guard signature == archive.signature else {
+            close(fd)
+            throw ArchiveIssue.changed
+        }
+        return fd
+    }
+
+    private static func visitPreview(_ archive: ArchivePreview, fd: Int32, password: String?, progress: Progress,
+                                     visit: (ArchiveItem, OpaquePointer) throws -> Bool) throws {
+        var index = 0
+        _ = try readArchive(fd, password: password, progress: progress) { item, reader in
+            guard index < archive.items.count, archive.items[index] == item else { throw ArchiveIssue.changed }
+            index += 1
+            return try visit(item, reader)
+        }
+        try checkCancelled(progress)
+        guard index == archive.items.count else { throw ArchiveIssue.changed }
+        try validate(fd, signature: archive.signature)
+    }
+
+    static func verify(_ archive: ArchivePreview, password: String? = nil, progress: Progress) throws {
+        if archive.encrypted && password == nil { throw ArchiveIssue.password }
+        let fd = try reopen(archive)
         defer { close(fd) }
-        guard signature == archive.signature else { throw ArchiveIssue.changed }
+        progress.totalUnitCount = max(1, archive.bytes + Int64(archive.items.count))
+        var buffer = [UInt8](repeating: 0, count: 256 * 1024)
+        try visitPreview(archive, fd: fd, password: password, progress: progress) { item, reader in
+            if !item.directory {
+                try stream(item, from: reader, buffer: &buffer, progress: progress) { _ in }
+            }
+            progress.completedUnitCount += 1
+            return !item.directory
+        }
+        if archive.items.isEmpty { progress.completedUnitCount = 1 }
+    }
+
+    static func extract(_ archive: ArchivePreview, selected: Set<String>, password: String? = nil,
+                        collapseMatchingRoot: Bool = false, folder: URL, name: String, progress: Progress) throws -> URL {
+        try checkCancelled(progress)
+        let fd = try reopen(archive)
+        defer { close(fd) }
         let items = archive.items.filter { selected.contains($0.id) }
         guard !items.isEmpty else { throw ArchiveIssue.invalid }
+        if password == nil && items.contains(where: \.encrypted) { throw ArchiveIssue.password }
         let bytes = items.reduce(Int64(0)) { $0 + $1.size }
         progress.totalUnitCount = bytes + Int64(items.count)
         let base = folder.resolvingSymlinksInPath()
@@ -247,37 +395,31 @@ enum ArchiveService {
         let temp = base.appendingPathComponent(".manager-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: temp) }
+        // Collapse only a matching top-level folder, never a single file.
+        // The same private staging directory and atomic publication are used.
+        let rootPrefix = name + "/"
+        let unwrap = collapseMatchingRoot && !name.contains("/") && items.allSatisfy {
+            ($0.directory && $0.path == name) || $0.path.hasPrefix(rootPrefix)
+        }
         let quarantine = try archive.url.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties
-        var index = 0
         var buffer = [UInt8](repeating: 0, count: 256 * 1024)
-        _ = try readArchive(fd, progress: progress) { item, reader in
-            guard index < archive.items.count, archive.items[index] == item else { throw ArchiveIssue.changed }
-            index += 1
+        try visitPreview(archive, fd: fd, password: password, progress: progress) { item, reader in
             guard selected.contains(item.id) else { return false }
-            let target = temp.appendingPathComponent(item.path)
+            let relative = unwrap ? String(item.path.dropFirst(rootPrefix.count)) : item.path
+            let target = relative.isEmpty ? temp : temp.appendingPathComponent(relative)
             let directory = item.directory ? target : target.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             if !item.directory {
                 let output = try outputFile(target)
                 defer { close(output) }
-                var written: Int64 = 0
-                while true {
-                    try checkCancelled(progress)
-                    let count = archive_read_data(reader, &buffer, buffer.count)
-                    if count == 0 { break }
-                    guard count > 0, count <= item.size - written else { throw ArchiveIssue.invalid }
-                    try buffer.withUnsafeBytes { data in
-                        var offset = 0
-                        while offset < count {
-                            let n = write(output, data.baseAddress!.advanced(by: offset), count - offset)
-                            guard n > 0 else { throw ArchiveIssue.io(target) }
-                            offset += n
-                        }
+                try stream(item, from: reader, buffer: &buffer, progress: progress) { data in
+                    var offset = 0
+                    while offset < data.count {
+                        let n = write(output, data.baseAddress!.advanced(by: offset), data.count - offset)
+                        guard n > 0 else { throw ArchiveIssue.io(target) }
+                        offset += n
                     }
-                    written += Int64(count)
-                    progress.completedUnitCount += Int64(count)
                 }
-                guard written == item.size else { throw ArchiveIssue.invalid }
             }
             if let quarantine {
                 try (target as NSURL).setResourceValue(quarantine, forKey: .quarantinePropertiesKey)
@@ -286,17 +428,20 @@ enum ArchiveService {
             return !item.directory
         }
         try checkCancelled(progress)
-        guard index == archive.items.count else { throw ArchiveIssue.changed }
         if let quarantine {
             try (temp as NSURL).setResourceValue(quarantine, forKey: .quarantinePropertiesKey)
         }
         return try publish(temp, name: name)
     }
 
-    private static func readArchive(_ fd: Int32, progress: Progress,
+    private static func readArchive(_ fd: Int32, password: String? = nil, progress: Progress,
                                     visit: (ArchiveItem, OpaquePointer) throws -> Bool) throws -> Int64 {
         guard let reader = archive_read_new() else { throw ArchiveIssue.invalid }
         defer { archive_read_free(reader) }
+        if let password {
+            guard !password.isEmpty, !password.utf8.contains(0) else { throw ArchiveIssue.password }
+            try check(archive_read_add_passphrase(reader, password), reader)
+        }
         try check(mm_archive_open_reader(reader, fd), reader)
         var index = Index()
         while true {
@@ -306,8 +451,9 @@ enum ArchiveService {
             if status == 1 { break } // ARCHIVE_EOF
             try check(status, reader)
             guard let header else { throw ArchiveIssue.invalid }
-            if archive_entry_is_encrypted(header) != 0 {
-                throw ArchiveIssue(L10n.tr("暂不支持加密压缩包。", "Encrypted archives are not supported."))
+            let encrypted = archive_entry_is_encrypted(header) != 0
+            guard !encrypted || mm_archive_is_zip(reader) != 0 else {
+                throw ArchiveIssue(L10n.tr("目前只支持带密码的 ZIP 文件。", "Only ZIP encryption is supported."))
             }
             guard let raw = mm_archive_path(header), let name = String(validatingCString: raw) else { throw ArchiveIssue.invalid }
             let path = try relativePath(name)
@@ -318,7 +464,7 @@ enum ArchiveService {
             }
             guard kind != 0, !path.isEmpty else { throw ArchiveIssue.unsafe }
             guard kind == 2 || archive_entry_size_is_set(header) != 0 else { throw ArchiveIssue.invalid }
-            let item = ArchiveItem(path: path, directory: kind == 2, size: kind == 2 ? 0 : archive_entry_size(header))
+            let item = ArchiveItem(path: path, directory: kind == 2, size: kind == 2 ? 0 : archive_entry_size(header), encrypted: encrypted)
             try index.add(item)
             if try !visit(item, reader) { try check(archive_read_data_skip(reader), reader) }
         }

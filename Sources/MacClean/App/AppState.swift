@@ -10,6 +10,8 @@ public final class AppState {
 
     /// Path of an app the Unused Apps module asked Uninstaller to open.
     var pendingUninstallerAppPath: String?
+    var archivePickerRequest: Bool?
+    var shortcutSource: SidebarItem?
     var incomingFiles: [URL] = []
 
     /// Bumped by the global ⌘R command; selected module views observe and scan.

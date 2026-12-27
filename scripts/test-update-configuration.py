@@ -86,6 +86,7 @@ class BuildScriptTests(unittest.TestCase):
                 self.assertEqual(calls, [
                     [*prefix, "MacManager"],
                     [*prefix, "MacManagerMenu"],
+                    [*prefix, "MacManagerBrowser"],
                     [*prefix, "MacManager", "--show-bin-path"],
                 ])
 

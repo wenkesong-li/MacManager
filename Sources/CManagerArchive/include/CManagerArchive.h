@@ -7,6 +7,8 @@
 struct archive;
 struct archive_entry;
 struct archive *archive_read_new(void);
+int archive_read_add_passphrase(struct archive *, const char *);
+int mm_archive_is_zip(struct archive *);
 int mm_archive_open_reader(struct archive *, int fd);
 int archive_read_next_header(struct archive *, struct archive_entry **);
 const char *mm_archive_path(struct archive_entry *);
@@ -19,10 +21,13 @@ int archive_read_data_skip(struct archive *);
 int archive_read_free(struct archive *);
 
 struct archive *archive_write_new(void);
+int archive_write_set_passphrase(struct archive *, const char *);
 int archive_write_set_format_zip(struct archive *);
 int archive_write_set_format_7zip(struct archive *);
 int archive_write_set_format_pax_restricted(struct archive *);
 int archive_write_add_filter_gzip(struct archive *);
+int archive_write_set_format_option(struct archive *, const char *module, const char *option, const char *value);
+int archive_write_set_filter_option(struct archive *, const char *module, const char *option, const char *value);
 int archive_write_open_fd(struct archive *, int fd);
 int mm_archive_header(struct archive *, const char *, int isDirectory, int64_t size, time_t modified);
 ssize_t archive_write_data(struct archive *, const void *, size_t);

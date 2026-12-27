@@ -1,11 +1,12 @@
 import AppKit
+import AVFoundation
 import CoreGraphics
 import Darwin
 import MacCleanKit
 import ServiceManagement
 import SwiftUI
 
-/// Does not request access, read clipboard contents, or enumerate folders.
+/// Passive checks never request access. Screen capture verification is opt-in.
 struct PermissionCheckView: View {
     @Environment(AppState.self) private var state
     @Environment(\.moduleIsSelected) private var visible
@@ -17,7 +18,14 @@ struct PermissionCheckView: View {
     @State private var lastCheck: Date?
     @State private var checking = false
     @State private var disk: Check = .pending
-    @State private var screen: Check = .pending
+    private let capturePermission = CapturePermission.shared
+    private var screen: Check {
+        if capturePermission.checking { return .pending }
+        if capturePermission.granted { return .passed }
+        return capturePermission.denied ? .denied : .unknown
+    }
+    @State private var accessibility = AXIsProcessTrusted()
+    @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
     @State private var automation: Check = .pending
     @State private var clipboard: Check = .pending
     @State private var login: Check = .pending
@@ -93,11 +101,27 @@ struct PermissionCheckView: View {
                     disk) { openSettings(.fullDiskAccess) }
                 Divider()
                 row("camera.viewfinder", .cyan, L10n.tr("屏幕录制", "Screen recording"),
-                    screen == .passed
-                        ? L10n.tr("可使用全屏、窗口与选区截图。", "Used for full screen, window and selection captures.")
-                        : L10n.tr("截图前需允许录制屏幕。首次使用时可在截图管理中发起授权，允许后请重新启动应用。", "Allow screen recording to capture screenshots. Start a capture to request access, then restart the app."),
-                    screen) { openSettings(.screenRecording) }
+                    captureHint, screen,
+                    actionTitle: screen == .unknown ? L10n.tr("验证授权", "Verify access") : nil) {
+                    if screen == .unknown {
+                        Task { await capturePermission.request() }
+                    } else {
+                        openSettings(.screenRecording)
+                    }
+                }
                 Divider()
+                row("accessibility", .indigo, MenuShelf.permissionName,
+                    accessibility ? L10n.tr("授权范围由系统管理。如缺少图标，请检查对应应用的控制权限。", "If icons are missing, check access for the corresponding apps.") : MenuShelf.permissionGuide,
+                    accessibility ? .passed : .ask) { MenuShelf.shared.permissions() }
+                Divider()
+                if #available(macOS 15, *) {
+                    row("mic", .pink, L10n.tr("麦克风", "Microphone"),
+                        L10n.tr("仅在录屏选择麦克风时使用，静音和系统声音无需此权限。", "Only required when using the microphone as your recording source."),
+                        microphone == .authorized ? .passed : microphone == .notDetermined ? .firstUse : .denied) {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") { openURL(url) }
+                    }
+                    Divider()
+                }
                 row("doc.on.clipboard.fill", .blue, L10n.tr("剪贴板历史", "Clipboard history"),
                     clipboardHint, clipboard, actionTitle: clipsEnabled && (clipboard == .denied || clipboard == .ask) ? nil : manage) {
                     if clipsEnabled && (clipboard == .denied || clipboard == .ask) {
@@ -176,19 +200,32 @@ struct PermissionCheckView: View {
         if count > 0 {
             return L10n.tr("有 \(count) 项需要留意，仅开启所需的权限。", "Items needing attention: \(count). Enable only the access you need.")
         }
-        return L10n.tr("仅检查当前状态，按需开启对应权限。", "Enable only the access you need. Checks never request permission.")
+        return L10n.tr("自动检查不会申请权限，点击验证后按需授权。", "Automatic checks do not prompt. Verify access on demand.")
+    }
+
+    private var captureHint: String {
+        if let reason = capturePermission.failure { return reason }
+        switch screen {
+        case .passed: return L10n.tr("可使用截图、录屏、框选文字与贴图。", "Available for screenshots, recording, text recognition and pins.")
+        case .denied: return L10n.tr("系统拒绝了当前版本的录屏请求。请在系统设置中允许 Mac Manager，按提示退出并重新打开。", "Allow Mac Manager in System Settings. Reopen it if macOS asks.")
+        default: return L10n.tr("静默检查无法确认权限。点“验证授权”可调用系统检查，可能会弹出授权请求，不保存截图。", "Verify access to check with macOS. This may show a permission prompt. No screenshot is saved.")
+        }
     }
 
     private var clipboardHint: String {
         switch clipboard {
+        case .passed:
+            L10n.tr("已启用历史记录，系统允许从其他 App 粘贴。检查不会读取剪贴板内容。", "History is on and macOS allows pasting from other apps. This check never reads clipboard contents.")
         case .firstUse:
             L10n.tr("首次记录时按系统提示确认是否允许从其他 App 粘贴。", "Follow the system prompt on first use to allow pasting from other apps.")
         case .denied, .ask:
             L10n.tr("在系统设置中搜索“粘贴”，允许从其他 App 粘贴以记录历史。", "Search for “Paste” in System Settings and allow pasting from other apps to keep history.")
         case .unknown:
             L10n.tr("此系统无法查询粘贴权限，请在剪贴板管理中确认是否有新记录。", "Paste access cannot be checked on this system. Check for new entries in Clipboard.")
-        default:
+        case .off:
             L10n.tr("在剪贴板管理中启用历史记录。检查不会读取剪贴板内容。", "Enable history in Clipboard. This check never reads clipboard contents.")
+        default:
+            L10n.tr("检查粘贴权限时不会读取剪贴板内容。", "Checking paste access never reads clipboard contents.")
         }
     }
 
@@ -279,10 +316,12 @@ struct PermissionCheckView: View {
 
     private func refresh() async {
         checking = true
+        accessibility = AXIsProcessTrusted()
+        microphone = AVCaptureDevice.authorizationStatus(for: .audio)
         defer { if !Task.isCancelled { checking = false } }
         let database = AppPermissionsClient.live().systemDatabaseURL
         let destination = folder
-        screen = CGPreflightScreenCaptureAccess() ? .passed : .denied
+        await capturePermission.refresh()
         clipboard = clipboardCheck()
         login = serviceCheck(SMAppService.mainApp.status)
         let launcher = MenuBarLauncher.shared

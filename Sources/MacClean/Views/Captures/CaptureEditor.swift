@@ -1,0 +1,284 @@
+import MacCleanKit
+import SwiftUI
+import AppKit
+
+@MainActor
+final class CaptureEditor: NSObject, NSWindowDelegate {
+    static let shared = CaptureEditor()
+    private var editors: [EditorPanel] = []
+
+    static func saveDestination() -> URL? {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png]
+        panel.nameFieldStringValue = L10n.tr("截图标注.png", "Annotated screenshot.png")
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    func show(_ image: CGImage) { show(MarkupDocument(image)) }
+
+    func show(_ doc: MarkupDocument) {
+        doc.moving = false
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        guard let screen else { return }
+        let area = screen.visibleFrame
+        let size = CGSize(width: min(area.width-18, max(820, min(1260, CGFloat(doc.image.width)/screen.backingScaleFactor+48))),
+                          height: min(area.height-52, max(464, CGFloat(doc.image.height)/screen.backingScaleFactor+190)))
+        let panel = EditorPanel(contentRect: CGRect(origin: .zero, size: size),
+                                styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
+                                backing: .buffered, defer: false)
+        panel.identifier = CaptureManager.overlayID
+        panel.delegate = self
+        panel.isReleasedWhenClosed = false
+        panel.isRestorable = false
+        panel.hidesOnDeactivate = false
+        panel.level = .floating
+        panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
+        panel.title = L10n.tr("截图标注", "Annotate screenshot") + "   ·   Mac Manager"
+        let view = MarkupEditor(document: doc, close: { [weak panel] in panel?.close() })
+        panel.contentView = NSHostingView(rootView: view)
+        panel.contentMinSize = NSSize(width: min(728, size.width), height: min(386, size.height))
+        panel.setContentSize(size)
+        panel.setFrameOrigin(CGPoint(x: area.midX-panel.frame.width/2, y: area.midY-panel.frame.height/2))
+        panel.handle = { [weak doc] action in
+            guard let doc, !doc.saving else { return }
+            switch action {
+            case "undo": doc.undo()
+            case "redo": doc.redo()
+            case "copy": view.copy()
+            case "save": view.save()
+            case "done": view.done()
+            case "pin": view.pin()
+            default: break
+            }
+        }
+        editors.append(panel)
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let panel = notification.object as? EditorPanel else { return }
+        panel.handle = nil
+        editors.removeAll { $0 === panel }
+    }
+}
+
+private final class EditorPanel: NSPanel {
+    var handle: ((String) -> Void)?
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { close() }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if firstResponder is NSTextView { return super.performKeyEquivalent(with: event) }
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if flags == [.command] || flags == [.command, .shift] {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "z": handle?(flags.contains(.shift) ? "redo" : "undo")
+            case "c": handle?("copy")
+            case "s": handle?("save")
+            case "p": handle?("pin")
+            case "w": close()
+            default: return super.performKeyEquivalent(with: event)
+            }
+            return true
+        }
+        if flags.isEmpty && event.keyCode == 36 { handle?("done"); return true }
+        if flags.isEmpty && event.keyCode == 53 { close(); return true }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+struct MarkupEditor: View {
+    @Bindable var document: MarkupDocument
+    let close: () -> Void
+    @FocusState private var typing: Bool
+    private let accent = Color(red: 0.32, green: 0.31, blue: 0.86)
+    @Environment(\.colorScheme) private var scheme
+    private let manager = CaptureManager.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 3) {
+                ForEach(MarkupTool.allCases) { tool in
+                    toolButton(tool)
+                }
+                Divider().frame(height: 26).padding(.horizontal, 6)
+                editButton("arrow.uturn.backward", L10n.tr("撤销", "Undo") + " ⌘Z", action: document.undo)
+                    .disabled(document.pending == nil && document.strokes.isEmpty)
+                editButton("arrow.uturn.forward", L10n.tr("重做", "Redo") + " ⌘⇧Z", action: document.redo)
+                    .disabled(document.redoStack.isEmpty)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            Divider()
+            attributes.padding(.horizontal, 15).frame(height: 44)
+            Divider()
+            GeometryReader { proxy in
+                let scale = document.magnification
+                ScrollView([.vertical, .horizontal]) {
+                    MarkupCanvas(document: document)
+                        .frame(width: max(1,proxy.size.width-30)*scale, height: max(1,proxy.size.height-28)*scale)
+                        .padding(.horizontal, 15).padding(.vertical, 14)
+                }
+                .background(scheme == .dark ? Color(white: 0.095) : Color(red: 0.89, green: 0.91, blue: 0.95))
+            }
+            Divider()
+            footer.padding(.horizontal, 14).frame(height: 54)
+        }
+        .disabled(document.saving)
+        .background(.regularMaterial)
+    }
+
+    private func toolButton(_ tool: MarkupTool) -> some View {
+        let active = document.tool == tool
+        return Button { document.select(tool) } label: {
+            VStack(spacing: 4) {
+                Image(systemName: tool.icon).font(.system(size: 16, weight: .medium)).frame(height: 19)
+                Text(tool.title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(active ? Color.white : .primary)
+            .frame(minWidth: 40, maxWidth: 72, minHeight: 46)
+            .background(active ? accent : .clear, in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(tool.hint)
+        .accessibilityLabel(tool.title).accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private func editButton(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+                .frame(width: 29, height: 29)
+                .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).help(title).accessibilityLabel(title)
+    }
+
+    private var attributes: some View {
+        HStack(spacing: 10) {
+            if document.editingText {
+                Image(systemName: "text.cursor")
+                TextField(L10n.tr("输入文字，回车确认", "Enter text and press Return"), text: $document.draftText)
+                    .textFieldStyle(.roundedBorder).focused($typing)
+                    .onAppear { typing = true }.onSubmit { document.finishText() }
+                    .onExitCommand { document.pending = nil; document.draftText = "" }
+                Button(L10n.tr("取消", "Cancel")) { document.pending = nil; document.draftText = "" }
+                Button(L10n.tr("添加文字", "Add text")) { document.finishText() }.buttonStyle(.borderedProminent)
+            } else {
+                if document.tool != .mosaic && document.tool != .crop {
+                    ForEach(CaptureSwatch.presets) { shade in
+                        Button { document.setInk(shade) } label: {
+                            Circle().fill(Color(nsColor: shade.color))
+                                .overlay(Circle().strokeBorder(.primary.opacity(0.18)))
+                                .overlay {
+                                    if document.color == shade {
+                                        Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                                            .foregroundStyle(shade.darkInk ? Color.black : .white)
+                                    }
+                                }.frame(width: 19, height: 19)
+                                    .contentShape(Circle())
+                        }.buttonStyle(.plain).accessibilityLabel(shade.hex).help(shade.hex)
+                    }
+                    ColorPicker(L10n.tr("自选颜色", "Custom color"), selection: Binding(
+                        get: { Color(nsColor: document.color.color) },
+                        set: { document.setInk(CaptureSwatch(NSColor($0))) }), supportsOpacity: false)
+                    .labelsHidden().frame(width: 32)
+                    Divider().frame(height: 18)
+                }
+                if document.tool == .picker {
+                    Button {
+                        let board = NSPasteboard.general
+                        board.clearContents()
+                        if board.setString(document.color.hex, forType: .string) {
+                            document.message = L10n.tr("色值已复制", "Color copied")
+                        }
+                    } label: {
+                        Label(document.color.hex, systemImage: "doc.on.doc")
+                    }.help(L10n.tr("复制色值", "Copy HEX"))
+                } else if ![.redact, .highlight, .crop].contains(document.tool) {
+                    Text(document.tool == .mosaic ? L10n.tr("色块大小", "Pixel size") : L10n.tr("粗细", "Size"))
+                        .font(.callout).foregroundStyle(.secondary)
+                    Slider(value: $document.weight, in: 1...12, step: 1).frame(width: 92)
+                    Text("\(Int(document.weight))").font(.callout.monospacedDigit()).frame(width: 18)
+                }
+                Spacer(minLength: 0)
+                if !document.message.isEmpty {
+                    Text(document.message).font(.callout).foregroundStyle(.orange).lineLimit(2).help(document.message)
+                } else {
+                    Text(document.tool.hint).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(document.tool.hint)
+                }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Text(document.dimensions).monospacedDigit().foregroundStyle(.secondary).font(.callout).fixedSize()
+            editButton("minus.magnifyingglass", L10n.tr("缩小", "Zoom out")) {
+                document.magnification = max(1, document.magnification - 0.5)
+            }.disabled(document.magnification <= 1)
+            Button(document.magnification == 1 ? L10n.tr("适应", "Fit") : String(format: "%.1f×", document.magnification)) {
+                document.magnification = 1
+            }.buttonStyle(.plain).frame(minWidth: 33)
+            editButton("plus.magnifyingglass", L10n.tr("放大", "Zoom in")) {
+                document.magnification = min(6, document.magnification + 0.5)
+            }.disabled(document.magnification >= 6)
+            Spacer(minLength: 1)
+            if document.saving { ProgressView().controlSize(.small) }
+            editButton("swatchpalette", L10n.tr("提取配色", "Extract palette")) {
+                document.finishText()
+                CaptureColors.shared.show(CaptureSwatch.palette(document.image))
+            }
+            editButton("text.viewfinder", L10n.tr("识别文字", "Recognize text")) {
+                document.finishText()
+                CaptureTextResult.shared.show(document.image)
+            }
+            Button(action: pin) { Label(L10n.tr("钉图", "Pin"), systemImage: "pin.fill") }
+                .help(L10n.tr("钉在桌面", "Pin to desktop") + " ⌘P")
+            if manager.directory != nil {
+                Button(action: copy) { Label(L10n.tr("复制", "Copy"), systemImage: "doc.on.doc") }
+                    .help(L10n.tr("只复制标注结果", "Copy edited image only") + " ⌘C")
+            }
+            Button(action: save) { Label(L10n.tr("另存为", "Save as"), systemImage: "square.and.arrow.down") }
+                .help(L10n.tr("另存为 PNG", "Save as PNG") + " ⌘S")
+            Button(action: done) {
+                Label(manager.directory == nil ? L10n.tr("复制并完成", "Copy & close") :
+                        L10n.tr("保存并完成", "Save & close"), systemImage: "checkmark")
+            }.buttonStyle(.borderedProminent).tint(accent)
+                .help(L10n.tr("按截图设置完成", "Use your screenshot output preferences") + " ↩")
+        }
+        .controlSize(.large)
+    }
+
+    func pin() {
+        document.finishText()
+        CapturePins.shared.show(document.image)
+        close()
+    }
+
+    func copy() {
+        document.finishText()
+        if manager.copyToClipboard(document.image) { close() }
+        else { document.message = L10n.tr("复制失败，请重试。", "Copy failed. Try again.") }
+    }
+
+    func save() {
+        document.finishText()
+        guard let url = CaptureEditor.saveDestination() else { return }
+        output(url)
+    }
+
+    func done() { document.finishText(); output(nil) }
+
+    private func output(_ url: URL?) {
+        guard !document.saving else { return }
+        document.saving = true
+        let image = document.image
+        Task {
+            defer { document.saving = false }
+            do {
+                if let url { try await CaptureLibrary.shared.export(image, to: url) }
+                else { try await manager.output(image) }
+                close()
+            } catch { document.message = error.localizedDescription }
+        }
+    }
+}

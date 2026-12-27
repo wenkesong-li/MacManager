@@ -1,0 +1,459 @@
+import AppKit
+import SwiftUI
+import CryptoKit
+import MacCleanKit
+@preconcurrency import ScreenCaptureKit
+
+/// Accessibility objects stay on this worker. Never read menus, document
+/// contents or a list of all windows. Only the status bar itself is queried.
+private actor StatusReader {
+    struct Item: Identifiable, Sendable {
+        var id: String
+        let key: String
+        let identity: UUID
+        var persistent = true
+        let owner: pid_t
+        let app: String
+        let label: String
+        let frame: CGRect
+        let visible: Bool
+    }
+
+    // AX handles are only valid in this process. The UUID also changes when
+    // the OS replaces a node without changing its name or screen position.
+    private var nodes: [UUID: AXUIElement] = [:]
+    private var sharedKeys = Set<String>()
+    private func read(_ node: AXUIElement, _ key: String) -> AnyObject? {
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(node, key as CFString, &value)
+        return value
+    }
+
+    private func rect(_ node: AXUIElement) -> CGRect? {
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard let position = read(node, "AXPosition"), let extent = read(node, "AXSize"),
+              CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(extent) == AXValueGetTypeID(),
+              AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(extent as! AXValue, .cgSize, &size), size.width > 2, size.height > 2 else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    private func owner(_ node: AXUIElement) -> pid_t {
+        var pid: pid_t = 0
+        AXUIElementGetPid(node, &pid)
+        return pid
+    }
+
+    private func hit(_ point: CGPoint, root: AXUIElement) -> AXUIElement? {
+        var value: AXUIElement?
+        AXUIElementCopyElementAtPosition(root, Float(point.x), Float(point.y), &value)
+        return value
+    }
+
+    func inspect(_ strip: CGRect) -> [Item] {
+        guard AXIsProcessTrusted() else { nodes.removeAll(); return [] }
+        let root = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(root, 0.12)
+        var elements = [AXUIElement]()
+        var items = [Item]()
+        var used = [UUID: AXUIElement]()
+        var counts = [String: Int]()
+        func add(_ element: AXUIElement, scanning: Bool) {
+            guard !elements.contains(where: { CFEqual(element, $0) }),
+                  let frame = rect(element), frame.width <= 480, frame.height <= 62 else { return }
+            let pid = owner(element)
+            guard let application = NSRunningApplication(processIdentifier: pid), !application.isTerminated else { return }
+            let app = application.localizedName ?? application.bundleIdentifier ?? "macOS"
+            let bundle = application.bundleIdentifier ?? app
+            let role = read(element, "AXRole") as? String
+            let subrole = read(element, "AXSubrole") as? String
+            guard !scanning || subrole == "AXMenuExtra" || subrole == "AXLiveActivity" ||
+                    ((role == "AXButton" || role == "AXMenuBarItem") &&
+                     ["com.apple.controlcenter", "com.apple.systemuiserver"].contains(bundle)) else { return }
+            if pid == getpid() { return }
+            let center = CGPoint(x: frame.midX, y: frame.midY)
+            let onBar = strip.contains(center)
+            if scanning && !onBar { return }
+            // Hosted status items may have both an AXGroup and a child button.
+            guard !items.contains(where: { $0.owner == pid && abs($0.frame.midX - center.x) < 4 && abs($0.frame.midY-center.y) < 4 }) else { return }
+            let actual = onBar ? hit(center, root: root) : nil
+            // Control Center owns several status items. A matching process
+            // alone does not mean the hit landed on the same item.
+            let visible = onBar && actual.map { hit in
+                if CFEqual(hit, element) { return true }
+                guard owner(hit) == pid, let found = rect(hit),
+                      abs(found.midX - frame.midX) <= 4, abs(found.midY - frame.midY) <= 4 else { return false }
+                if let a = read(hit, "AXIdentifier") as? String, !a.isEmpty,
+                   let b = read(element, "AXIdentifier") as? String, !b.isEmpty, a != b,
+                   role != "AXGroup" { return false }
+                return true
+            } == true
+            let node = visible && (role == "AXGroup") ? actual ?? element : element
+            let label = ["AXDescription", "AXTitle", "AXHelp"].compactMap { read(node, $0) as? String }
+                .first { !$0.isEmpty }.map { String($0.prefix(72)) } ?? app
+            let identifier = [node, element].compactMap { read($0, "AXIdentifier") as? String }
+                .first(where: { !$0.isEmpty }) ?? "item"
+            let key = bundle + "." + identifier
+            let token = nodes.first(where: { CFEqual($0.value, node) })?.key ?? UUID()
+            counts[key, default: 0] += 1
+            elements.append(element)
+            used[token] = node
+            items.append(Item(id: key + ".0", key: key, identity: token, owner: pid, app: app, label: label, frame: frame, visible: visible))
+        }
+
+        let apps = NSWorkspace.shared.runningApplications.filter {
+            $0.bundleURL?.pathExtension == "app" && !$0.isTerminated && $0.processIdentifier != getpid()
+        }
+        for app in apps {
+            if Task.isCancelled { return [] }
+            let ax = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(ax, 0.065)
+            guard let bar = read(ax, "AXExtrasMenuBar"), CFGetTypeID(bar) == AXUIElementGetTypeID(),
+                  let children = read(bar as! AXUIElement, "AXChildren") as? [AXUIElement] else { continue }
+            for child in children { add(child, scanning: false) }
+        }
+        // System-hosted buttons on recent macOS versions are not always in the
+        // owning app's AXExtrasMenuBar. Check the actual hit targets as well.
+        var seen = Set<AXUIElement>()
+        for x in stride(from: strip.maxX-5, through: strip.minX+4, by: -10) {
+            if Task.isCancelled { return [] }
+            if let node = hit(CGPoint(x: x, y: strip.midY), root: root), seen.insert(node).inserted {
+                add(node, scanning: true)
+            }
+        }
+        // Never assign favorites by discovery order. Some hosts reuse a
+        // generic AX identifier for several icons, including live counters.
+        sharedKeys.formUnion(counts.filter { $0.value > 1 }.keys)
+        for i in items.indices where sharedKeys.contains(items[i].key) {
+            let name = items[i].label.lowercased().filter { $0.isLetter }
+            let discriminator = SHA256.hash(data: Data(name.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+            items[i].id = items[i].key + ".name." + discriminator
+        }
+        let grouped = Dictionary(grouping: items, by: \.id)
+        for i in items.indices where (grouped[items[i].id]?.count ?? 0) > 1 {
+            items[i].persistent = false
+            items[i].id = items[i].identity.uuidString
+        }
+        nodes = used
+        return items.sorted { $0.frame.minX < $1.frame.minX }
+    }
+
+    enum PressResult { case accepted, changed, unavailable, unknown }
+
+    func press(_ item: Item, afterReveal: Bool) -> PressResult {
+        guard AXIsProcessTrusted(), let node = nodes[item.identity], owner(node) == item.owner,
+              let frame = rect(node) else { return .changed }
+        if !afterReveal && (abs(frame.midX-item.frame.midX) > 4 || abs(frame.midY-item.frame.midY) > 4) { return .changed }
+        if item.visible || afterReveal {
+            // Recheck after the shelf closes. An application can have multiple
+            // neighboring icons, so checking only its PID isn't sufficient.
+            let root = AXUIElementCreateSystemWide()
+            AXUIElementSetMessagingTimeout(root, 0.18)
+            guard let target = hit(CGPoint(x: frame.midX, y: frame.midY), root: root),
+                  owner(target) == item.owner, CFEqual(target, node) else { return .changed }
+        }
+        AXUIElementSetMessagingTimeout(node, 0.7)
+        var actions: CFArray?
+        guard AXUIElementCopyActionNames(node, &actions) == .success,
+              let names = actions as? [String],
+              let action = ["AXPress", "AXShowMenu"].first(where: { names.contains($0) }) else { return .unavailable }
+        switch AXUIElementPerformAction(node, action as CFString) {
+        case .success: return .accepted
+        case .cannotComplete: return .unknown
+        default: return .unavailable
+        }
+    }
+}
+
+struct ShelfItem: Identifiable {
+    fileprivate let entry: StatusReader.Item
+    let icon: NSImage?
+    var id: String { entry.id }
+    var name: String { entry.label }
+    var canOrganize: Bool { entry.persistent }
+    var isHosted: Bool { entry.key.hasPrefix("com.apple.MenuBarAgent.") }
+    var systemID: String? {
+        guard ["com.apple.MenuBarAgent.", "com.apple.controlcenter.", "com.apple.systemuiserver."].contains(where: { entry.key.hasPrefix($0) }),
+              let start = entry.key.range(of: ".com.apple.menuextra.") else { return nil }
+        return "controlcenter-" + String(entry.key[start.upperBound...]) + "-id"
+    }
+    var detail: String { entry.app }
+    var visible: Bool { entry.visible }
+    var frame: CGRect { entry.frame }
+}
+
+private final class ShelfPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { orderOut(nil) }
+    override func resignKey() {
+        super.resignKey()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isKeyWindow, self.attachedSheet == nil else { return }
+            self.orderOut(nil)
+        }
+    }
+    override func orderOut(_ sender: Any?) {
+        super.orderOut(sender)
+        contentView = nil
+        MenuShelf.shared.observe(panel: false)
+    }
+}
+
+@MainActor @Observable
+final class MenuShelf {
+    static let shared = MenuShelf()
+    @ObservationIgnored private let reader = StatusReader()
+    @ObservationIgnored private var panel: ShelfPanel?
+    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var pageVisible = false
+    @ObservationIgnored private var floating = false
+    @ObservationIgnored private var generation = UUID()
+    private(set) var items = [ShelfItem]()
+    private(set) var strip: CGImage?
+    private(set) var stripFrame = CGRect.zero
+    var popupIsOpen: Bool { floating }
+    private(set) var loading = false
+    private(set) var accessible = AXIsProcessTrusted()
+    private(set) var lastUpdate: Date?
+    private(set) var hint = ""
+    private(set) var groups = UserDefaults.standard.stringArray(forKey: "shelf.groups") ?? []
+    private var mapping = UserDefaults.standard.dictionary(forKey: "shelf.members") as? [String: String] ?? [:]
+    private var favorites = UserDefaults.standard.stringArray(forKey: "shelf.favorites") ?? []
+    // The main page and the transient shelf have separate search state.
+    func filtered(query: String, group: String, onlyHidden: Bool) -> [ShelfItem] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let terms = needle.split(whereSeparator: \.isWhitespace).map(String.init)
+        return items.filter { item in
+            guard !onlyHidden || !item.visible,
+                  group.isEmpty || (group == "*" ? pinned(item) : mapping[item.id] == group) else { return false }
+            if terms.isEmpty { return true }
+            let text = [item.name, item.detail, groupName(item) ?? ""].joined(separator: " ")
+                .replacingOccurrences(of: "‑", with: "-")
+            return terms.allSatisfy { text.localizedStandardContains($0.replacingOccurrences(of: "‑", with: "-")) }
+        }.sorted { a, b in
+            let f = favorites.firstIndex(of: a.id) ?? Int.max
+            let g = favorites.firstIndex(of: b.id) ?? Int.max
+            return f == g ? a.frame.minX < b.frame.minX : f < g
+        }
+    }
+    func prioritize(_ item: ShelfItem) {
+        guard item.canOrganize else { return }
+        favorites.removeAll { $0 == item.id }
+        favorites.insert(item.id, at: 0)
+        UserDefaults.standard.set(favorites, forKey: "shelf.favorites")
+    }
+    func pinned(_ item: ShelfItem) -> Bool { favorites.contains(item.id) }
+    func togglePin(_ item: ShelfItem) {
+        guard item.canOrganize else { return }
+        if pinned(item) { favorites.removeAll { $0 == item.id } }
+        else { favorites.append(item.id) }
+        UserDefaults.standard.set(favorites, forKey: "shelf.favorites")
+    }
+    func addGroup(_ name: String) {
+        let label = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
+        guard !label.isEmpty, label != "*", !groups.contains(label) else { return }
+        groups.append(label)
+        UserDefaults.standard.set(groups, forKey: "shelf.groups")
+    }
+    func removeGroup(_ title: String) {
+        groups.removeAll { $0 == title }
+        mapping = mapping.filter { $0.value != title }
+        UserDefaults.standard.set(groups, forKey: "shelf.groups")
+        UserDefaults.standard.set(mapping, forKey: "shelf.members")
+    }
+    func assign(_ item: ShelfItem, to name: String?) {
+        guard item.canOrganize else { return }
+        mapping[item.id] = name
+        UserDefaults.standard.set(mapping, forKey: "shelf.members")
+    }
+    func groupName(_ item: ShelfItem) -> String? { mapping[item.id] }
+
+    func observe(page: Bool? = nil, panel: Bool? = nil) {
+        if let page { pageVisible = page }
+        if let panel { floating = panel }
+        refresh()
+    }
+
+    func refresh() {
+        loop?.cancel()
+        generation = UUID()
+        guard pageVisible || floating else {
+            items = []
+            strip = nil
+            loading = false
+            lastUpdate = nil
+            return
+        }
+        let current = generation
+        loop = Task {
+            while !Task.isCancelled && current == generation {
+                let shown = NSApp.windows.contains { $0.isVisible && !$0.isMiniaturized &&
+                    !($0 is NSPanel) && $0.level == .normal && $0.occlusionState.contains(.visible) }
+                if !CaptureManager.shared.busy, floating || (pageVisible && shown) {
+                    await load(current)
+                }
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            }
+        }
+    }
+
+    private func load(_ token: UUID) async {
+        guard let screen = (floating ? panel?.screen : NSApp.mainWindow?.screen) ?? NSScreen.main,
+              let id = (screen.deviceDescription[.init("NSScreenNumber")] as? NSNumber)?.uint32Value else { return }
+        let bounds = CGDisplayBounds(id)
+        let height = min(46, max(NSStatusBar.system.thickness, screen.safeAreaInsets.top))
+        let width = bounds.width
+        let band = CGRect(x: bounds.maxX-width, y: bounds.minY, width: width, height: height)
+        let granted = AXIsProcessTrusted()
+        loading = items.isEmpty
+        let observed = granted ? await reader.inspect(band) : []
+        guard generation == token, !Task.isCancelled else { return }
+        let visibleLeft = observed.filter(\.visible).map(\.frame.minX).min()
+        let left = max(band.minX, min(band.maxX - 480, (visibleLeft ?? band.midX) - 12))
+        let region = CGRect(x: floor(left), y: band.minY, width: band.maxX-floor(left), height: height)
+        var snapshot: CGImage?
+        // Sample only the menu strip on screen while the page or shelf is open.
+        // No disk cache, no permission prompts and no desktop-sized snapshots.
+        if CGPreflightScreenCaptureAccess(), NSMenu.menuBarVisible(),
+           let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true),
+           let display = content.displays.first(where: { $0.displayID == id }) {
+            let filter = SCContentFilter(display: display, excludingWindows: [])
+            let conf = SCStreamConfiguration()
+            conf.sourceRect = region.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+            conf.width = Int(region.width*CGFloat(filter.pointPixelScale))
+            conf.height = Int(region.height*CGFloat(filter.pointPixelScale))
+            conf.showsCursor = false
+            snapshot = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: conf)
+        }
+        guard generation == token, !Task.isCancelled else { return }
+        // Publish a single frame. Never crop a new screenshot with the
+        // previous scan's coordinates after an app or status item moved.
+        guard CGDisplayBounds(id) == bounds else { return }
+        var icons = [pid_t: NSImage]()
+        items = observed.map { entry in
+            if !entry.visible || snapshot == nil, icons[entry.owner] == nil {
+                icons[entry.owner] = NSRunningApplication(processIdentifier: entry.owner)?.icon
+            }
+            return ShelfItem(entry: entry, icon: icons[entry.owner])
+        }
+        accessible = granted
+        strip = snapshot
+        stripFrame = region
+        loading = false
+        lastUpdate = .now
+    }
+
+    func thumbnail(_ item: ShelfItem) -> CGImage? {
+        guard let strip, item.visible, stripFrame.width > 0 else { return nil }
+        let scale = CGFloat(strip.width) / stripFrame.width
+        let r = item.frame.intersection(stripFrame)
+        guard !r.isNull, r.width > 3 else { return nil }
+        return strip.cropping(to: CGRect(x: (r.minX-stripFrame.minX)*scale,y: 0,width: r.width*scale,height: CGFloat(strip.height)))
+    }
+
+    func openFromPreview(x: CGFloat, width: CGFloat) {
+        guard width > 0 else { return }
+        guard accessible else { permissions(); return }
+        let position = stripFrame.minX + stripFrame.width*x/width
+        guard let item = items.first(where: { $0.visible && $0.frame.minX <= position && $0.frame.maxX > position }) else {
+            hint = L10n.tr("此位置没有可操作的图标，正在刷新。", "No actionable icon here. Refreshing.")
+            refresh()
+            return
+        }
+        open(item)
+    }
+
+    func open(_ item: ShelfItem) {
+        panel?.orderOut(nil)
+        hint = ""
+        let tools = DesktopTools.shared
+        let expand = !item.visible && tools.collapsed
+        if expand { tools.peek() }
+        Task {
+            if expand { try? await Task.sleep(for: .milliseconds(430)) }
+            switch await reader.press(item.entry, afterReveal: expand) {
+            case .accepted: return
+            case .changed:
+                hint = L10n.tr("图标位置已变化，已刷新。请重新选择。", "The icon moved. Select it again after refresh.")
+                refresh()
+            case .unknown:
+                hint = L10n.tr("应用未确认点击，请检查菜单是否已打开。", "The app didn't confirm the click. Check whether its menu opened.")
+            case .unavailable:
+                hint = L10n.tr("此图标无法直接打开，请先在菜单栏展开。", "Reveal this icon in the menu bar to open it.")
+            }
+            if !pageVisible { ManagerStatus.shared.open(.menuBar) }
+        }
+    }
+
+    func showFavorites() {
+        if popupIsOpen { dismiss() }
+        present(favoritesOnly: true)
+    }
+
+    func showIfHidden() { if !popupIsOpen { present() } }
+
+    func toggle() {
+        if popupIsOpen { dismiss() } else { present() }
+    }
+
+    private func present(favoritesOnly: Bool = false) {
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        guard let frame = screen?.visibleFrame else { return }
+        let width = min(608, frame.width-20)
+        let size = CGSize(width: width, height: min(360, frame.height-12))
+        let pop = panel ?? ShelfPanel(contentRect: CGRect(origin: .zero, size: size),
+                                      styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        pop.isOpaque = false
+        pop.backgroundColor = .clear
+        pop.hasShadow = true
+        pop.hidesOnDeactivate = false
+        pop.isRestorable = false
+        pop.level = .popUpMenu
+        pop.identifier = CaptureManager.overlayID
+        pop.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
+        pop.contentView = NSHostingView(rootView: MenuShelfView(floating: true, favoritesOnly: favoritesOnly).frame(width: size.width,height: size.height))
+        pop.setContentSize(size)
+        let x = min(frame.maxX-width-8, max(frame.minX+8, NSEvent.mouseLocation.x-width/2))
+        pop.setFrameOrigin(CGPoint(x: x, y: frame.maxY-size.height-7))
+        panel = pop
+        hint = ""
+        pop.makeKeyAndOrderFront(nil)
+        observe(panel: true)
+    }
+
+    func dismiss() { panel?.orderOut(nil) }
+
+    static var permissionName: String {
+        if #available(macOS 27.3, *) {
+            return L10n.tr("系统与 App 保护覆盖", "System & App Protection Override")
+        }
+        return L10n.tr("辅助功能", "Accessibility")
+    }
+
+    static var permissionGuide: String {
+        if #available(macOS 27.3, *) {
+            return L10n.tr("在“系统与 App 保护覆盖”中添加 Mac Manager。读取开关需要允许控制“系统设置”，操作图标需要相应应用的授权。",
+                           "Add Mac Manager under System & App Protection Override. Allow System Settings for switches and each app whose icon you use.")
+        }
+        return L10n.tr("允许辅助功能后可识别、搜索和操作菜单栏图标。", "Allow Accessibility to identify, search and use status items.")
+    }
+
+    func permissions() {
+        accessible = AXIsProcessTrusted()
+        if !accessible {
+            // Register the request only when the user asks. On macOS 27.3
+            // this no longer guarantees that the Settings pane appears.
+            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        }
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    func screenPermissions() {
+        let pane = "Privacy_ScreenCapture"
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + pane) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}

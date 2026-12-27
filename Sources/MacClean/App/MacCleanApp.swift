@@ -3,8 +3,33 @@ import AppKit
 import MacCleanKit
 
 @main
-struct MacManagerApp: App {
+enum MacManagerApp {
+    @MainActor static func main() {
+        if #available(macOS 15, *) {
+            ManagedLaunchApp.main()
+        } else {
+            SonomaApp.main()
+        }
+    }
+}
+
+// SceneBuilder on macOS 14 cannot branch on availability. Keep a single
+// window definition and apply newer scene policies only on supported systems.
+@available(macOS 15, *)
+private struct ManagedLaunchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    var body: some Scene {
+        MainScene().defaultLaunchBehavior(.suppressed).restorationBehavior(.disabled)
+    }
+}
+
+private struct SonomaApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    var body: some Scene { MainScene() }
+}
+
+private struct MainScene: Scene {
+    @Environment(\.openWindow) private var openWindow
     @State private var appState = AppState()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @AppStorage("showMenuBarWidget") private var showMenuBarWidget = false
@@ -21,13 +46,32 @@ struct MacManagerApp: App {
     }
 
     var body: some Scene {
+        let _ = configureWindow()
+        mainScene
+    }
+
+    private func configureWindow() {
+        let show = openWindow
+        let state = appState
+        ManagerStatus.shared.chooseArchive = { extracting in
+            guard NSApp.modalWindow == nil else { return }
+            state.archivePickerRequest = extracting
+            ManagerStatus.shared.open(.archives)
+        }
+        ManagerStatus.shared.presentWindow = { page in
+            if let page { state.selectedSidebarItem = page }
+            show(id: ManagerStatus.windowID)
+        }
+    }
+
+    private var mainScene: some Scene {
         // A single Window (not WindowGroup) so reopening the app, or following
         // a macmanager:// deeplink from the menu bar while a window already
         // exists, reuses the one window instead of spawning a second. Combined
         // with LSMultipleInstancesProhibited in Info.plist (which keeps macOS
         // from launching a second process), the user never ends up with two
         // copies of the main window.
-        Window(MCConstants.appName, id: "main") {
+        Window(MCConstants.appName, id: ManagerStatus.windowID) {
             ContentView()
                 .environment(appState)
                 .environment(\.locale, Locale(identifier: appLanguage.localeIdentifier))
@@ -40,17 +84,20 @@ struct MacManagerApp: App {
                         .id(appLanguage.rawValue)
                 }
                 .onAppear {
+                    ManagerStatus.shared.foreground()
                     if !hasCompletedOnboarding {
                         showOnboarding = true
                         hasCompletedOnboarding = true
                     }
                 }
-                .onChange(of: showMenuBarWidget, initial: true) { old, enabled in
-                    if enabled || old != enabled {
-                        Task { await MenuBarLauncher.shared.setEnabled(enabled) }
+                .onChange(of: showMenuBarWidget) { _, enabled in
+                    Task {
+                        await MenuBarLauncher.shared.setEnabled(enabled)
+                        ManagerStatus.shared.refreshIcon()
                     }
                 }
                 .onOpenURL { url in
+                    ManagerStatus.shared.foreground()
                     // A Finder Quick Action uses Open Documents, never a custom
                     // scheme containing a path. Show the inputs for review.
                     if url.isFileURL {
@@ -65,7 +112,7 @@ struct MacManagerApp: App {
                           url.pathComponents.count == 2,
                           let id = url.pathComponents.last,
                           let item = SidebarItem(deepLinkID: id) else { return }
-                    appState.selectedSidebarItem = item
+                    ManagerStatus.shared.open(item)
                 }
         }
         .windowStyle(.titleBar)
@@ -83,29 +130,27 @@ struct MacManagerApp: App {
             }
             CommandGroup(replacing: .appSettings) {
                 Button(L10n.tr("设置…", "Settings…", "Настройки…")) {
-                    appState.selectedSidebarItem = .settings
+                    ManagerStatus.shared.open(.settings)
                 }
-                .keyboardShortcut(",", modifiers: .command)
+                .keyboardShortcut(ShortcutCenter.shared.localKey(.page(.settings)))
             }
             CommandGroup(after: .sidebar) {
                 Button(L10n.tr("扫描", "Scan", "Сканировать")) {
                     appState.requestScanShortcut()
                 }
-                .keyboardShortcut("r", modifiers: .command)
+                .keyboardShortcut(ShortcutCenter.shared.localKey(.scan))
 
                 Button(L10n.tr("清理所选项目", "Clean Selected", "Очистить выбранное")) {
                     appState.requestCleanShortcut()
                 }
-                .keyboardShortcut("k", modifiers: .command)
+                .keyboardShortcut(ShortcutCenter.shared.localKey(.clean))
 
                 Divider()
 
-                ForEach(1...9, id: \.self) { digit in
-                    if let item = SidebarItem.item(forShortcutDigit: digit) {
-                        Button(item.title) {
-                            appState.selectedSidebarItem = item
-                        }
-                        .keyboardShortcut(KeyEquivalent(Character(String(digit))), modifiers: .command)
+                ForEach(SidebarItem.allCases.filter { $0 != .settings }) { item in
+                    if let key = ShortcutCenter.shared.localKey(.page(item)) {
+                        Button(item.title) { ManagerStatus.shared.open(item) }
+                            .keyboardShortcut(key)
                     }
                 }
             }
@@ -131,22 +176,63 @@ struct MacManagerApp: App {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        ManagerStatus.shared.open()
+        return false
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // A file still being written must be finalized before termination.
+        let recorder = ScreenRecorder.shared
+        if recorder.phase != .idle {
+            let alert = NSAlert()
+            alert.messageText = L10n.tr("录屏尚未保存", "Recording in progress")
+            if recorder.active {
+                alert.addButton(withTitle: L10n.tr("继续录制", "Keep recording"))
+                alert.addButton(withTitle: L10n.tr("停止并保存后退出", "Save and quit"))
+                if alert.runModal() == .alertSecondButtonReturn {
+                    recorder.stop()
+                    Task {
+                        while recorder.phase != .idle { try? await Task.sleep(for: .milliseconds(100)) }
+                        if recorder.lastSaved != nil { sender.terminate(nil) }
+                    }
+                }
+            } else {
+                alert.informativeText = L10n.tr("请等待录屏准备或保存完成。", "Wait until the recorder is ready or finished.")
+                alert.runModal()
+            }
+            return .terminateCancel
+        }
         // Only a prepared installer needs update-specific Quit coordination;
         // ordinary Quit retains the application's existing behavior.
         return SelfUpdateController.shared.prepareForTermination(sender)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let background = LoginPresentation.startHidden
+        NSApp.servicesProvider = FileWorkspace.shared
+        ManagerStatus.shared.start()
         ClipHistory.shared.start()
+        KeepAwake.shared.start()
         DesktopTools.shared.start()
+        FinderDock.shared.start()
         AppearanceManager.applyStored()
         SelfUpdateController.shared.start()
         MenuBarLauncher.shared.startWatchingHelperTermination()
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        if UserDefaults.standard.bool(forKey: MenuBarKeepAlive.preferenceKey) {
+            Task {
+                await MenuBarLauncher.shared.setEnabled(true)
+                ManagerStatus.shared.refreshIcon()
+            }
+        }
+        if !background {
+            DispatchQueue.main.async { ManagerStatus.shared.open() }
+        }
     }
 }

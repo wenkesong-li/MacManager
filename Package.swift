@@ -10,6 +10,7 @@ let package = Package(
     products: [
         .executable(name: "MacManager", targets: ["MacClean"]),
         .executable(name: "MacManagerMenu", targets: ["MacCleanMenu"]),
+        .executable(name: "MacManagerBrowser", targets: ["MacManagerBrowser"]),
         .library(name: "MacCleanKit", targets: ["MacCleanKit"]),
     ],
     dependencies: [
@@ -39,6 +40,7 @@ let package = Package(
             dependencies: ["MacCleanKit"],
             path: "Sources/MacCleanMenu"
         ),
+        .executableTarget(name: "MacManagerBrowser"),
         .target(
             name: "MacCleanKit",
             dependencies: [],

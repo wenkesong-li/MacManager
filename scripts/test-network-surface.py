@@ -63,6 +63,7 @@ class NetworkSurfaceTests(unittest.TestCase):
         info.write_bytes(plistlib.dumps({}))
         framework = bundle / "Contents/Frameworks/Sparkle.framework"
         files = [bundle / "Contents/MacOS/MacManager",
+                 bundle / "Contents/Helpers/MacManagerBrowser.app/Contents/MacOS/MacManagerBrowser",
                  bundle / "Contents/Library/LoginItems/MacManagerMenu.app/Contents/MacOS/MacManagerMenu"]
         files += [framework / relative for relative in SURFACE.SPARKLE_COMPONENTS]
         for path in files:
@@ -73,10 +74,10 @@ class NetworkSurfaceTests(unittest.TestCase):
         framework_info.write_bytes(plistlib.dumps({"CFBundleShortVersionString": "2.10.1"}))
         return bundle, framework
 
-    def testInventoryRequiresAllSevenBinaries(self):
+    def testInventoryRequiresAllEightBinaries(self):
         with tempfile.TemporaryDirectory() as directory:
             bundle, _ = self.bundle_fixture(Path(directory))
-            self.assertEqual(len(SURFACE.binaries_for(bundle)), 7)
+            self.assertEqual(len(SURFACE.binaries_for(bundle)), 8)
 
     def testMissingAndAdditionalSparkleComponentsFail(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -111,6 +112,7 @@ class NetworkSurfaceTests(unittest.TestCase):
             executable.parent.mkdir(parents=True)
             executable.write_bytes(bytes.fromhex("cffaedfe"))
             executable.with_name("MacManagerMenu").write_bytes(bytes.fromhex("cffaedfe"))
+            executable.with_name("MacManagerBrowser").write_bytes(bytes.fromhex("cffaedfe"))
             with patch.object(SURFACE, "ROOT", root), patch.object(SURFACE, "PINNED_FRAMEWORK", framework):
                 binaries = SURFACE.binaries_for(None)
             self.assertEqual(binaries[0], (executable, "app"))

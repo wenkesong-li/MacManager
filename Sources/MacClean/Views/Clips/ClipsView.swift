@@ -26,6 +26,9 @@ struct ClipsView: View {
     @State private var copied: UUID?
     @State private var failed = false
     @State private var clearing = false
+    @State private var managingApps = false
+    @State private var pasteSettings = false
+    @State private var editing: ClipLabelDraft?
 
     var body: some View {
         let rows = history.matches(query, scope: scope)
@@ -35,12 +38,13 @@ struct ClipsView: View {
                 ToolHeader(item: .clips, subtitle: history.enabled
                     ? L10n.tr("正在记录 · 仅保存在内存中", "Recording · In memory only")
                     : L10n.tr("已暂停 · 不读取剪贴板内容", "Paused · Clipboard contents are not read"))
+                ShortcutSettingsLink()
                 Button { DesktopTools.shared.toggleClipboard() } label: {
-                    Label(DesktopTools.shared.registered.contains(.clips) ? "⌃⌥V" : L10n.tr("快捷面板", "Quick panel"),
+                    Label(ShortcutCenter.shared.active(.clips)?.display ?? L10n.tr("快捷面板", "Quick panel"),
                           systemImage: "rectangle.on.rectangle")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
-                .help(L10n.tr("在菜单栏与程序坞中开启全局快捷键 ⌃⌥V。", "Enable ⌃⌥V in Menu Bar & Dock."))
+                .help(ShortcutCenter.shared.hint(.clips, label: L10n.tr("打开剪贴板快捷面板", "Open clipboard panel")))
                 if !history.entries.isEmpty {
                     Button { clearing = true } label: {
                         Label(L10n.tr("清空", "Clear"), systemImage: "trash")
@@ -74,7 +78,16 @@ struct ClipsView: View {
                                     .listRowInsets(EdgeInsets())
                                     .contextMenu {
                                         Button(L10n.tr("复制", "Copy")) { copy(entry) }
+                                        if entry.formatting != nil || entry.payload.kind == .files {
+                                            Button(plainCopyLabel(entry)) { copy(entry, plain: true) }
+                                        }
                                         Button(pinLabel(entry)) { history.togglePin(entry.id) }
+                                        Button(L10n.tr("编辑标签", "Edit label")) { editing = ClipLabelDraft(entry) }
+                                        if let app = entry.origin, !history.isIgnored(app.id) {
+                                            Button(L10n.tr("忽略来自 \(app.name) 的新复制", "Ignore new copies from \(app.name)")) {
+                                                history.setIgnored(true, id: app.id)
+                                            }
+                                        }
                                         Divider()
                                         Button(L10n.tr("移除记录", "Remove"), role: .destructive) { history.remove(entry.id) }
                                     }
@@ -96,16 +109,23 @@ struct ClipsView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 17)).toolSurface()
             }
             if let warning = history.warning { ClipNotice(message: warning) }
-            HStack(spacing: 12) {
-                Image(systemName: "lock.shield").foregroundStyle(.secondary)
-                Text(L10n.tr("退出应用后清空，包括置顶记录", "Quitting clears all entries, including pins"))
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button { pasteSettings = true } label: {
+                    Label(L10n.tr("粘贴设置", "Paste settings"), systemImage: "clipboard")
+                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                Button { managingApps = true } label: {
+                    Label(L10n.tr("忽略应用", "Ignore apps") + (history.ignoredApps.isEmpty ? "" : " · \(history.ignoredApps.count)"),
+                          systemImage: "lock.shield")
+                }
+                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .help(L10n.tr("选择不记录哪些应用的复制内容", "Choose which apps to exclude from recording"))
+                if history.enabled { ClipSkipButton() }
                 Spacer(minLength: 0)
                 Picker(L10n.tr("最多保留", "Keep up to"), selection: Binding(get: { history.limit }, set: history.setLimit)) {
                     ForEach(ClipHistory.limits, id: \.self) { n in
                         Text(L10n.tr("\(n) 条", "\(n) items")).tag(n).disabled(n < history.pinnedCount)
                     }
-                }.fixedSize().help(L10n.tr("最多使用 48 MB，优先保留置顶记录", "Up to 48 MB. Pinned items are kept first."))
+                }.fixedSize().help(L10n.tr("最多使用 48 MB，优先保留置顶记录，退出时清空。", "Up to 48 MB. Pins are kept first. Cleared on quit."))
             }.padding(.horizontal, 4)
         }
         .padding(24)
@@ -114,6 +134,9 @@ struct ClipsView: View {
         .onChange(of: history.entries.isEmpty) { _, empty in
             if empty { query = ""; scope = .all; selection = nil }
         }
+        .sheet(isPresented: $pasteSettings) { ClipPasteSettings() }
+        .sheet(isPresented: $managingApps) { ClipIgnoredApps() }
+        .sheet(item: $editing) { draft in ClipLabelEditor(draft: draft) }
         .alert(L10n.tr("清空剪贴板历史？", "Clear clipboard history?"), isPresented: $clearing) {
             Button(L10n.tr("取消", "Cancel"), role: .cancel) {}
             if history.pinnedCount > 0 && history.pinnedCount < history.entries.count {
@@ -134,49 +157,36 @@ struct ClipsView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(entry.payload.kind.title).font(.headline)
+                if entry.formatting != nil { Text("RTF").font(.caption).foregroundStyle(.indigo) }
                 Spacer()
                 Text(entry.date, format: .dateTime.month().day().hour().minute()).font(.callout).foregroundStyle(.secondary)
             }
-            Divider()
-            Group {
-                switch entry.payload {
-                case .text(let value):
-                    ScrollView {
-                        Text(verbatim: String(value.prefix(16_384)))
-                            .textSelection(.enabled).lineSpacing(3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if value.utf8.count > 16_384 && value.count > 16_384 {
-                            Text(L10n.tr("长文本仅预览开头，复制时保留全文。", "Preview truncated. Copy includes the full text."))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                case .image(_, _, let thumbnail):
-                    Image(decorative: thumbnail, scale: 1).resizable().scaledToFit()
-                        .accessibilityLabel(entry.title)
-                case .files(let paths):
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 10) {
-                            ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(verbatim: path.lastPathComponent).fontWeight(.medium)
-                                    Text(verbatim: (path.path as NSString).abbreviatingWithTildeInPath)
-                                        .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    }
-                }
+            if let app = entry.origin {
+                Label(app.description, systemImage: "app.dashed")
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(app.id)
             }
-            .id(entry.id)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            Divider()
+            ClipPreview(entry: entry)
             if failed { ClipNotice(message: L10n.tr("复制失败，请重试。", "Copy failed. Try again.")) }
             HStack(spacing: 8) {
                 Button { history.togglePin(entry.id) } label: {
                     Image(systemName: entry.pinned ? "pin.slash" : "pin")
                 }.buttonStyle(ToolIconStyle()).help(pinLabel(entry)).accessibilityLabel(pinLabel(entry))
+                Button { editing = ClipLabelDraft(entry) } label: {
+                    Image(systemName: entry.label.isEmpty ? "tag" : "tag.fill")
+                }
+                .buttonStyle(ToolIconStyle())
+                .help(L10n.tr("编辑标签", "Edit label")).accessibilityLabel(L10n.tr("编辑标签", "Edit label"))
                 Button { history.remove(entry.id) } label: { Image(systemName: "trash") }
                     .buttonStyle(ToolIconStyle(destructive: true))
                     .help(L10n.tr("移除记录", "Remove entry")).accessibilityLabel(L10n.tr("移除记录", "Remove entry"))
+                if entry.formatting != nil || entry.payload.kind == .files {
+                    Button { copy(entry, plain: true) } label: {
+                        Image(systemName: "text.alignleft")
+                    }.buttonStyle(ToolIconStyle()).help(plainCopyLabel(entry)).accessibilityLabel(plainCopyLabel(entry))
+                }
                 Spacer(minLength: 0)
                 let done = entry.id == copied
                 Button { copy(entry) } label: {
@@ -187,8 +197,12 @@ struct ClipsView: View {
         }
     }
 
-    private func copy(_ entry: ClipEntry) {
-        failed = !history.copy(entry)
+    private func plainCopyLabel(_ entry: ClipEntry) -> String {
+        entry.payload.kind == .files ? L10n.tr("复制完整路径", "Copy paths") : L10n.tr("复制纯文本", "Copy as plain text")
+    }
+
+    private func copy(_ entry: ClipEntry, plain: Bool = false) {
+        failed = !history.copy(entry, plain: plain)
         guard !failed else { return }
         selection = entry.id
         copied = entry.id
@@ -202,6 +216,7 @@ struct ClipsView: View {
 private struct ClipRow: View {
     let entry: ClipEntry
     let selected: Bool
+    var shortcut: Int?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -217,12 +232,32 @@ private struct ClipRow: View {
             .background(.primary.opacity(0.055))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: entry.title).lineLimit(1).fontWeight(.medium)
-                Text(entry.date, format: .dateTime.month().day().hour().minute())
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    if !entry.label.isEmpty {
+                        Image(systemName: "tag.fill").font(.caption).foregroundStyle(.indigo)
+                    }
+                    Text(verbatim: entry.label.isEmpty ? entry.title : entry.label).lineLimit(1).fontWeight(.medium)
+                }
+                HStack(spacing: 5) {
+                    if let origin = entry.origin {
+                        ViewThatFits(in: .horizontal) {
+                            Text(verbatim: origin.description).fixedSize()
+                            Text(verbatim: (origin.estimated ? "≈ " : "") + origin.name).lineLimit(1)
+                        }
+                        .help(origin.description)
+                        Text("·")
+                    }
+                    Text(entry.date, format: .dateTime.hour().minute()).fixedSize()
+                }
+                .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             if entry.pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.accentColor) }
+            if let shortcut {
+                Text("⌘\(shortcut)").font(.system(.callout, design: .rounded).weight(.medium))
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
+            }
         }
         .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -284,7 +319,7 @@ private struct ClipSearch: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(L10n.tr("搜索文本、文件名或路径", "Search text, file name or path"), text: $query)
+            TextField(L10n.tr("搜索内容、路径、应用或标签", "Search content, path, app or label"), text: $query)
                 .textFieldStyle(.plain)
                 .focused($searching)
                 .onAppear { if focusOnAppear { searching = true } }
@@ -305,49 +340,229 @@ private struct ClipNotice: View {
     }
 }
 
+private struct ClipPreview: View {
+    let entry: ClipEntry
+
+    var body: some View {
+        Group {
+            switch entry.payload {
+            case .text(let value):
+                ScrollView {
+                    Text(verbatim: String(value.prefix(16_384)))
+                        .textSelection(.enabled).lineSpacing(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if value.utf8.count > 16_384 && value.count > 16_384 {
+                        Text(L10n.tr("长文本仅预览开头，复制时保留全文。", "Preview truncated. Copy includes the full text."))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            case .image(_, _, let thumbnail):
+                Image(decorative: thumbnail, scale: 1).resizable().scaledToFit()
+                    .accessibilityLabel(entry.title)
+            case .files(let paths):
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: path.lastPathComponent).fontWeight(.medium)
+                                Text(verbatim: (path.path as NSString).abbreviatingWithTildeInPath)
+                                    .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+            }
+        }
+        .id(entry.id)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
 struct ClipsQuickView: View {
+    let originalApp: NSRunningApplication?
     let onCopied: () -> Void
     private let history = ClipHistory.shared
     @State private var query = ""
-    @State private var failed = false
+    @State private var selection: UUID?
+    @State private var previewing = false
+    @State private var pinnedOnly = false
+    @State private var message: String?
+
+    private var paste: ClipPaste { ClipPaste(app: originalApp) }
+    private var matches: [ClipEntry] { history.matches(query, scope: pinnedOnly ? .pinned : .all) }
 
     var body: some View {
-        let rows = history.matches(query)
-        VStack(spacing: 12) {
-            HStack {
+        let rows = matches
+        let selected = rows.first { $0.id == selection } ?? rows.first
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Label(L10n.tr("剪贴板历史", "Clipboard history"), systemImage: "doc.on.clipboard")
-                    .font(.headline)
-                Spacer()
+                    .font(.headline).lineLimit(1)
+                Spacer(minLength: 0)
+                if history.enabled { ClipSkipButton() }
                 if history.enabled || !history.entries.isEmpty { ClipRecordButton() }
             }
             if history.entries.isEmpty {
                 ClipEmptyView(compact: true)
             } else {
-                ClipSearch(query: $query, focusOnAppear: true).padding(8).toolSurface()
-                    .onSubmit { if let first = rows.first { copy(first) } }
-                List(rows) { entry in
-                    Button { copy(entry) } label: {
-                        ClipRow(entry: entry, selected: rows.first?.id == entry.id)
+                HStack(spacing: 6) {
+                    ClipSearch(query: $query, focusOnAppear: true)
+                        .onSubmit { if let selected { choose(selected, operation: .useDefault) } }
+                        .onChange(of: query) { _, _ in selection = nil; message = nil }
+                    Button { pinnedOnly.toggle(); selection = nil } label: {
+                        Image(systemName: pinnedOnly ? "pin.fill" : "pin")
+                            .foregroundStyle(pinnedOnly ? Color.accentColor : .secondary)
                     }
-                    .listRowInsets(EdgeInsets()).buttonStyle(.plain)
+                    .buttonStyle(ToolIconStyle())
+                    .help(L10n.tr("仅看置顶", "Pinned only"))
+                    .accessibilityLabel(L10n.tr("仅看置顶", "Pinned only"))
+                    Button { previewing.toggle() } label: {
+                        Image(systemName: previewing ? "list.bullet" : "eye")
+                    }
+                    .buttonStyle(ToolIconStyle()).disabled(selected == nil && !previewing)
+                    .help(L10n.tr("预览或返回列表 ⌘Y", "Preview or show list ⌘Y"))
+                    .accessibilityLabel(L10n.tr("切换预览", "Toggle preview"))
+                }.padding(7).toolSurface()
+                if previewing, let selected {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(selected.label.isEmpty ? selected.title : selected.label)
+                                .font(.headline).lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text("\((rows.firstIndex { $0.id == selected.id } ?? 0) + 1) / \(rows.count)")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize()
+                        }
+                        Divider()
+                        ClipPreview(entry: selected)
+                    }.padding(12).toolSurface()
+                } else {
+                    list(rows, selected: selected)
                 }
-                .listStyle(.inset).scrollContentBackground(.hidden).toolSurface()
-                .overlay {
-                    if rows.isEmpty { Text(L10n.tr("无匹配记录", "No matches")).foregroundStyle(.secondary) }
+                if let message { ClipNotice(message: message) }
+                if let selected { actions(selected) }
+                HStack(spacing: 6) {
+                    Toggle(L10n.tr("选中即粘贴", "Paste on select"), isOn: Binding(
+                        get: { history.pasteOnSelect }, set: history.setPasteOnSelect))
+                        .toggleStyle(.switch).controlSize(.small)
+                    Spacer(minLength: 0)
+                    Text(history.pasteOnSelect ? paste.title : L10n.tr("↑↓ 选择   ↩ 复制   ⌥↩ 粘贴   ⌘Y 预览", "↑↓ Select   ↩ Copy   ⌥↩ Paste   ⌘Y Preview"))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
                 }
-                Text(L10n.tr("点击记录或按回车复制首项，再按 ⌘V 粘贴。", "Click an item or press Return for the first, then ⌘V to paste."))
-                    .font(.caption).foregroundStyle(.secondary)
             }
             if let warning = history.warning { ClipNotice(message: warning) }
-            if failed { ClipNotice(message: L10n.tr("复制失败，请重试。", "Copy failed. Try again.")) }
         }
         .padding(14)
-        .onAppear { query = ""; failed = false }
-        .onDisappear { query = ""; failed = false }
+        .background(ClipPanelKeys(perform: handle))
+        .onChange(of: history.pinnedCount) { _, count in if count == 0 { pinnedOnly = false } }
+        .onChange(of: history.entries.isEmpty) { _, empty in
+            if empty { selection = nil; message = nil; previewing = false; query = "" }
+        }
     }
 
-    private func copy(_ entry: ClipEntry) {
-        failed = !history.copy(entry)
-        if !failed { query = ""; onCopied() }
+    private func list(_ rows: [ClipEntry], selected: ClipEntry?) -> some View {
+        ScrollViewReader { proxy in
+            List(Array(rows.enumerated()), id: \.element.id) { index, entry in
+                Button { choose(entry, operation: .forClick()) } label: {
+                    ClipRow(entry: entry, selected: selected?.id == entry.id,
+                            shortcut: index < 9 ? index + 1 : nil)
+                }
+                .id(entry.id)
+                .listRowInsets(EdgeInsets()).buttonStyle(.plain)
+                .contextMenu {
+                    Button(L10n.tr("预览", "Preview")) { selection = entry.id; previewing = true }
+                    Button(L10n.tr("复制", "Copy")) { choose(entry, operation: .copy) }
+                    Button(L10n.tr("粘贴", "Paste")) { choose(entry, operation: .paste) }
+                    if let label = entry.plainAction {
+                        Button(label) { choose(entry, operation: .plain) }
+                    }
+                    Divider()
+                    Button(pinLabel(entry)) { pin(entry) }
+                    Button(L10n.tr("移除记录", "Remove"), role: .destructive) { history.remove(entry.id) }
+                }
+            }
+            .listStyle(.inset).scrollContentBackground(.hidden).toolSurface()
+            .onChange(of: selected?.id, initial: true) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
+            .overlay {
+                if rows.isEmpty { Text(L10n.tr("无匹配记录", "No matches")).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private func pinLabel(_ entry: ClipEntry) -> String {
+        entry.pinned ? L10n.tr("取消置顶", "Unpin") : L10n.tr("置顶", "Pin")
+    }
+
+    private func actions(_ entry: ClipEntry) -> some View {
+        HStack(spacing: 7) {
+            Button { pin(entry) } label: {
+                Image(systemName: entry.pinned ? "pin.slash" : "pin")
+            }.buttonStyle(ToolIconStyle()).help(pinLabel(entry) + " ⌥P").accessibilityLabel(pinLabel(entry))
+            Button { history.remove(entry.id) } label: { Image(systemName: "trash") }
+                .buttonStyle(ToolIconStyle(destructive: true))
+                .help(L10n.tr("移除记录 ⌥⌫", "Remove ⌥⌫")).accessibilityLabel(L10n.tr("移除记录", "Remove"))
+            Spacer(minLength: 0)
+            if let label = entry.plainAction {
+                Button(label) { choose(entry, operation: .plain) }
+                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    .help(label + " ⌥⇧↩")
+            }
+            Button(L10n.tr("复制", "Copy")) { choose(entry, operation: .copy) }
+                .buttonStyle(ToolActionStyle(history.pasteOnSelect ? .secondary : .primary, compact: true))
+                .help(L10n.tr("仅复制 ⌘↩", "Copy only ⌘↩"))
+            Button(L10n.tr("粘贴", "Paste")) { choose(entry, operation: .paste) }
+                .buttonStyle(ToolActionStyle(history.pasteOnSelect ? .primary : .secondary, compact: true))
+                .help(paste.title + " ⌥↩")
+        }
+    }
+
+    private func pin(_ entry: ClipEntry) {
+        selection = entry.id
+        history.togglePin(entry.id)
+    }
+
+    private func handle(_ command: ClipPanelKeys.Command) {
+        if case .escape = command {
+            if previewing { previewing = false } else { onCopied() }
+            return
+        }
+        let rows = matches
+        guard !rows.isEmpty else { return }
+        let index = rows.firstIndex { $0.id == selection } ?? 0
+        message = nil
+        switch command {
+        case .move(let delta): selection = rows[min(rows.count - 1, max(0, index + delta))].id
+        case .choose(let offset, let op):
+            let target = offset ?? index
+            if rows.indices.contains(target) { choose(rows[target], operation: op) }
+        case .preview: previewing.toggle()
+        case .pin: pin(rows[index])
+        case .remove: history.remove(rows[index].id)
+        case .escape: break
+        }
+    }
+
+    private func choose(_ entry: ClipEntry, operation: ClipOperation) {
+        let action = operation == .useDefault ? (history.pasteOnSelect ? ClipOperation.paste : .copy) : operation
+        if action == .plain && entry.plainAction == nil {
+            message = L10n.tr("图片不支持纯文本粘贴。", "Cannot paste an image as plain text.")
+            return
+        }
+        guard history.copy(entry, plain: action == .plain) else {
+            message = L10n.tr("复制失败，请重试。", "Copy failed. Try again.")
+            return
+        }
+        if action != .copy {
+            if let reason = paste.fallbackReason() {
+                selection = entry.id
+                message = L10n.tr("\(reason)。已复制，按 Esc 关闭后用 ⌘V 粘贴。",
+                                  "\(reason). Copied. Press Esc to close, then ⌘V to paste.")
+                previewing = false
+                return
+            }
+            paste.sendIfReady(history: history)
+        }
+        onCopied()
     }
 }

@@ -178,10 +178,12 @@ struct MenuContentView: View {
     private var quickTools: some View {
         HStack(spacing: 6) {
             quickLink("menu-bar", "menubar.rectangle", L10n.tr("菜单栏", "Menu Bar"))
-            quickLink("captures", "camera.viewfinder", L10n.tr("截图", "Screens"))
+            quickLink("captures", "camera.viewfinder", L10n.tr("截图", "Capture"))
             quickLink("clips", "doc.on.clipboard", L10n.tr("剪贴板", "Clipboard"))
             quickLink("archives", "archivebox", L10n.tr("压缩", "Archives"))
-            quickLink("finder-actions", "cursorarrow.click.2", L10n.tr("右键", "Finder"))
+            quickLink("keep-awake", "cup.and.saucer", L10n.tr("唤醒", "Awake"))
+            quickLink("file-browser", "folder", L10n.tr("访达", "Files"))
+            quickLink("finder-actions", "cursorarrow.click.2", L10n.tr("右键", "Menu"))
         }
     }
 

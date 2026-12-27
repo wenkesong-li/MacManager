@@ -10,6 +10,12 @@ int archive_read_support_format_tar(struct archive *);
 int archive_read_support_format_rar(struct archive *);
 int archive_read_support_format_rar5(struct archive *);
 int archive_read_open_fd(struct archive *, int, size_t);
+int archive_format(struct archive *);
+
+int mm_archive_is_zip(struct archive *reader) {
+    // Public libarchive ARCHIVE_FORMAT_BASE_MASK and ARCHIVE_FORMAT_ZIP.
+    return (archive_format(reader) & 0xff0000) == 0x50000;
+}
 const char *archive_entry_pathname_utf8(struct archive_entry *);
 const char *archive_entry_pathname(struct archive_entry *);
 mode_t archive_entry_filetype(struct archive_entry *);

@@ -1,7 +1,7 @@
 import SwiftUI
 import MacCleanKit
 
-public enum SidebarItem: String, CaseIterable, Identifiable {
+public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
     // Main
     case smartScan = "智能扫描"
 
@@ -45,9 +45,11 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
     case skills = "Skill 管理"
 
     case menuBar = "菜单栏与程序坞"
+    case awake = "保持唤醒"
     case captures = "截图管理"
     case clips = "剪贴板管理"
     case archives = "压缩与解压"
+    case fileBrowser = "访达增强"
     case finderActions = "右键管理"
 
     // Footer (pinned below the list, not rendered in any section)
@@ -58,9 +60,11 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         switch self {
         case .skills: L10n.tr(rawValue, "Skills")
         case .menuBar: L10n.tr(rawValue, "Menu Bar & Dock")
-        case .captures: L10n.tr(rawValue, "Screenshots")
+        case .awake: L10n.tr(rawValue, "Keep Awake")
+        case .captures: L10n.tr("截图和录屏", "Capture & Record")
         case .clips: L10n.tr(rawValue, "Clipboard")
         case .archives: L10n.tr(rawValue, "Archives")
+        case .fileBrowser: L10n.tr(rawValue, "File Browser")
         case .finderActions: L10n.tr(rawValue, "Finder Actions")
         default: L10n.tr(rawValue)
         }
@@ -93,9 +97,11 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         case .unusedApps: "unused-apps"
         case .skills: "skills"
         case .menuBar: "menu-bar"
+        case .awake: "keep-awake"
         case .captures: "captures"
         case .clips: "clips"
         case .archives: "archives"
+        case .fileBrowser: "file-browser"
         case .finderActions: "finder-actions"
         case .settings: "settings"
         }
@@ -108,10 +114,12 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
 
     var searchAliases: String {
         switch self {
-        case .menuBar: "任务栏管理 菜单栏管理 Dock 状态栏 快捷键 taskbar shortcuts"
+        case .menuBar: "任务栏管理 菜单栏管理 聚合浮窗 图标搜索 Dock 状态栏 快捷键 taskbar shortcuts"
         case .clips: "剪切板 复制 粘贴 clipboard paste"
-        case .captures: "屏幕快照 截屏 screenshot"
+        case .awake: "防睡眠 常亮 防休眠 咖啡因 caffeine caffeinated keep awake"
+        case .captures: "屏幕快照 截屏 截图管理 屏幕录制 GIF 录屏 screenshot recording"
         case .archives: "压缩 解压 zip rar tar 7z"
+        case .fileBrowser: "访达 文件管理 双栏 四栏 标签页 finder qspace file browser"
         case .finderActions: "访达 上下文菜单 快速操作 服务 finder right click context menu"
         default: ""
         }
@@ -143,9 +151,11 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         case .unusedApps: "app.badge.checkmark"
         case .skills: "sparkles.rectangle.stack.fill"
         case .menuBar: "menubar.rectangle"
+        case .awake: "cup.and.saucer.fill"
         case .captures: "camera.viewfinder"
         case .clips: "doc.on.clipboard"
         case .archives: "archivebox.fill"
+        case .fileBrowser: "rectangle.split.2x1"
         case .finderActions: "cursorarrow.click.2"
         case .settings: "gearshape"
         }
@@ -159,9 +169,9 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         case .optimization, .maintenance: .performance
         case .uninstaller, .unusedApps, .extensions, .updater, .skills: .applications
         case .spaceLens, .largeOldFiles, .duplicates, .shredder: .files
-        case .menuBar: .performance
+        case .menuBar, .awake: .performance
         case .captures: .applications
-        case .clips, .finderActions: .files
+        case .clips, .fileBrowser, .finderActions: .files
         case .archives: .cleanup
         case .settings: .settings
         }
@@ -175,7 +185,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         case .optimization, .maintenance: .performance
         case .uninstaller, .unusedApps, .extensions, .updater: .applications
         case .spaceLens, .largeOldFiles, .duplicates, .shredder: .files
-        case .menuBar, .captures, .clips, .archives, .finderActions: .utilities
+        case .menuBar, .awake, .captures, .clips, .archives, .fileBrowser, .finderActions: .utilities
         case .settings: .main
         }
     }

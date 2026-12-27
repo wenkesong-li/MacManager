@@ -2,7 +2,7 @@ import SwiftUI
 import MacCleanKit
 
 enum HomeTools {
-    static let defaults = [SidebarItem.menuBar, .captures, .clips, .archives, .finderActions, .skills, .spaceLens, .projectJunk, .diskHogs, .cleanHistory]
+    static let defaults = [SidebarItem.menuBar, .captures, .clips, .awake, .fileBrowser, .archives, .finderActions, .skills, .spaceLens, .projectJunk, .diskHogs, .cleanHistory]
         .map(\.deepLinkID).joined(separator: ",")
 
     static func items(_ value: String) -> [SidebarItem] {

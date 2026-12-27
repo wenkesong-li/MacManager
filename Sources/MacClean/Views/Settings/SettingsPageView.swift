@@ -8,6 +8,8 @@ import MacCleanKit
 /// macmanager://module/settings. Replaced the separate Settings window
 /// (spec: docs/superpowers/specs/2026-06-05-settings-page-design.md).
 struct SettingsPageView: View {
+    @Environment(AppState.self) private var state
+
     enum UpdateUIState: Equatable {
         case idle
         case checking
@@ -16,6 +18,7 @@ struct SettingsPageView: View {
         case failed(message: String)
     }
 
+    @AppStorage(LoginPresentation.key) private var loginPresentation = LoginPresentation.background
     @AppStorage("showMenuBarWidget") private var showMenuBarWidget = false
     @AppStorage(MenuBarMetric.defaultsKey, store: SharedAppState.defaults) private var menuBarMetricRaw = MenuBarMetric.diskFree.rawValue
     @AppStorage("launchAtLogin") private var launchAtLogin = false
@@ -48,12 +51,13 @@ struct SettingsPageView: View {
     }
 
     private enum Pane: CaseIterable {
-        case general, interface, cleanup, protection, permissions, about
+        case general, interface, shortcuts, cleanup, protection, permissions, about
 
         var label: String {
             switch self {
             case .general: L10n.tr("通用", "General", "Основные")
             case .interface: L10n.tr("界面", "Interface", "Интерфейс")
+            case .shortcuts: L10n.tr("快捷键", "Shortcuts")
             case .cleanup: L10n.tr("清理", "Cleanup", "Очистка")
             case .protection: L10n.tr("防护", "Protection", "Защита")
             case .permissions: L10n.tr("权限检查", "Permissions", "Доступ")
@@ -65,6 +69,7 @@ struct SettingsPageView: View {
             switch self {
             case .general: "slider.horizontal.3"
             case .interface: "paintpalette.fill"
+            case .shortcuts: "keyboard"
             case .cleanup: "sparkles"
             case .protection: "shield.fill"
             case .permissions: "lock.open.fill"
@@ -76,6 +81,7 @@ struct SettingsPageView: View {
             switch self {
             case .general: L10n.tr("设置启动方式、菜单栏和系统提醒", "Manage startup, menu bar and health alerts", "Запуск, строка меню и уведомления")
             case .interface: L10n.tr("选择外观和界面语言", "Choose an appearance and language", "Оформление и язык приложения")
+            case .shortcuts: L10n.tr("为常用操作和每个工具页面设置快捷键", "Assign shortcuts to actions and tool pages")
             case .cleanup: L10n.tr("指定清理时要保留的文件夹和语言", "Choose folders and languages to keep", "Папки и языки, сохраняемые при очистке")
             case .protection: L10n.tr("查看和更新恶意软件特征库", "Review and update malware signatures", "Просмотр и обновление баз сигнатур")
             case .permissions: L10n.tr("查看各项功能需要的系统权限", "Review system permissions for each tool", "Системные разрешения инструментов")
@@ -125,6 +131,8 @@ struct SettingsPageView: View {
                     case .interface:
                         appearanceSection
                         interfaceLanguageSection
+                    case .shortcuts:
+                        ShortcutSettingsView()
                     case .cleanup:
                         excludedFoldersSection
                         languageSection
@@ -145,6 +153,9 @@ struct SettingsPageView: View {
         .padding(.top, 20)
         .frame(maxWidth: 930)
         .frame(maxWidth: .infinity)
+        .onChange(of: state.shortcutSource, initial: true) { _, source in
+            if source != nil { pane = .shortcuts }
+        }
         .onAppear {
             launchAtLogin = loginLauncher.refreshStatus()
             keptLanguages = LanguagePreferences.userKept
@@ -453,6 +464,17 @@ struct SettingsPageView: View {
             switchRow("power", .blue, L10n.tr("登录时启动", "Launch at login", "Запускать при входе"),
                       L10n.tr("登录 macOS 时自动打开 \(MCConstants.appName)。", "Open \(MCConstants.appName) when you sign in to macOS.", "Открывать \(MCConstants.appName) при входе в macOS."),
                       isOn: launchAtLoginBinding, busy: loginLauncher.isBusy)
+            HStack(spacing: 12) {
+                rowLabel("macwindow", .indigo, L10n.tr("登录后的行为", "At login"),
+                         loginPresentation == .background
+                         ? L10n.tr("只显示菜单栏图标，点图标可打开主窗口。", "Start in the menu bar. Click the icon to open the window.")
+                         : L10n.tr("登录后显示主窗口，同时保留菜单栏图标。", "Show the main window and keep the menu bar icon."))
+                Picker(L10n.tr("登录后的行为", "At login"), selection: $loginPresentation) {
+                    ForEach(LoginPresentation.allCases) { mode in Text(mode.title).tag(mode) }
+                }
+                .labelsHidden().pickerStyle(.segmented).frame(width: 194)
+            }
+            .disabled(loginLauncher.isBusy)
             if loginLauncher.status == .requiresApproval {
                 Label(L10n.tr("需要在“系统设置 → 通用 → 登录项”中批准", "Needs approval in System Settings → General → Login Items", "Требуется разрешение в разделе «Системные настройки» → «Основные» → «Объекты входа и расширения»"),
                       systemImage: "exclamationmark.triangle.fill")
@@ -463,8 +485,8 @@ struct SettingsPageView: View {
                     .foregroundStyle(.orange)
             }
             Divider().padding(.leading, 42)
-            switchRow("menubar.rectangle", .indigo, L10n.tr("在菜单栏显示 \(MCConstants.appName)", "Show \(MCConstants.appName) in the menu bar", "Показывать \(MCConstants.appName) в строке меню"),
-                      L10n.tr("点击菜单栏图标，查看 CPU、内存、磁盘、电池和网络状态。", "Click the icon for live CPU, memory, disk, battery and network stats.", "Нажмите значок, чтобы увидеть данные о CPU, памяти, диске, батарее и сети."),
+            switchRow("menubar.rectangle", .indigo, L10n.tr("菜单栏实时监视器", "Live menu bar monitor"),
+                      L10n.tr("开启后显示系统用量。关闭时仍保留快捷操作菜单。", "Show system usage instead of the compact actions menu."),
                       isOn: $showMenuBarWidget, busy: launcher.isBusy)
             if showMenuBarWidget { widgetStatusRow.padding(.leading, 42) }
             if let err = launcher.lastError {

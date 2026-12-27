@@ -3,13 +3,22 @@ import MacCleanKit
 
 struct FinderActionsView: View {
     @State private var store = FinderActionStore()
+    @State private var creatingTemplate = false
     @State private var pending: FinderService?
+    @State private var removing: FinderService?
+    private var custom: [FinderService] { store.existing.filter { $0.applicationID != nil } }
+    private var templates: [FinderService] { store.existing.filter { $0.templateID != nil } }
+    private var others: [FinderService] { store.existing.filter { $0.applicationID == nil && $0.templateID == nil } }
     @Environment(\.moduleIsSelected) private var visible
 
     var body: some View {
         VStack(spacing: 16) {
             HStack {
                 ToolHeader(item: .finderActions, subtitle: L10n.tr("选择要在访达右键菜单中使用的操作", "Manage actions in the Finder context menu"))
+                ShortcutSettingsLink()
+                Button { ManagerStatus.shared.open(.fileBrowser) } label: {
+                    Label(L10n.tr("访达增强", "File browser"), systemImage: "rectangle.split.2x1")
+                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                 Button { store.refresh() } label: {
                     Label(L10n.tr("刷新", "Refresh"), systemImage: "arrow.clockwise")
                 }.buttonStyle(ToolActionStyle(.secondary))
@@ -21,7 +30,7 @@ struct FinderActionsView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(L10n.tr("访达  ›  右键  ›  快速操作或服务", "Finder  ›  Right-click  ›  Quick Actions or Services"))
                                 .font(.headline)
-                            Text(L10n.tr("先开启下方操作，再右键点选文件或文件夹。若未出现，请检查系统的「键盘快捷键 → 服务」。",
+                            Text(L10n.tr("选中文件夹后，可从服务菜单打开「Mac Manager · 访达增强」。其他操作在下方开启。若未出现，请检查系统的「键盘快捷键 → 服务」。",
                                          "Enable actions below, then right-click a file or folder. If missing, check Keyboard Shortcuts → Services."))
                                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
@@ -34,6 +43,8 @@ struct FinderActionsView: View {
                             Label(L10n.tr("系统设置", "Settings"), systemImage: "arrow.up.forward")
                         }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                     }.padding(16).toolSurface()
+                    templateActions
+                    openWith
                     sectionHeader(L10n.tr("内置操作", "Built-in actions"), store.enabled.count, FinderAction.allCases.count)
                     VStack(spacing: 0) {
                         ForEach(FinderAction.allCases) { action in
@@ -43,18 +54,18 @@ struct FinderActionsView: View {
                             if action != FinderAction.allCases.last { Divider().padding(.leading, 60) }
                         }
                     }.toolSurface()
-                    sectionHeader(L10n.tr("本机服务", "Local services"), store.existing.filter(\.enabled).count, store.existing.count)
-                    if store.existing.isEmpty {
+                    sectionHeader(L10n.tr("本机服务", "Local services"), others.filter(\.enabled).count, others.count)
+                    if others.isEmpty {
                         Text(L10n.tr("在个人「资源库 / Services」中未找到其他服务。", "No other services in your personal Library/Services folder."))
                             .foregroundStyle(.secondary).padding(.horizontal, 6)
                     } else {
                         VStack(spacing: 0) {
-                            ForEach(store.existing) { entry in
+                            ForEach(others) { entry in
                                 row(entry.title, detail: entry.enabled ? L10n.tr("已安装", "Installed") : L10n.tr("已停用，可恢复", "Paused · restorable"),
                                     symbol: "puzzlepiece.extension", url: entry.url, enabled: Binding(get: { entry.enabled }, set: { value in
                                         if value { store.toggle(entry) } else { pending = entry }
                                     }))
-                                if entry.id != store.existing.last?.id { Divider().padding(.leading, 60) }
+                                if entry.id != others.last?.id { Divider().padding(.leading, 60) }
                             }
                         }.toolSurface()
                     }
@@ -67,6 +78,9 @@ struct FinderActionsView: View {
         .onChange(of: visible, initial: true) { _, selected in if selected { store.refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if visible { store.refresh() }
+        }
+        .sheet(isPresented: $creatingTemplate) {
+            FinderTemplateSheet { store.addTemplate($0) }
         }
         .alert(L10n.tr("停用此服务？", "Pause this service?"), isPresented: Binding(
             get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending
@@ -82,7 +96,57 @@ struct FinderActionsView: View {
         ) {
             Button(L10n.tr("好", "OK"), role: .cancel) {}
         } message: { Text(store.error) }
+        .alert(L10n.tr("移除右键操作？", "Remove Finder action?"), isPresented: Binding(
+            get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { entry in
+            Button(L10n.tr("取消", "Cancel"), role: .cancel) {}
+            Button(L10n.tr("移除", "Remove"), role: .destructive) { store.removeCustomAction(entry) }
+        } message: { entry in
+            Text(L10n.tr("把「\(entry.title)」的快捷操作移到废纸篓，已创建的文件和应用保持不变。",
+                         "Move the “\(entry.title)” action to Trash. Existing files and apps will stay in place."))
+        }
     }
+
+    private var templateActions: some View {
+        customActions(templates, title: L10n.tr("新建文件模板", "File templates"),
+            detail: L10n.tr("用常用内容新建周报、配置文件或代码，在访达中右键点选目标文件夹。",
+                            "Right-click a folder to create reports, configuration files or code with your own content."),
+            button: L10n.tr("添加模板", "Add template")) { creatingTemplate = true }
+    }
+
+    private var openWith: some View {
+        customActions(custom, title: L10n.tr("自定义打开方式", "Open With"),
+            detail: L10n.tr("将常用编辑器加入右键菜单，用它打开选中的文件或项目目录。",
+                            "Open selected files or project folders in a favorite app."),
+            button: L10n.tr("添加应用", "Add app")) { store.addApplication() }
+    }
+
+    private func customActions(_ entries: [FinderService], title: String, detail: String,
+                               button: String, add: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline)
+                    Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Button(action: add) { Label(button, systemImage: "plus") }
+                    .buttonStyle(ToolActionStyle(.primary, compact: true))
+            }.padding(16)
+            ForEach(entries) { entry in
+                Divider().padding(.leading, 16)
+                HStack(spacing: 0) {
+                    row(entry.title,
+                        detail: entry.applicationID ?? L10n.tr("UTF-8 文本 · 重名自动编号", "UTF-8 text · Conflicts are numbered"),
+                        symbol: entry.templateID == nil ? "app.dashed" : "doc.text",
+                        enabled: Binding(get: { entry.enabled }, set: { _ in store.toggle(entry) }))
+                    Button { removing = entry } label: { Image(systemName: "trash") }
+                        .buttonStyle(ToolIconStyle()).padding(.trailing, 12)
+                        .help(L10n.tr("移除右键操作", "Remove action"))
+                }
+            }
+        }.toolSurface()
+    }
+
 
     private func sectionHeader(_ title: String, _ count: Int, _ total: Int) -> some View {
         HStack {
@@ -113,5 +177,89 @@ struct FinderActionsView: View {
             }
             Toggle(title, isOn: enabled).toggleStyle(.switch).labelsHidden()
         }.padding(.horizontal, 16).padding(.vertical, 11)
+    }
+}
+
+private struct FinderTemplateSheet: View {
+    let save: (FinderTextTemplate) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var stem = ""
+    @State private var suffix = "md"
+    @State private var text = ""
+    @State private var issue = ""
+    @FocusState private var enteredName: Bool
+
+    var body: some View {
+        let template = FinderTextTemplate(stem: stem, suffix: suffix, body: text)
+        VStack(alignment: .leading, spacing: 14) {
+            Label(L10n.tr("添加文件模板", "Add a file template"), systemImage: "doc.badge.plus")
+                .font(.title2.bold())
+            HStack {
+                TextField(L10n.tr("文件名，例如 周报", "File name, e.g. Weekly report"), text: $stem)
+                    .focused($enteredName)
+                Text(".").foregroundStyle(.secondary)
+                TextField(L10n.tr("扩展名", "Extension"), text: $suffix).frame(width: 90)
+            }.textFieldStyle(.roundedBorder)
+            HStack {
+                Text(L10n.tr("初始内容", "Initial contents")).font(.headline)
+                Spacer()
+                Button { importText() } label: {
+                    Label(L10n.tr("导入文本", "Import text"), systemImage: "doc")
+                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+            }
+            TextEditor(text: $text)
+                .font(.system(.body, design: .monospaced))
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .frame(height: 150)
+                .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            if !issue.isEmpty {
+                Text(issue).font(.callout).foregroundStyle(.orange)
+            } else if let invalid = template.validation, !stem.isEmpty || text.utf8.count > FinderTextTemplate.byteLimit {
+                Text(invalid).font(.callout).foregroundStyle(.orange)
+            } else {
+                Text(L10n.tr("内容可留空。模板会存放在本机快捷操作中，请勿填写密码或密钥。",
+                             "Leave blank for an empty file. Templates are stored in local workflows. Do not include passwords or keys."))
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Text(stem.isEmpty ? "" : template.title).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                Spacer()
+                Button(L10n.tr("取消", "Cancel")) { dismiss() }
+                    .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
+                Button(L10n.tr("添加到右键菜单", "Add to Finder")) {
+                    dismiss()
+                    save(template)
+                }
+                .buttonStyle(ToolActionStyle(.primary)).keyboardShortcut(.defaultAction)
+                .disabled(template.validation != nil)
+            }
+        }
+        .padding(22).frame(width: 460)
+        .onAppear { enteredName = true }
+        .onChange(of: text) { _, _ in issue = "" }
+    }
+
+    private func importText() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else { throw CocoaError(.fileReadUnknown) }
+            let file = try FileHandle(forReadingFrom: url)
+            defer { try? file.close() }
+            let data = try file.read(upToCount: FinderTextTemplate.byteLimit + 1) ?? Data()
+            guard data.count <= FinderTextTemplate.byteLimit, !data.contains(0), let body = String(data: data, encoding: .utf8)
+            else { throw CocoaError(.fileReadCorruptFile) }
+            issue = ""
+            text = body
+            stem = url.deletingPathExtension().lastPathComponent
+            suffix = url.pathExtension
+        } catch {
+            issue = L10n.tr("请选择 64 KB 以内的 UTF-8 文本文件。", "Select a UTF-8 text file up to 64 KB.")
+        }
     }
 }

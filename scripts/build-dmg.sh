@@ -2,7 +2,7 @@
 # Build, sign, notarize, and package Mac Manager as a DMG.
 #
 # Usage:
-#   ./scripts/build-dmg.sh                    # Build with ad-hoc signing only
+#   ./scripts/build-dmg.sh                    # Build with the configured local identity, otherwise ad hoc
 #   ./scripts/build-dmg.sh --notarize         # Sign with Developer ID + notarize + staple
 #   ./scripts/build-dmg.sh --app-only         # Stop after the signed .app bundle (no DMG);
 #                                             # used by scripts/dev-install.sh for fast local installs
@@ -72,6 +72,16 @@ if [[ "${1:-}" == "--notarize" ]]; then
     SIGNING_IDENTITY="$APPLE_DEVELOPER_ID"
 fi
 
+LOCAL_KEYCHAIN=""
+LOCAL_SIGNING_DIR="$HOME/Library/Application Support/Mac Manager/Signing"
+if [[ "$NOTARIZE" == false && -z "${LOCAL_SIGNING_IDENTITY:-}" && -f "$LOCAL_SIGNING_DIR/identity.sha1" ]]; then
+    # This opt-in keychain is local to the developer, outside the checkout.
+    # Never silently revert to an ad-hoc signature if a configured key fails.
+    LOCAL_KEYCHAIN="$LOCAL_SIGNING_DIR/local.keychain-db"
+    SIGNING_IDENTITY=$(tr -d '[:space:]' < "$LOCAL_SIGNING_DIR/identity.sha1")
+    [[ "$SIGNING_IDENTITY" =~ ^[A-Fa-f0-9]{40}$ && -f "$LOCAL_KEYCHAIN" ]] || { echo "Invalid local signing configuration"; exit 1; }
+fi
+
 # Stapling and validating fetch the ticket from Apple's CloudKit service,
 # which sometimes drops the connection ("-1005 The network connection was
 # lost", error 68) after notarization already succeeded. Retry instead of
@@ -102,6 +112,7 @@ echo "[1/7] Building release binaries (${BUILD_ARCHS})..."
 # Bash 3.2 treats an empty array as unset under nounset; expand it only when set.
 swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManager
 swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManagerMenu
+swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManagerBrowser
 BUILD_DIR=$(swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManager --show-bin-path)
 echo "  → Binaries: ${BUILD_DIR}"
 
@@ -164,13 +175,28 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>LSUIElement</key>
-    <false/>
+    <true/>
     <key>LSMultipleInstancesProhibited</key>
     <true/>
     <key>NSAppleEventsUsageDescription</key>
     <string>用于在优化工具中查看和管理登录项。Allow System Events to show and manage login items in Optimization.</string>
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict><key>default</key><string>Mac Manager · 访达增强</string></dict>
+            <key>NSPortName</key><string>Mac Manager</string>
+            <key>NSMessage</key><string>browseSelection</string>
+            <key>NSSendTypes</key><array><string>public.file-url</string></array>
+            <key>NSSendFileTypes</key><array><string>public.item</string></array>
+            <key>NSRequiredContext</key>
+            <dict><key>NSApplicationIdentifier</key><string>com.apple.finder</string></dict>
+        </dict>
+    </array>
     <key>NSScreenCaptureUsageDescription</key>
-    <string>Capture a region, window or screen when you request a screenshot.</string>
+    <string>用于截图、识别文字和录屏，录屏可选系统声音。实时菜单栏打开时只预览顶部菜单栏区域，预览图不会保存。</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>仅在你选择麦克风作为录屏音源时录制声音。</string>
     <key>NSDesktopFolderUsageDescription</key>
     <string>Show screenshots from the screenshot folder you selected.</string>
     <key>CFBundleURLTypes</key>
@@ -274,6 +300,38 @@ if [ -f "Resources/AppIcon.icns" ]; then
     cp "Resources/AppIcon.icns" "${MENU_APP}/Contents/Resources/"
 fi
 
+# The Finder launcher is a regular Dock app, not a separately registered login item.
+BROWSER_APP="${APP_BUNDLE}/Contents/Helpers/MacManagerBrowser.app"
+mkdir -p "${BROWSER_APP}/Contents/MacOS" "${BROWSER_APP}/Contents/Resources/"{en,zh-Hans,zh-Hant}.lproj
+cp "${BUILD_DIR}/MacManagerBrowser" "${BROWSER_APP}/Contents/MacOS/"
+cat > "${BROWSER_APP}/Contents/Info.plist" << BROWSER_PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleExecutable</key><string>MacManagerBrowser</string>
+    <key>CFBundleIdentifier</key><string>${BUNDLE_ID}.browser</string>
+    <key>CFBundleName</key><string>MacManagerBrowser</string>
+    <key>CFBundleDisplayName</key><string>MacManagerBrowser</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+    <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+BROWSER_PLIST
+for locale in en zh-Hans zh-Hant; do
+    case "$locale" in
+        en) browser_name="File Browser" ;;
+        zh-Hans) browser_name="访达增强" ;;
+        zh-Hant) browser_name="訪達增強" ;;
+    esac
+    printf '"CFBundleName" = "%s";\n"CFBundleDisplayName" = "%s";\n' "$browser_name" "$browser_name" > "${BROWSER_APP}/Contents/Resources/${locale}.lproj/InfoPlist.strings"
+done
+
 # Step 3: Entitlements (needed for notarization with hardened runtime).
 # Keep this OUTSIDE the DMG staging folder — it is codesign input only and
 # must not appear as a loose file on the mounted disk image (issue #149).
@@ -298,6 +356,11 @@ echo "[4/7] Signing app bundle..."
 xattr -r -d com.apple.FinderInfo "${APP_BUNDLE}" 2>/dev/null || true
 xattr -r -d com.apple.ResourceFork "${APP_BUNDLE}" 2>/dev/null || true
 SIGN_OPTIONS=(--force --sign "$SIGNING_IDENTITY")
+if [[ -n "$LOCAL_KEYCHAIN" ]]; then
+    security unlock-keychain -p "$(security find-generic-password -a MacManager -s "$BUNDLE_ID.local-signing" -w)" "$LOCAL_KEYCHAIN"
+    trap 'security lock-keychain "$LOCAL_KEYCHAIN"' EXIT
+    SIGN_OPTIONS+=(--keychain "$LOCAL_KEYCHAIN" --timestamp=none)
+fi
 if [[ "$NOTARIZE" == "true" ]]; then
     SIGN_OPTIONS+=(--options runtime --timestamp)
 fi
@@ -311,10 +374,16 @@ for component in \
     "${SPARKLE_VERSION}/XPCServices/Installer.xpc" \
     "${SPARKLE_VERSION}/XPCServices/Downloader.xpc" \
     "${SPARKLE_BUNDLE}" \
+    "${BROWSER_APP}" \
     "${MENU_APP}"; do
     codesign "${SIGN_OPTIONS[@]}" "$component"
 done
 codesign "${SIGN_OPTIONS[@]}" --entitlements "${ENTITLEMENTS_FILE}" "${APP_BUNDLE}"
+
+if [[ -n "$LOCAL_KEYCHAIN" ]]; then
+    security lock-keychain "$LOCAL_KEYCHAIN"
+    trap - EXIT
+fi
 
 # Verify signature
 codesign --verify --deep --strict --verbose=1 "${APP_BUNDLE}" 2>&1 | head -3
