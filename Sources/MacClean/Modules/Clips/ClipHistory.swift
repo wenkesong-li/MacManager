@@ -140,6 +140,7 @@ final class ClipHistory {
     private(set) var pasteOnSelect: Bool
     private(set) var limit: Int
     private(set) var warning: String?
+    private(set) var copyFailure: String?
     private(set) var skippingNext = false
     private(set) var ignoredApps: [ClipOrigin]
     @ObservationIgnored private let defaults: UserDefaults
@@ -255,10 +256,19 @@ final class ClipHistory {
     }
 
     func copy(_ requested: ClipEntry, plain: Bool = false) -> Bool {
+        copyFailure = nil
         // Read the live entry, as rich data may have been cleared since the
         // selected row rendered. A deleted item must not be copied either.
         guard let entry = entries.first(where: { $0.id == requested.id }) else { return false }
         if plain && entry.plainAction == nil { return false }
+        // A recorded file may have moved or been trashed. Preserve the current
+        // clipboard and the option to copy its original path as text.
+        if !plain, case .files(let paths) = entry.payload,
+           let missing = paths.first(where: { !FileManager.default.fileExists(atPath: $0.path) }) {
+            copyFailure = L10n.tr("无法访问“\(missing.lastPathComponent)”，可改为复制路径。",
+                                  "“\(missing.lastPathComponent)” is unavailable. You can still copy its path.")
+            return false
+        }
         let target = board()
         target.prepareForNewContents(with: [.currentHostOnly])
         let written: Bool

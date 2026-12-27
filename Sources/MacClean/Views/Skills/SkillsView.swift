@@ -9,6 +9,9 @@ struct SkillsView: View {
     @State private var scope = Scope.all
     @State private var selection: String?
     @State private var loading = true
+    @State private var scanID = UUID()
+    @State private var displayedScan: UUID?
+    @State private var scanError: String?
     @State private var batch = false
     @State private var community = false
     @State private var category = ""
@@ -36,7 +39,8 @@ struct SkillsView: View {
                     ? L10n.tr("精选开源 Skill，安装前可预览文件", "Curated public skills with file previews")
                     : L10n.tr("管理本机 Skill 和更新来源", "Manage skills and update sources"))
                 Button { reload() } label: {
-                    Image(systemName: "arrow.clockwise")
+                    if loading { ProgressView().controlSize(.small) }
+                    else { Image(systemName: "arrow.clockwise") }
                 }.buttonStyle(ToolIconStyle()).disabled(loading)
                     .help(L10n.tr("重新扫描", "Rescan")).accessibilityLabel(L10n.tr("重新扫描", "Rescan"))
                 Button { request = SkillInstallRequest() } label: {
@@ -80,7 +84,7 @@ struct SkillsView: View {
                 }
             }
             Group {
-                if loading {
+                if loading && items.isEmpty {
                     ProgressView(L10n.tr("读取本机 Skill…", "Reading local skills…"))
                 } else if community {
                     CommunitySkillsView(items: items, query: query, category: category) { item in
@@ -120,7 +124,7 @@ struct SkillsView: View {
                             .padding(6)
                             Divider()
                             if let item = rows.first(where: { $0.id == selection }) ?? rows.first {
-                                SkillDetail(skill: item, reload: reload).id(item.id)
+                                SkillDetail(skill: item, reload: reload).id(item.id + (displayedScan?.uuidString ?? ""))
                             }
                         }
                     }
@@ -130,7 +134,26 @@ struct SkillsView: View {
             .clipShape(RoundedRectangle(cornerRadius: 17)).toolSurface()
         }
         .padding(24)
-        .onAppear { if items.isEmpty { reload() } }
+        .task(id: scanID) {
+            let requested = scanID
+            guard requested != displayedScan else { return }
+            loading = true
+            do {
+                let scanned = try await SkillLibrary.load()
+                guard !Task.isCancelled, requested == scanID else { return }
+                items = scanned
+                displayedScan = requested
+                loading = false
+            } catch {
+                guard !Task.isCancelled, requested == scanID else { return }
+                scanError = error.localizedDescription
+                loading = false
+            }
+        }
+        .alert(L10n.tr("扫描未完成", "Scan incomplete"), isPresented: Binding(
+            get: { scanError != nil }, set: { if !$0 { scanError = nil } }
+        )) { Button(L10n.tr("重试", "Retry"), action: reload); Button(L10n.tr("取消", "Cancel"), role: .cancel) {} }
+        message: { Text(scanError ?? "") }
         .onChange(of: rows.map(\.id)) { _, ids in
             if !ids.contains(selection ?? "") { selection = ids.first }
         }
@@ -155,11 +178,8 @@ struct SkillsView: View {
     }
 
     private func reload() {
-        loading = true
-        Task {
-            items = await Task.detached(priority: .userInitiated) { SkillLibrary.load() }.value
-            loading = false
-        }
+        scanError = nil
+        scanID = UUID()
     }
 }
 
@@ -357,12 +377,16 @@ private struct SkillDetail: View {
             do {
                 let origin = try local == nil ? updateSource() : nil
                 if let origin { source = origin }
-                let update = try await SkillUpdater.prepare(target, source: origin, local: local)
+                let update: SkillReview?
+                if let local {
+                    update = try await SkillUpdater.prepareLocal(target, local: local)
+                } else {
+                    update = try await SkillUpdater.prepareIfChanged(target, source: origin)
+                }
                 try Task.checkCancellation()
                 failed = false
-                if update.changes.isEmpty {
-                    message = L10n.tr("文件与来源一致。", "Files match the source.")
-                } else { review = update }
+                if let update, !update.changes.isEmpty { review = update }
+                else { message = L10n.tr("文件与来源一致。", "Files match the source.") }
             } catch {
                 guard !Task.isCancelled else { return }
                 failed = true

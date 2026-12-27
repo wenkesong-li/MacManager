@@ -43,6 +43,7 @@ final class CaptureEditor: NSObject, NSWindowDelegate {
         panel.handle = { [weak doc] action in
             guard let doc, !doc.saving else { return }
             switch action {
+            case "drop": doc.select(.drop)
             case "undo": doc.undo()
             case "redo": doc.redo()
             case "copy": view.copy()
@@ -67,8 +68,20 @@ private final class EditorPanel: NSPanel {
     var handle: ((String) -> Void)?
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { close() }
+    override func keyDown(with event: NSEvent) {
+        if isDropShortcut(event) { handle?("drop"); return }
+        super.keyDown(with: event)
+    }
+
+    private func isDropShortcut(_ event: NSEvent) -> Bool {
+        !(firstResponder is NSTextView) && event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+            && event.charactersIgnoringModifiers?.lowercased() == "d"
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if firstResponder is NSTextView { return super.performKeyEquivalent(with: event) }
+        guard MarkupCanvas.acceptsImageShortcut(event, responder: firstResponder) else {
+            return super.performKeyEquivalent(with: event)
+        }
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if flags == [.command] || flags == [.command, .shift] {
             switch event.charactersIgnoringModifiers?.lowercased() {
@@ -81,6 +94,7 @@ private final class EditorPanel: NSPanel {
             }
             return true
         }
+        if isDropShortcut(event) { handle?("drop"); return true }
         if flags.isEmpty && event.keyCode == 36 { handle?("done"); return true }
         if flags.isEmpty && event.keyCode == 53 { close(); return true }
         return super.performKeyEquivalent(with: event)
@@ -90,7 +104,6 @@ private final class EditorPanel: NSPanel {
 struct MarkupEditor: View {
     @Bindable var document: MarkupDocument
     let close: () -> Void
-    @FocusState private var typing: Bool
     private let accent = Color(red: 0.32, green: 0.31, blue: 0.86)
     @Environment(\.colorScheme) private var scheme
     private let manager = CaptureManager.shared
@@ -105,7 +118,7 @@ struct MarkupEditor: View {
                 editButton("arrow.uturn.backward", L10n.tr("撤销", "Undo") + " ⌘Z", action: document.undo)
                     .disabled(document.pending == nil && document.strokes.isEmpty)
                 editButton("arrow.uturn.forward", L10n.tr("重做", "Redo") + " ⌘⇧Z", action: document.redo)
-                    .disabled(document.redoStack.isEmpty)
+                    .disabled(document.redoStack.isEmpty || document.pending != nil)
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             Divider()
@@ -131,7 +144,8 @@ struct MarkupEditor: View {
         let active = document.tool == tool
         return Button { document.select(tool) } label: {
             VStack(spacing: 4) {
-                Image(systemName: tool.icon).font(.system(size: 16, weight: .medium)).frame(height: 19)
+                if tool == .drop { DropMarkerIcon().frame(height: 19) }
+                else { Image(systemName: tool.icon).font(.system(size: 16, weight: .medium)).frame(height: 19) }
                 Text(tool.title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(active ? Color.white : .primary)
@@ -154,57 +168,45 @@ struct MarkupEditor: View {
 
     private var attributes: some View {
         HStack(spacing: 10) {
-            if document.editingText {
-                Image(systemName: "text.cursor")
-                TextField(L10n.tr("输入文字，回车确认", "Enter text and press Return"), text: $document.draftText)
-                    .textFieldStyle(.roundedBorder).focused($typing)
-                    .onAppear { typing = true }.onSubmit { document.finishText() }
-                    .onExitCommand { document.pending = nil; document.draftText = "" }
-                Button(L10n.tr("取消", "Cancel")) { document.pending = nil; document.draftText = "" }
-                Button(L10n.tr("添加文字", "Add text")) { document.finishText() }.buttonStyle(.borderedProminent)
-            } else {
-                if document.tool != .mosaic && document.tool != .crop {
-                    ForEach(CaptureSwatch.presets) { shade in
-                        Button { document.setInk(shade) } label: {
-                            Circle().fill(Color(nsColor: shade.color))
-                                .overlay(Circle().strokeBorder(.primary.opacity(0.18)))
-                                .overlay {
-                                    if document.color == shade {
-                                        Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(shade.darkInk ? Color.black : .white)
-                                    }
-                                }.frame(width: 19, height: 19)
-                                    .contentShape(Circle())
-                        }.buttonStyle(.plain).accessibilityLabel(shade.hex).help(shade.hex)
+            if document.tool.isShape { ShapeFillControl(document: document) }
+            if !document.usesMosaic && document.tool != .crop {
+                ForEach(CaptureSwatch.presets) { shade in
+                    Button { document.setInk(shade) } label: {
+                        Circle().fill(Color(nsColor: shade.color))
+                            .overlay(Circle().strokeBorder(.primary.opacity(0.18)))
+                            .overlay {
+                                if document.color == shade {
+                                    Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(shade.darkInk ? Color.black : .white)
+                                }
+                            }.frame(width: 19, height: 19)
+                                .contentShape(Circle())
+                    }.buttonStyle(.plain).accessibilityLabel(shade.hex).help(shade.hex)
+                }
+                ColorPicker(L10n.tr("自选颜色", "Custom color"), selection: Binding(
+                    get: { Color(nsColor: document.color.color) },
+                    set: { document.setInk(CaptureSwatch(NSColor($0))) }), supportsOpacity: false)
+                .labelsHidden().frame(width: 32)
+                Divider().frame(height: 18)
+            }
+            if document.tool == .picker {
+                Button {
+                    let board = NSPasteboard.general
+                    board.clearContents()
+                    if board.setString(document.color.hex, forType: .string) {
+                        document.message = L10n.tr("色值已复制", "Color copied")
                     }
-                    ColorPicker(L10n.tr("自选颜色", "Custom color"), selection: Binding(
-                        get: { Color(nsColor: document.color.color) },
-                        set: { document.setInk(CaptureSwatch(NSColor($0))) }), supportsOpacity: false)
-                    .labelsHidden().frame(width: 32)
-                    Divider().frame(height: 18)
-                }
-                if document.tool == .picker {
-                    Button {
-                        let board = NSPasteboard.general
-                        board.clearContents()
-                        if board.setString(document.color.hex, forType: .string) {
-                            document.message = L10n.tr("色值已复制", "Color copied")
-                        }
-                    } label: {
-                        Label(document.color.hex, systemImage: "doc.on.doc")
-                    }.help(L10n.tr("复制色值", "Copy HEX"))
-                } else if ![.redact, .highlight, .crop].contains(document.tool) {
-                    Text(document.tool == .mosaic ? L10n.tr("色块大小", "Pixel size") : L10n.tr("粗细", "Size"))
-                        .font(.callout).foregroundStyle(.secondary)
-                    Slider(value: $document.weight, in: 1...12, step: 1).frame(width: 92)
-                    Text("\(Int(document.weight))").font(.callout.monospacedDigit()).frame(width: 18)
-                }
-                Spacer(minLength: 0)
-                if !document.message.isEmpty {
-                    Text(document.message).font(.callout).foregroundStyle(.orange).lineLimit(2).help(document.message)
-                } else {
-                    Text(document.tool.hint).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(document.tool.hint)
-                }
+                } label: {
+                    Label(document.color.hex, systemImage: "doc.on.doc")
+                }.help(L10n.tr("复制色值", "Copy HEX"))
+            } else if document.showsSize {
+                MarkupSizeControl(document: document)
+            }
+            Spacer(minLength: 0)
+            if !document.warning.isEmpty {
+                Text(document.warning).font(.callout).foregroundStyle(.orange).lineLimit(2).help(document.warning)
+            } else {
+                Text(document.toolHint).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(document.toolHint)
             }
         }
     }

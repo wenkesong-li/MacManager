@@ -20,6 +20,14 @@ if [ -z "${HOME:-}" ]; then
   exit 1
 fi
 
+# A privileged power helper can only be removed with administrator approval.
+# Keep the UI available until the user has removed the job and restored sleep.
+lid_job="com.wenkesongli.MacManager.LidHelper"
+if [ -e "/Library/PrivilegedHelperTools/$lid_job" ] || [ -e "/Library/LaunchDaemons/$lid_job.plist" ]; then
+  red "Open Mac Manager → Keep Awake → Uninstall helper before removing the app."
+  exit 1
+fi
+
 # Exact, explicit paths only (no globs, no wildcards) so this can never delete
 # more than Mac Manager's own files.
 SUPPORT_PATHS=(

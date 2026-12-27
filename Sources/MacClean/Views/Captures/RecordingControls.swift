@@ -9,9 +9,10 @@ final class RecordingControls: NSObject {
     private var indicator: NSStatusItem?
 
     func show(on display: CGDirectDisplayID) {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 244, height: 48),
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 268, height: 76),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.title = L10n.tr("录屏控制", "Recording controls")
+        panel.animationBehavior = .none
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -25,7 +26,7 @@ final class RecordingControls: NSObject {
         if let frame = (NSScreen.screens.first {
             ($0.deviceDescription[.init("NSScreenNumber")] as? NSNumber)?.uint32Value == display
         } ?? NSScreen.main)?.visibleFrame {
-            panel.setFrameOrigin(CGPoint(x: frame.midX - 122, y: frame.maxY - 65))
+            panel.setFrameOrigin(CGPoint(x: frame.midX - panel.frame.width / 2, y: frame.maxY - panel.frame.height - 14))
         }
         overlay = panel
         panel.orderFrontRegardless()
@@ -35,7 +36,7 @@ final class RecordingControls: NSObject {
         let title = L10n.tr("停止录屏", "Stop recording")
         item.button?.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: title)
         item.button?.contentTintColor = .systemRed
-        item.button?.toolTip = title
+        item.button?.toolTip = ShortcutCenter.shared.hint(.stopRecord, label: title)
         indicator = item
     }
 
@@ -49,11 +50,50 @@ final class RecordingControls: NSObject {
     }
 }
 
+struct RecordingStopHint: View {
+    private let shortcuts = ShortcutCenter.shared
+    var body: some View {
+        HStack(spacing: 7) {
+            if let binding = shortcuts.active(.stopRecord) {
+                Text(verbatim: binding.display)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .padding(.horizontal, 7).frame(height: 21)
+                    .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.white.opacity(0.25)))
+                Text(L10n.tr("停止录屏", "Stop recording"))
+            } else {
+                Text(shortcuts.preference(.stopRecord).enabled
+                     ? L10n.tr("快捷键不可用 · 点击红色按钮停止", "Key unavailable · Use the red stop button")
+                     : L10n.tr("点击红色按钮停止录屏", "Use the red button to stop"))
+            }
+        }
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+    }
+}
+
 private struct RecordingHUD: View {
     private let recorder = ScreenRecorder.shared
     var body: some View {
+        VStack(spacing: 2) {
+            controls
+            if recorder.active { RecordingStopHint() }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .frame(width: 268, height: 76)
+        .background(Color(red: 0.07, green: 0.09, blue: 0.14, opacity: 0.96), in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.2)))
+    }
+
+    private var controls: some View {
         HStack(spacing: 10) {
             Image(systemName: "line.3.horizontal").foregroundStyle(.secondary)
+                .frame(width: 26, height: 34)
+                .overlay { PanelDragHandle() }
+                .help(L10n.tr("拖动录屏控制条", "Drag recording controls"))
             if recorder.active {
                 Circle().fill(recorder.paused ? Color.orange : .red).frame(width: 9, height: 9)
                 Text(recorder.elapsedLabel).monospacedDigit().font(.system(size: 15, weight: .semibold))
@@ -71,10 +111,7 @@ private struct RecordingHUD: View {
                 Text(recorder.phase == .finishing ? L10n.tr("正在保存录屏", "Saving recording") : L10n.tr("正在准备录屏", "Preparing recording"))
             }
         }
-        .buttonStyle(.plain)
-        .frame(width: 244, height: 48)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.primary.opacity(0.09)))
+        .frame(height: 36)
     }
 }
 
@@ -102,12 +139,6 @@ struct RecordingStrip: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 9) {
-                Button {
-                    document.recording = false
-                } label: {
-                    Label(L10n.tr("截图", "Image"), systemImage: "chevron.left")
-                }.buttonStyle(.plain).padding(.trailing, 6)
-                Divider().frame(height: 18)
                 Picker(L10n.tr("格式", "Format"), selection: $recorder.gif) {
                     Text("MP4").tag(false)
                     Text("GIF").tag(true)
@@ -120,6 +151,11 @@ struct RecordingStrip: View {
                 Toggle(isOn: $recorder.countdown) {
                     Label("3s", systemImage: "timer")
                 }.toggleStyle(.button).help(L10n.tr("录制前倒计时", "Countdown before recording"))
+                Toggle(isOn: $recorder.copyAfterRecording) {
+                    Label(L10n.tr("自动复制", "Auto-copy"), systemImage: "doc.on.clipboard")
+                }.toggleStyle(.button)
+                    .accessibilityLabel(L10n.tr("录屏保存后自动复制文件到剪贴板", "Copy the file after recording"))
+                    .help(L10n.tr("保存后自动复制录屏文件，按 ⌘V 粘贴。", "Copy the saved recording file for pasting with ⌘V."))
                 Spacer(minLength: 3)
                 Button(action: cancel) {
                     Image(systemName: "xmark").frame(width: 25, height: 28).contentShape(Rectangle())
@@ -127,6 +163,7 @@ struct RecordingStrip: View {
                 Button(action: begin) {
                     Label(L10n.tr("开始录制", "Record"), systemImage: "record.circle")
                 }.buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+                    .disabled(!document.canRecordArea || document.hasAnnotations)
             }.frame(height: 48)
             Divider()
             HStack {
@@ -138,8 +175,12 @@ struct RecordingStrip: View {
                 }
                 Text(document.dimensions).monospacedDigit()
                 Spacer()
-                Text(recorder.gif ? L10n.tr("静音 · 10 帧/秒 · 最长 60 秒", "Mute · 10 fps · 60s limit")
-                     : L10n.tr("最高 \(recorder.longestEdge) px · \(recorder.fps) 帧/秒", "Up to \(recorder.longestEdge) px · \(recorder.fps) fps"))
+                if !document.canRecordArea {
+                    Text(L10n.tr("选区太小，请放大后录制", "Enlarge the selection to record")).foregroundStyle(.orange)
+                } else {
+                    Text(recorder.gif ? L10n.tr("静音 · 10 帧/秒 · 最长 60 秒", "Mute · 10 fps · 60s limit")
+                         : L10n.tr("最高 \(recorder.longestEdge) px · \(recorder.fps) 帧/秒", "Up to \(recorder.longestEdge) px · \(recorder.fps) fps"))
+                }
             }.font(.callout).foregroundStyle(.secondary).lineLimit(1).frame(height: 36)
         }.padding(.horizontal, 16)
     }

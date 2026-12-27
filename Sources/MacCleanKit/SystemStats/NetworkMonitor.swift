@@ -1,5 +1,4 @@
 import Foundation
-import MacCleanKit
 import SystemConfiguration
 
 public actor NetworkSpeedMonitor {

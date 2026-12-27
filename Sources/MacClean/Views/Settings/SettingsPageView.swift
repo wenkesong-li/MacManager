@@ -20,7 +20,7 @@ struct SettingsPageView: View {
 
     @AppStorage(LoginPresentation.key) private var loginPresentation = LoginPresentation.background
     @AppStorage("showMenuBarWidget") private var showMenuBarWidget = false
-    @AppStorage(MenuBarMetric.defaultsKey, store: SharedAppState.defaults) private var menuBarMetricRaw = MenuBarMetric.diskFree.rawValue
+    @AppStorage(MenuReadout.hoverKey, store: SharedAppState.defaults) private var hoverStatus = true
     @AppStorage("launchAtLogin") private var launchAtLogin = false
     @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
     @AppStorage("automaticUpdateChecks") private var automaticUpdateChecks = true
@@ -324,10 +324,21 @@ struct SettingsPageView: View {
                 switchRow("arrow.down.circle.fill", .blue, L10n.tr("自动下载并安装更新", "Automatically download and install updates", "Автоматически загружать и устанавливать обновления"),
                        isOn: Binding(get: { selfUpdater.automaticDownloads }, set: { selfUpdater.setAutomaticDownloads($0) }))
                     .disabled(!selfUpdater.automaticChecks)
-                Text(L10n.tr("更新会在退出时安装，也可以选择立即重启应用。", "Updates install when you quit, or you can choose to restart the app now.", "Обновления устанавливаются при выходе. Можно также выбрать немедленный перезапуск приложения."))
+                Text(L10n.tr("点击安装后将自动重启并清空临时剪贴板历史。优先下载增量包，必要时改用完整包。", "Installing restarts the app and clears temporary clipboard history. Delta updates are preferred with a full download as fallback.", "Обновления устанавливаются при выходе. Можно также выбрать немедленный перезапуск приложения."))
                     .font(.callout).foregroundStyle(.secondary)
                 if let channel = Bundle.main.object(forInfoDictionaryKey: "MacManagerUpdateChannelName") as? String {
                     Text(L10n.tr("更新频道：", "Update channel: ", "Канал обновлений: ") + channel)
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if let receipt = UserDefaults.standard.dictionary(forKey: "signedUpdateDownload"),
+                   let build = receipt["build"] as? String,
+                   build == Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+                   let delta = receipt["delta"] as? Bool, let bytes = receipt["bytes"] as? NSNumber,
+                   bytes.int64Value > 0 {
+                    let kind = delta ? L10n.tr("增量包", "Delta", "Дельта") : L10n.tr("完整包", "Full", "Полный пакет")
+                    let size = ByteCountFormatter.string(fromByteCount: bytes.int64Value, countStyle: .file)
+                    Label(L10n.tr("本次更新", "This update", "Это обновление") + " · " + kind + " · " + size,
+                          systemImage: "arrow.down.circle")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 if let message = selfUpdater.lastError {
@@ -343,7 +354,7 @@ struct SettingsPageView: View {
                 switchRow("arrow.triangle.2.circlepath", .indigo, L10n.tr("自动检查更新", "Automatically check for updates", "Автоматически проверять обновления"),
                        isOn: $automaticUpdateChecks)
                 if !selfUpdater.isHomebrew {
-                    Text(L10n.tr("此版本尚未配置应用内安装。", "In-app installation is not configured in this build.", "В этой сборке установка обновлений внутри приложения ещё не настроена."))
+                    Text(L10n.tr("当前版本通过 GitHub 检查新版。未配置签名更新源，需从发布页下载并安装。", "This build checks GitHub. A signed feed is not configured. Download and install from Releases.", "В этой сборке установка обновлений внутри приложения ещё не настроена."))
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
@@ -485,21 +496,20 @@ struct SettingsPageView: View {
                     .foregroundStyle(.orange)
             }
             Divider().padding(.leading, 42)
-            switchRow("menubar.rectangle", .indigo, L10n.tr("菜单栏实时监视器", "Live menu bar monitor"),
-                      L10n.tr("开启后显示系统用量。关闭时仍保留快捷操作菜单。", "Show system usage instead of the compact actions menu."),
+            MenuReadoutControls()
+            Divider().padding(.leading, 42)
+            switchRow("cursorarrow.motionlines", .blue, L10n.tr("悬停预览", "Hover preview"),
+                      L10n.tr("悬停 M 查看 CPU、内存、磁盘、网速和废纸篓占用。移入面板可清理废纸篓。", "Hover over M to see CPU, memory, disk, network speed and Trash size. Move into the panel to empty Trash."),
+                      isOn: $hoverStatus)
+            Divider().padding(.leading, 42)
+            switchRow("menubar.rectangle", .indigo, L10n.tr("独立监控小组件", "Standalone monitor"),
+                      L10n.tr("单击 M 查看状态，双击打开主窗口，右键查看功能列表。开启小组件后随登录启动，单击显示详细面板。", "Click M for stats, double-click for the main window, right-click for tools. The standalone monitor starts at login and shows a detailed dashboard."),
                       isOn: $showMenuBarWidget, busy: launcher.isBusy)
             if showMenuBarWidget { widgetStatusRow.padding(.leading, 42) }
             if let err = launcher.lastError {
                 Label(err.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
-            Divider().padding(.leading, 42)
-            menuRow("chart.bar.fill", .teal, L10n.tr("菜单栏显示", "Menu bar display"),
-                    L10n.tr("选择图标旁显示的数值。GPU 或电池温度不可用时显示 --。", "Choose a value next to the icon. Unavailable sensors appear as --."),
-                    selection: $menuBarMetricRaw, choices: MenuBarMetric.allCases.map(\.rawValue)) {
-                MenuBarMetric.resolve($0).localizedName
-            }
-            .disabled(!showMenuBarWidget)
         }
     }
 

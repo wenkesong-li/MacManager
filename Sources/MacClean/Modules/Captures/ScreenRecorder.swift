@@ -57,6 +57,9 @@ final class ScreenRecorder {
     var countdown = UserDefaults.standard.object(forKey: "recorder.countdown") as? Bool ?? true {
         didSet { UserDefaults.standard.set(countdown, forKey: "recorder.countdown") }
     }
+    var copyAfterRecording = UserDefaults.standard.object(forKey: "recorder.copyAfterRecording") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(copyAfterRecording, forKey: "recorder.copyAfterRecording") }
+    }
     private(set) var targetName = ""
     private(set) var warning = ""
     private(set) var recordingPage = false
@@ -68,6 +71,7 @@ final class ScreenRecorder {
     @ObservationIgnored private var pendingStop: CheckedContinuation<Void, Never>?
     @ObservationIgnored private var encoder: RecordingWriter?
     @ObservationIgnored private var interrupt: String?
+    @ObservationIgnored private var cancelledBeforeStart = false
     @ObservationIgnored private var session: UUID?
     @ObservationIgnored private var activity: NSObjectProtocol?
     private var start = 0.0
@@ -103,6 +107,7 @@ final class ScreenRecorder {
     }
 
     func stop() {
+        if phase == .preparing { cancelledBeforeStart = true; return }
         guard active else { return }
         phase = .finishing
         pendingStop?.resume()
@@ -142,11 +147,13 @@ final class ScreenRecorder {
                 throw CaptureError(L10n.tr("显示器已断开，请重新选择。", "The display has disconnected."))
             }
             let own = content.applications.filter { $0.processID == getpid() }
+            let allowed = Set(ManagerStatus.shared.captureWindows.map { CGWindowID($0.windowNumber) })
+            let ours = content.windows.filter { $0.owningApplication?.processID == getpid() }
             if own.isEmpty {
-                let controls = content.windows.filter { $0.owningApplication?.processID == getpid() }
-                filter = SCContentFilter(display: display, excludingWindows: controls)
+                filter = SCContentFilter(display: display, excludingWindows: ours.filter { !allowed.contains($0.windowID) })
             } else {
-                filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+                filter = SCContentFilter(display: display, excludingApplications: own,
+                                         exceptingWindows: ours.filter { allowed.contains($0.windowID) })
             }
             if let rect = target.rect {
                 guard CGRect(origin: .zero, size: filter.contentRect.size).contains(rect) else {
@@ -185,8 +192,9 @@ final class ScreenRecorder {
     func run(_ target: CaptureTarget) async throws -> URL {
         guard phase == .idle else { throw CancellationError() }
         phase = .preparing
+        cancelledBeforeStart = false
         lastSaved = nil
-        recordingPage = true
+        if !CaptureManager.shared.capturingVisibleWindows { recordingPage = true }
         warning = ""
         interrupt = nil
         targetName = target.label
@@ -199,6 +207,7 @@ final class ScreenRecorder {
             encoder = nil
             session = nil
             phase = .idle
+            ShortcutCenter.shared.enableRecordingStop(false)
             RecordingControls.shared.hide()
         }
         if audio == .microphone {
@@ -212,9 +221,14 @@ final class ScreenRecorder {
         guard FileManager.default.isWritableFile(atPath: location.path) else {
             throw CaptureError(L10n.tr("无法写入录屏目录，请重新选择文件夹。", "Choose a writable recording folder."))
         }
-        if countdown { try await CaptureCountdown.wait(3, recording: true) }
+        ShortcutCenter.shared.enableRecordingStop(true)
+        if countdown {
+            try await CaptureCountdown.beforeRecording(target) { self.cancelledBeforeStart }
+        }
+        guard !cancelledBeforeStart else { throw CancellationError() }
         RecordingControls.shared.show(on: target.display)
         let (filter, config, size, crop) = try await source(target)
+        guard !cancelledBeforeStart else { throw CancellationError() }
         let work = location.appendingPathComponent(".record-\(token.uuidString).mp4")
         let animation = work.deletingPathExtension().appendingPathExtension("gif")
         let writer = try RecordingWriter(url: work, size: size, crop: crop, fps: gif ? 10 : fps,
@@ -234,6 +248,10 @@ final class ScreenRecorder {
                 try stream.addStreamOutput(writer, type: .microphone, sampleHandlerQueue: writer.queue)
             }
             try await stream.startCapture()
+            if cancelledBeforeStart {
+                try? await stream.stopCapture()
+                throw CancellationError()
+            }
         } catch {
             writer.discard()
             try? FileManager.default.removeItem(at: work)
@@ -247,6 +265,7 @@ final class ScreenRecorder {
         if interrupt == nil { await withCheckedContinuation { pendingStop = $0 } }
         timer.cancel()
         phase = .finishing
+        ShortcutCenter.shared.enableRecordingStop(false)
         try? await stream.stopCapture()
         do { try await writer.finish() }
         catch {

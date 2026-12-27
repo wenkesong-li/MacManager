@@ -11,6 +11,8 @@ public final class AppState {
     /// Path of an app the Unused Apps module asked Uninstaller to open.
     var pendingUninstallerAppPath: String?
     var archivePickerRequest: Bool?
+    var reviewTrashRequested = false
+    var localTrashRevision: UInt64 = 0
     var shortcutSource: SidebarItem?
     var incomingFiles: [URL] = []
 

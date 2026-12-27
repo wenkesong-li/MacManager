@@ -1,8 +1,10 @@
 import SwiftUI
+import FinderSync
 import MacCleanKit
 
 struct FinderActionsView: View {
     @State private var store = FinderActionStore()
+    @State private var extensionEnabled = FIFinderSyncController.isExtensionEnabled
     @State private var creatingTemplate = false
     @State private var pending: FinderService?
     @State private var removing: FinderService?
@@ -19,29 +21,32 @@ struct FinderActionsView: View {
                 Button { ManagerStatus.shared.open(.fileBrowser) } label: {
                     Label(L10n.tr("访达增强", "File browser"), systemImage: "rectangle.split.2x1")
                 }.buttonStyle(ToolActionStyle(.secondary, compact: true))
-                Button { store.refresh() } label: {
+                Button { refresh() } label: {
                     Label(L10n.tr("刷新", "Refresh"), systemImage: "arrow.clockwise")
                 }.buttonStyle(ToolActionStyle(.secondary))
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 13) {
-                        Image(systemName: "finder").font(.title).foregroundStyle(.cyan)
+                        Image(systemName: extensionEnabled ? "checkmark.circle.fill" : "puzzlepiece.extension")
+                            .font(.title).foregroundStyle(extensionEnabled ? Color.green : .orange)
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(L10n.tr("访达  ›  右键  ›  快速操作或服务", "Finder  ›  Right-click  ›  Quick Actions or Services"))
+                            Text(extensionEnabled
+                                 ? L10n.tr("访达右键菜单已启用", "Finder menu enabled")
+                                 : L10n.tr("需要启用访达扩展", "Enable the Finder extension"))
                                 .font(.headline)
-                            Text(L10n.tr("选中文件夹后，可从服务菜单打开「Mac Manager · 访达增强」。其他操作在下方开启。若未出现，请检查系统的「键盘快捷键 → 服务」。",
-                                         "Enable actions below, then right-click a file or folder. If missing, check Keyboard Shortcuts → Services."))
+                            Text(extensionEnabled
+                                 ? L10n.tr("在文件夹空白处或选中文件后右键，打开「Mac Manager」。下方开关控制菜单内容。",
+                                           "Right-click a file or folder background and choose Mac Manager. Choose your actions below.")
+                                 : L10n.tr("在系统设置的「访达扩展」中打开 Mac Manager。未启用时，只能选中文件或文件夹后从「服务」使用已安装的操作。",
+                                           "Enable Mac Manager in Finder Extensions. Until then, installed actions are in Services after selecting files or folders."))
                                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer()
-                        Button {
-                            if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") {
-                                NSWorkspace.shared.open(url)
-                            }
-                        } label: {
-                            Label(L10n.tr("系统设置", "Settings"), systemImage: "arrow.up.forward")
-                        }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                        Button { FIFinderSyncController.showExtensionManagementInterface() } label: {
+                            Label(extensionEnabled ? L10n.tr("管理扩展", "Manage") : L10n.tr("启用扩展", "Enable"),
+                                  systemImage: "arrow.up.forward")
+                        }.buttonStyle(ToolActionStyle(extensionEnabled ? .secondary : .primary, compact: true))
                     }.padding(16).toolSurface()
                     templateActions
                     openWith
@@ -75,12 +80,12 @@ struct FinderActionsView: View {
                 }.padding(.horizontal, 1)
             }
         }.padding(24)
-        .onChange(of: visible, initial: true) { _, selected in if selected { store.refresh() } }
+        .onChange(of: visible, initial: true) { _, selected in if selected { refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if visible { store.refresh() }
+            if visible { refresh() }
         }
         .sheet(isPresented: $creatingTemplate) {
-            FinderTemplateSheet { store.addTemplate($0) }
+            FinderTemplateSheet { try store.addTemplate($0) }
         }
         .alert(L10n.tr("停用此服务？", "Pause this service?"), isPresented: Binding(
             get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending
@@ -104,6 +109,11 @@ struct FinderActionsView: View {
             Text(L10n.tr("把「\(entry.title)」的快捷操作移到废纸篓，已创建的文件和应用保持不变。",
                          "Move the “\(entry.title)” action to Trash. Existing files and apps will stay in place."))
         }
+    }
+
+    private func refresh() {
+        extensionEnabled = FIFinderSyncController.isExtensionEnabled
+        store.refresh()
     }
 
     private var templateActions: some View {
@@ -181,7 +191,7 @@ struct FinderActionsView: View {
 }
 
 private struct FinderTemplateSheet: View {
-    let save: (FinderTextTemplate) -> Void
+    let save: (FinderTextTemplate) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var stem = ""
     @State private var suffix = "md"
@@ -228,8 +238,16 @@ private struct FinderTemplateSheet: View {
                 Button(L10n.tr("取消", "Cancel")) { dismiss() }
                     .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
                 Button(L10n.tr("添加到右键菜单", "Add to Finder")) {
-                    dismiss()
-                    save(template)
+                    do {
+                        try save(template)
+                        dismiss()
+                    } catch {
+                        let failure = error as NSError
+                        if failure.domain == NSCocoaErrorDomain && failure.code == NSFileWriteFileExistsError {
+                            issue = L10n.tr("已存在同名模板，请更改文件名或扩展名。", "A template with this name already exists. Change the name or extension.")
+                            enteredName = true
+                        } else { issue = error.localizedDescription }
+                    }
                 }
                 .buttonStyle(ToolActionStyle(.primary)).keyboardShortcut(.defaultAction)
                 .disabled(template.validation != nil)
@@ -237,6 +255,8 @@ private struct FinderTemplateSheet: View {
         }
         .padding(22).frame(width: 460)
         .onAppear { enteredName = true }
+        .onChange(of: stem) { _, _ in issue = "" }
+        .onChange(of: suffix) { _, _ in issue = "" }
         .onChange(of: text) { _, _ in issue = "" }
     }
 

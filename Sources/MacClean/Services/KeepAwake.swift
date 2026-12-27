@@ -137,6 +137,7 @@ final class KeepAwake: NSObject {
         if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() {
             let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String?
             if let source { connected = source == kIOPSACPowerValue }
+            battery = nil
             let devices = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [Any] ?? []
             for item in devices {
                 guard let entry = IOPSGetPowerSourceDescription(info, item as CFTypeRef)?.takeUnretainedValue() as? [String: Any],
@@ -147,6 +148,7 @@ final class KeepAwake: NSObject {
                 break
             }
         }
+        if !connected { LidSession.shared.stop() }
         if active, let blocked { stop(blocked) }
     }
 
@@ -268,6 +270,7 @@ final class KeepAwake: NSObject {
     }
 
     func stop(_ message: String = "") {
+        LidSession.shared.stop()
         let wasActive = active
         timer?.cancel()
         timer = nil
@@ -348,6 +351,7 @@ final class KeepAwake: NSObject {
 
     @objc private func clicked() {
         let event = NSApp.currentEvent
+        guard event?.modifierFlags.contains(.command) != true else { return }
         let options = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
         if !options && (leftClickToggle || event?.modifierFlags.contains(.option) == true) {
             closePopover()

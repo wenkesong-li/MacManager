@@ -11,6 +11,7 @@ let package = Package(
         .executable(name: "MacManager", targets: ["MacClean"]),
         .executable(name: "MacManagerMenu", targets: ["MacCleanMenu"]),
         .executable(name: "MacManagerBrowser", targets: ["MacManagerBrowser"]),
+        .executable(name: "MacManagerLid", targets: ["MacManagerLid"]),
         .library(name: "MacCleanKit", targets: ["MacCleanKit"]),
     ],
     dependencies: [
@@ -29,6 +30,7 @@ let package = Package(
             dependencies: [
                 "MacCleanKit",
                 "CManagerArchive",
+                "LidBridge",
                 .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
@@ -41,6 +43,8 @@ let package = Package(
             path: "Sources/MacCleanMenu"
         ),
         .executableTarget(name: "MacManagerBrowser"),
+        .target(name: "LidBridge"),
+        .executableTarget(name: "MacManagerLid", dependencies: ["LidBridge"]),
         .target(
             name: "MacCleanKit",
             dependencies: [],

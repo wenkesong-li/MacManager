@@ -15,6 +15,9 @@ struct UpdaterView: View {
     @State private var editing: Row?
     @State private var error = ""
     @State private var copied: UUID?
+    @State private var upgrades = ManagedUpgradeCenter.shared
+    @State private var selfUpdater = SelfUpdateController.shared
+    @State private var plans: [UUID: HomebrewUpgrade] = [:]
 
     private let discovery = AppDiscovery()
     private let checker = AppUpdateChecker()
@@ -64,6 +67,7 @@ struct UpdaterView: View {
                 }.labelsHidden().pickerStyle(.menu).frame(width: 160)
             }
             .padding(12).toolSurface()
+            ManagedUpgradeStatus()
             List(visible) { row in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 14) {
@@ -72,11 +76,25 @@ struct UpdaterView: View {
                         } label: {
                             summary(row)
                         }.buttonStyle(.plain)
-                        Button(copied == row.id ? L10n.tr("已复制", "Copied") : actionLabel(row)) {
-                            perform(row)
+                        if row.app.bundleIdentifier == MCConstants.bundleIdentifier,
+                           row.app.path.resolvingSymlinksInPath() == Bundle.main.bundleURL.resolvingSymlinksInPath(),
+                           selfUpdater.usesInAppUpdates {
+                            Button(L10n.tr("检查更新", "Check for Updates", "Проверить обновления")) {
+                                selfUpdater.checkForUpdates()
+                            }
+                            .buttonStyle(ToolActionStyle(row.hasUpdate ? .primary : .secondary, compact: true))
+                            .disabled(check != nil || !selfUpdater.canCheckForUpdates || selfUpdater.isPreparingInstallation)
+                            .fixedSize()
+                        } else if row.hasUpdate, let item = plans[row.id] {
+                            ManagedUpgradeButton(item: item, name: row.app.name, version: row.currentVersion, available: row.availableVersion)
+                                .disabled(check != nil)
+                        } else {
+                            Button(copied == row.id ? L10n.tr("已复制", "Copied") : actionLabel(row)) {
+                                perform(row)
+                            }
+                            .buttonStyle(ToolActionStyle(row.hasUpdate ? .primary : .secondary, compact: true))
+                            .disabled(check != nil).fixedSize()
                         }
-                        .buttonStyle(ToolActionStyle(row.hasUpdate ? .primary : .secondary, compact: true))
-                        .disabled(check != nil).fixedSize()
                     }
                     if expanded == row.id { details(row) }
                 }
@@ -91,18 +109,25 @@ struct UpdaterView: View {
                 }
             }
             .padding(6).toolSurface()
-            Text(L10n.tr("检查时会查询应用更新源、GitHub 和 Homebrew，仅向 Apple 提交商店应用标识符。展开应用可设置来源，安装由你确认。",
-                         "Checks use app feeds, GitHub and Homebrew. Only store app IDs go to Apple. Expand an app to set its GitHub source. No automatic installs."))
+            Text(L10n.tr("检查会查询应用更新源、GitHub 和 Homebrew，仅向 Apple 发送商店应用标识符。可验证的 Homebrew 应用支持确认后升级，其余通过原渠道更新。",
+                         "Checks use app feeds, GitHub and Homebrew. Only store IDs go to Apple. Verified Homebrew apps can be upgraded here. Others use the original channel."))
                 .font(.callout).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         }
         .padding(24)
+        .disabled(upgrades.busy)
         .task { if loading { await reload() } }
+        .onChange(of: upgrades.revision) {
+            guard check == nil else { return }
+            loading = true
+            Task { await reload() }
+        }
         .onDisappear { check?.cancel() }
-        .respondsToModuleShortcuts(onScan: startCheck, canScan: !loading && check == nil && editing == nil)
+        .respondsToModuleShortcuts(onScan: startCheck, canScan: !loading && check == nil && editing == nil && !upgrades.busy)
         .sheet(item: $editing) { row in
             UpdateRepositoryEditor(app: row.app) {
                 if let index = updates.firstIndex(where: { $0.id == row.id }) {
+                    plans.removeValue(forKey: row.id)
                     updates[index] = Row.initial(row.app)
                     filter = nil
                 }
@@ -164,7 +189,11 @@ struct UpdaterView: View {
                 Text(L10n.tr("缺少可核实的版本信息，请通过原安装渠道核对。", "No comparable version found. Check the original distributor."))
             }
             if case .homebrew(let token) = row.source {
-                Text(verbatim: "brew upgrade --cask " + token).font(.body.monospaced()).textSelection(.enabled)
+                Text(verbatim: plans[row.id]?.command ?? "brew upgrade --cask " + token)
+                    .font(.body.monospaced()).textSelection(.enabled)
+                if row.hasUpdate && plans[row.id] == nil {
+                    Text(L10n.tr("未核实安装收据或链接，保留手动升级。", "Receipt or link not verified. Update manually."))
+                }
             }
             HStack {
                 Button(L10n.tr("在访达中显示", "Reveal in Finder")) {
@@ -234,6 +263,7 @@ struct UpdaterView: View {
 
     private func reload() async {
         let apps = await discovery.updateInventory(extra: additionalApps)
+        plans = [:]
         updates = apps.map(Row.initial)
         filter = nil
         expanded = nil
@@ -241,12 +271,22 @@ struct UpdaterView: View {
     }
 
     private func startCheck() {
-        guard check == nil, !loading else { return }
+        guard check == nil, !loading, !upgrades.busy else { return }
         check = Task {
             defer { check = nil }
             let apps = await discovery.updateInventory(extra: additionalApps)
             guard !Task.isCancelled else { return }
             let result = await checker.checkForUpdates(apps: apps)
+            guard !Task.isCancelled else { return }
+            plans = await Task.detached(priority: .utility) {
+                var verified: [UUID: HomebrewUpgrade] = [:]
+                for row in result where row.hasUpdate {
+                    if case .homebrew(let token) = row.source {
+                        verified[row.id] = HomebrewUpgrade.cask(token, app: row.app)
+                    }
+                }
+                return verified
+            }.value
             guard !Task.isCancelled else { return }
             updates = result
             filter = nil

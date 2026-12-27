@@ -13,7 +13,6 @@ struct DuplicatesView: View {
     @State private var expandedGroups: Set<UUID> = []
     @State private var selectedItems: Set<URL> = []
     @State private var isScanning = false
-    @State private var scanProgress: Double = 0
     @State private var scanPhase = ""
     @State private var scanComplete = false
     @State private var completion: CleanSummary?
@@ -26,7 +25,6 @@ struct DuplicatesView: View {
     /// Remove (delete) vs Consolidate (replace copies with APFS clones) (#65).
     @State private var actionMode: DuplicatesActionMode = .remove
     @State private var consolidateConfirm = false
-    @State private var consolidateTask: Task<Void, Never>?
     /// Reclaim estimate for the confirm dialog, computed once (in memory) when
     /// the user taps Consolidate. Never computed in the body: the disk-touching
     /// estimate there re-ran on every checkbox toggle and froze the UI (#128).
@@ -209,11 +207,15 @@ struct DuplicatesView: View {
     }
 
     private func scan() {
+        guard !isScanning, cleaning == nil, !consolidateConfirm else { return }
+        results = []
+        selectedItems = []
+        displayGroups = []
+        expandedGroups = []
         isScanning = true
         scanComplete = false
-        scanProgress = 0
         elapsedSeconds = 0
-        scanPhase = L10n.tr("正在扫描个人目录...", "Scanning home folder...", "Сканирование домашней папки...")
+        scanPhase = L10n.tr("正在查找并比对重复文件…", "Finding and comparing duplicates…", "Поиск и сравнение дубликатов…")
 
         scanTask?.cancel()
         scanTimerTask?.cancel()
@@ -228,22 +230,8 @@ struct DuplicatesView: View {
         }
 
         scanTask = Task {
-            scanPhase = L10n.tr("正在扫描个人目录...", "Scanning home folder...", "Сканирование домашней папки...")
-            try? await Task.sleep(for: .milliseconds(400))
-            if Task.isCancelled { return }
-
-            scanPhase = L10n.tr("正在按大小分组文件...", "Grouping files by size...", "Группировка файлов по размеру...")
-            try? await Task.sleep(for: .milliseconds(400))
-            if Task.isCancelled { return }
-
-            scanPhase = L10n.tr("正在并行哈希候选文件...", "Hashing candidate files in parallel...", "Параллельное хеширование файлов-кандидатов...")
-
             let module = DuplicatesModule()
             let groups = await module.scanDisplayGroups()
-            if Task.isCancelled { return }
-
-            scanPhase = L10n.tr("正在完成...", "Finalizing...", "Завершение...")
-            try? await Task.sleep(for: .milliseconds(300))
             if Task.isCancelled { return }
 
             scanTimerTask?.cancel()
@@ -272,7 +260,6 @@ struct DuplicatesView: View {
         scanTimerTask = nil
         isScanning = false
         scanComplete = false
-        scanProgress = 0
         elapsedSeconds = 0
         scanPhase = ""
     }
@@ -289,7 +276,10 @@ struct DuplicatesView: View {
                 selectedItems: selectedItems,
                 engine: appState.cleaningEngine,
                 onProgress: { progress in
-                    Task { @MainActor in cleaning = progress }
+                    Task { @MainActor in
+                        guard cleaning != nil else { return }
+                        cleaning = progress
+                    }
                 }
             )
             cleaning = nil
@@ -297,7 +287,8 @@ struct DuplicatesView: View {
                 selectedCount: preCleanSelectedCount,
                 removedCount: result.removedCount,
                 freedBytes: result.freedBytes,
-                errorMessages: result.errors.map(\.error)
+                errorMessages: result.errors.map(\.error),
+                wasCancelled: result.wasCancelled
             )
         }
     }
@@ -306,22 +297,31 @@ struct DuplicatesView: View {
     /// keeping every path in place (#65). Reuses the shared done-screen via
     /// `completion`; the filesystem work runs off the main actor.
     private func consolidate() {
+        guard cleaning == nil, !isScanning, completion == nil else { return }
         let groups = DuplicatesConsolidation.groups(from: displayGroups, selection: selectedItems)
         let planned = groups.reduce(0) { $0 + $1.copies.count }
         cleaning = CleaningEngine.Progress(
             totalItems: planned,
             processedItems: 0, removedSoFar: 0, freedBytesSoFar: 0
         )
-        consolidateTask?.cancel()
-        consolidateTask = Task {
-            let summary = await Task.detached { FileConsolidator.consolidate(groups: groups) }.value
+        cleanTask = Task {
+            let worker = Task.detached(priority: .userInitiated) {
+                FileConsolidator.consolidate(groups: groups)
+            }
+            let summary = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            let processed = summary.consolidatedCount + summary.skipped.count + summary.failed.count
             cleaning = nil
             completion = CleanSummary(
-                selectedCount: summary.consolidatedCount + summary.skipped.count + summary.failed.count,
+                selectedCount: planned,
                 removedCount: summary.consolidatedCount,
                 freedBytes: summary.reclaimedBytes,
                 errorMessages: summary.failed.map(\.message)
-                    + summary.skipped.map { "\($0.url.lastPathComponent): \(skipLabel($0.reason))" }
+                    + summary.skipped.map { "\($0.url.lastPathComponent): \(skipLabel($0.reason))" },
+                wasCancelled: Task.isCancelled && processed < planned
             )
         }
     }
@@ -342,8 +342,6 @@ struct DuplicatesView: View {
         scanTimerTask?.cancel()
         scanTask = nil
         scanTimerTask = nil
-        consolidateTask?.cancel()
-        consolidateTask = nil
         consolidateEstimate = 0
         actionMode = .remove
         results = []; displayGroups = []; expandedGroups = []; selectedItems = []

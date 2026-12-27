@@ -30,6 +30,9 @@ struct UninstallerView: View {
     }
 
     private var busy: Bool { isUninstalling || isResetting }
+    private var canRefresh: Bool {
+        !isLoading && !busy && appPendingUninstall == nil && appPendingReset == nil
+    }
 
     private let discovery = AppDiscovery()
     private let pathFinder = AppPathFinder()
@@ -85,6 +88,12 @@ struct UninstallerView: View {
             HStack {
                 ToolHeader(item: .uninstaller, subtitle: L10n.tr("彻底移除应用及其残留文件", "Completely remove apps and their leftover files", "Полностью удаляйте приложения и оставшиеся после них файлы"))
                 Spacer()
+                Button(action: refreshApps) {
+                    Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(ToolActionStyle(.secondary))
+                .disabled(!canRefresh)
+                .help(L10n.tr("重新读取已安装的应用", "Reload installed apps", "Обновить список приложений"))
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
@@ -103,7 +112,7 @@ struct UninstallerView: View {
             } else {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField(L10n.tr("搜索应用...", "Search apps...", "Поиск приложений..."), text: $searchText)
+                    TextField(L10n.tr("搜索应用、标识符或路径", "Search apps, IDs or paths", "Поиск по имени, идентификатору или пути"), text: $searchText)
                         .textFieldStyle(.plain)
                     if !searchText.isEmpty {
                         Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill") }
@@ -136,6 +145,7 @@ struct UninstallerView: View {
             }
         }
         .task { await loadApps() }
+        .respondsToModuleShortcuts(onScan: refreshApps, canScan: canRefresh)
         .onChange(of: filteredApps.map(\.id)) { _, visible in
             if !busy, let current = selectedApp, !visible.contains(current.id) {
                 clearSelection()
@@ -209,10 +219,12 @@ struct UninstallerView: View {
         case .unused: filtered = filtered.filter(\.isUnused)
         case .thirdParty: filtered = filtered.filter { !$0.isAppleApp }
         }
-        if !searchText.isEmpty {
+        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !term.isEmpty {
             filtered = filtered.filter {
-                $0.name.localizedCaseInsensitiveContains(searchText) ||
-                $0.bundleIdentifier.localizedCaseInsensitiveContains(searchText)
+                $0.name.localizedCaseInsensitiveContains(term) ||
+                $0.bundleIdentifier.localizedCaseInsensitiveContains(term) ||
+                $0.path.path(percentEncoded: false).localizedCaseInsensitiveContains(term)
             }
         }
         return filtered
@@ -261,7 +273,7 @@ struct UninstallerView: View {
                 .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets())
                 .disabled(busy)
-                .help(app.name)
+                .help(app.path.path(percentEncoded: false))
                 .accessibilityAddTraits(selectedApp?.id == app.id ? .isSelected : [])
             }
         }
@@ -269,8 +281,19 @@ struct UninstallerView: View {
         .scrollContentBackground(.hidden)
         .overlay {
             if filteredApps.isEmpty {
-                ContentUnavailableView(L10n.tr("没有找到应用", "No applications found", "Приложений не найдено"),
-                                       systemImage: "magnifyingglass")
+                ContentUnavailableView {
+                    Label(L10n.tr("没有找到应用", "No applications found", "Приложений не найдено"),
+                          systemImage: "magnifyingglass")
+                } actions: {
+                    if !apps.isEmpty {
+                        Button(L10n.tr("显示全部应用", "Show all apps", "Все приложения")) {
+                            filter = .all
+                            searchText = ""
+                        }
+                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                        .disabled(busy)
+                    }
+                }
             }
         }
     }
@@ -433,6 +456,15 @@ struct UninstallerView: View {
         }
     }
 
+    private func refreshApps() {
+        guard canRefresh else { return }
+        // The module stays mounted between sidebar visits. A refreshed app
+        // may have replaced an old bundle at the same path.
+        isLoading = true
+        clearSelection()
+        Task { await loadApps() }
+    }
+
     private func loadApps() async {
         apps = await discovery.discoverApps()
         isLoading = false
@@ -447,7 +479,7 @@ struct UninstallerView: View {
         // Unused Apps listed it) can't select something on a later visit.
         appState.pendingUninstallerAppPath = nil
         guard let match = apps.first(where: {
-            $0.path.path(percentEncoded: false) == path
+            $0.path.path == URL(fileURLWithPath: path).path
         }) else { return }
         selectedApp = match
         loadAssociatedFiles(for: match)

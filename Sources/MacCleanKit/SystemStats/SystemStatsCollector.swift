@@ -1,7 +1,6 @@
 import Foundation
 import IOKit
 import IOKit.ps
-import MacCleanKit
 
 public actor SystemStatsCollector {
     public struct SystemStats: Sendable {
@@ -16,7 +15,7 @@ public actor SystemStatsCollector {
         /// Free space on the startup disk. The collector fills it from
         /// `statfs`; MenuStatsModel adds purgeable space so it matches
         /// System Settings (#281).
-        public internal(set) var diskFree: UInt64
+        public package(set) var diskFree: UInt64
         public let batteryLevel: Double?
         public let batteryHealth: Double?
         public let batteryIsCharging: Bool

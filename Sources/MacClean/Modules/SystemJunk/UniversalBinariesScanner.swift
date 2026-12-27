@@ -1,4 +1,5 @@
 import Foundation
+import os
 import MacCleanKit
 
 /// Walks `.app` bundles under a search root, asks `UniversalBinariesPolicy`
@@ -32,15 +33,12 @@ public enum UniversalBinariesScanner {
         // and (if eligible) walk every Mach-O in the bundle — sequential
         // execution turns a Smart Scan into a multi-minute affair. Fan
         // out via DispatchQueue.concurrentPerform.
-        var results = [FileItem?](repeating: nil, count: apps.count)
-        let lock = NSLock()
+        let results = OSAllocatedUnfairLock(initialState: [FileItem?](repeating: nil, count: apps.count))
         DispatchQueue.concurrentPerform(iterations: apps.count) { i in
             let item = thinnableItem(appURL: apps[i], host: host, policy: policy)
-            lock.lock()
-            results[i] = item
-            lock.unlock()
+            results.withLock { $0[i] = item }
         }
-        return results.compactMap { $0 }
+        return results.withLock { $0 }.compactMap { $0 }
     }
 
     /// Scans every directory macOS actually installs `.app` bundles into —

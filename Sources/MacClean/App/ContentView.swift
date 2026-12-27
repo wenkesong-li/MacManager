@@ -209,7 +209,7 @@ struct ContentView: View {
         case .captures: CapturesView()
         case .clips: ClipsView()
         case .archives: ArchivesView()
-        case .fileBrowser: FileBrowserView()
+        case .fileBrowser: EmptyView() // Presented separately by ManagerStatus.
         case .finderActions: FinderActionsView()
         case .skills:
             SkillsView()
@@ -222,7 +222,7 @@ struct ContentView: View {
         case .trashBins:
             TrashBinsView()
         case .diskHogs:
-            DiskHogsView()
+            DeveloperDataView()
         case .projectJunk:
             ProjectJunkView()
         case .cleanHistory:

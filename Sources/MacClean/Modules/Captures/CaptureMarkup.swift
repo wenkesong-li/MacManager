@@ -3,8 +3,10 @@ import MacCleanKit
 import Observation
 
 enum MarkupTool: String, CaseIterable, Identifiable {
-    case arrow, rectangle, oval, line, pen, highlight, text, number, mosaic, redact, crop, picker
+    case arrow, rectangle, oval, line, pen, highlight, text, number, drop, mosaic, redact, crop, picker
     var id: String { rawValue }
+    var isShape: Bool { self == .rectangle || self == .oval }
+    var isMarker: Bool { self == .number || self == .drop }
     var icon: String {
         switch self {
         case .line: "line.diagonal"
@@ -15,6 +17,7 @@ enum MarkupTool: String, CaseIterable, Identifiable {
         case .highlight: "highlighter"
         case .text: "character.textbox"
         case .number: "1.circle"
+        case .drop: "mappin.circle"
         case .mosaic: "square.grid.3x3.fill"
         case .redact: "rectangle.fill"
         case .crop: "crop"
@@ -32,6 +35,7 @@ enum MarkupTool: String, CaseIterable, Identifiable {
         case .highlight: L10n.tr("高亮", "Highlight")
         case .text: L10n.tr("文字", "Text")
         case .number: L10n.tr("序号", "Step")
+        case .drop: L10n.tr("水滴", "Pin step")
         case .mosaic: L10n.tr("马赛克", "Mosaic")
         case .redact: L10n.tr("遮盖", "Redact")
         case .crop: L10n.tr("裁剪", "Crop")
@@ -39,10 +43,22 @@ enum MarkupTool: String, CaseIterable, Identifiable {
         }
     }
 
+    var sizeTitle: String {
+        switch self {
+        case .text: L10n.tr("字号", "Text size")
+        case .mosaic: L10n.tr("色块大小", "Pixel size")
+        case .number, .drop: L10n.tr("大小", "Size")
+        default: L10n.tr("粗细", "Size")
+        }
+    }
+
     var hint: String {
         switch self {
-        case .text: L10n.tr("点击图片定位文字，输入后回车确认", "Click to place text, type and press Return")
+        case .text: L10n.tr("↩ 确认  ⇧↩ 换行  Esc 取消", "Click to type   ↩ Apply   ⇧↩ New line   Esc Cancel")
         case .number: L10n.tr("点击添加自动递增的序号", "Click to add numbered steps")
+        case .drop: L10n.tr("D 水滴 · 点击编号，拖动调整朝向", "D · Click to number a point or drag to orient")
+        case .oval: L10n.tr("⇧ 正圆", "Hold ⇧ for a circle")
+        case .rectangle: L10n.tr("⇧ 方形", "Hold ⇧ for a square")
         case .crop: L10n.tr("框选保留区域，松开完成裁剪", "Drag to crop the image")
         case .mosaic: L10n.tr("拖出马赛克区域，敏感文字建议用实色遮盖", "Drag to pixelate. Use Redact for sensitive text.")
         case .redact: L10n.tr("拖动以不透明色块覆盖内容", "Drag to cover content with a solid color")
@@ -127,12 +143,26 @@ struct CaptureSwatch: Hashable, Identifiable {
     }
 }
 
+enum MarkupFill: CaseIterable {
+    case outline, solid, mosaic
+
+    var title: String {
+        switch self {
+        case .outline: L10n.tr("描边", "Outline")
+        case .solid: L10n.tr("实色", "Solid")
+        case .mosaic: L10n.tr("马赛克", "Mosaic")
+        }
+    }
+}
+
 struct MarkupStroke {
     let tool: MarkupTool
-    let start: CGPoint
+    var start: CGPoint
     var end: CGPoint
     let color: CaptureSwatch
     let width: CGFloat
+    var fill: MarkupFill = .outline
+    var fontSize: CGFloat = 20
     var points: [CGPoint] = []
     var text = ""
     var rect: CGRect {
@@ -181,53 +211,35 @@ struct MarkupStroke {
             ctx.move(to: start)
             ctx.addLine(to: end)
             ctx.strokePath()
-        case .rectangle: ctx.stroke(rect)
-        case .oval: ctx.strokeEllipse(in: rect)
+        case .rectangle, .oval:
+            if tool == .oval { ctx.addEllipse(in: rect) } else { ctx.addRect(rect) }
+            switch fill {
+            case .outline: ctx.strokePath()
+            case .solid: ctx.fillPath()
+            case .mosaic:
+                ctx.clip()
+                drawMosaic(ctx, source: source)
+            }
         case .pen:
             if points.count < 2 { ctx.fillEllipse(in: CGRect(x: start.x-width/2, y: start.y-width/2, width: width, height: width)) }
             else { ctx.addLines(between: points); ctx.strokePath() }
         case .highlight: ctx.setAlpha(0.38); ctx.fill(rect)
         case .redact: ctx.setShouldAntialias(false); ctx.fill(rect)
         case .mosaic:
-            let rect = self.rect.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
-            guard !rect.isEmpty else { return }
-            let tile = max(5, width * 3.5)
-            let w = max(1, Int(rect.width/tile)), h = max(1, Int(rect.height/tile))
-            guard !rect.isEmpty, let region = source.cropping(to: rect),
-                  let low = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-                ctx.fill(rect)
-                return
-            }
-            low.interpolationQuality = .medium
-            low.draw(region, in: CGRect(x: 0, y: 0, width: w, height: h))
-            guard let image = low.makeImage() else { ctx.fill(rect); return }
-            ctx.setBlendMode(.copy)
-            ctx.interpolationQuality = .none
-            ctx.translateBy(x: rect.minX, y: rect.maxY)
-            ctx.scaleBy(x: 1, y: -1)
-            ctx.draw(image, in: CGRect(origin: .zero, size: rect.size))
-        case .number, .text:
-            let numbered = tool == .number
-            let size = max(13, width * (numbered ? 3.4 : 4.6))
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: size, weight: .bold),
-                .foregroundColor: numbered ? (color.darkInk ? NSColor.black : NSColor.white) : color.color
-            ]
-            let label = NSAttributedString(string: text, attributes: attrs)
-            let bounds = label.size()
-            var p = start
-            if numbered {
-                let r = max(size * 0.85, bounds.width/2 + size * 0.25)
-                ctx.fillEllipse(in: CGRect(x: start.x-r, y: start.y-r, width: 2*r, height: 2*r))
-                p = CGPoint(x: start.x - bounds.width/2, y: start.y - bounds.height/2)
-            } else {
-                p = CGPoint(x: max(0, min(p.x, CGFloat(source.width)-bounds.width)), y: max(0, min(p.y, CGFloat(source.height)-bounds.height)))
-            }
+            drawMosaic(ctx, source: source)
+        case .text:
+            let layout = MarkupTextLayout()
+            layout.configure(self, on: source)
+            layout.storage.setAttributedString(NSAttributedString(string: text, attributes: [
+                .font: layout.font, .foregroundColor: color.color
+            ]))
+            let origin = layout.frame(for: self, on: source).origin
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
-            label.draw(at: p)
+            layout.manager.drawGlyphs(forGlyphRange: layout.manager.glyphRange(for: layout.container), at: origin)
             NSGraphicsContext.restoreGraphicsState()
+        case .number, .drop:
+            drawMarker(ctx, source: source)
         case .crop:
             ctx.setFillColor(NSColor.black.withAlphaComponent(0.55).cgColor)
             ctx.addRect(CGRect(x: 0, y: 0, width: source.width, height: source.height))
@@ -238,5 +250,121 @@ struct MarkupStroke {
             ctx.stroke(rect)
         case .picker: break
         }
+    }
+
+    // Keep the shape clip in the original coordinates when a selection is resized.
+    private func drawMosaic(_ ctx: CGContext, source: CGImage) {
+        let area = rect.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
+        guard !area.isEmpty else { return }
+        let tile = max(4, width)
+        let w = max(1, Int(area.width / tile)), h = max(1, Int(area.height / tile))
+        guard let region = source.cropping(to: area),
+              let low = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            ctx.fill(area)
+            return
+        }
+        low.interpolationQuality = .medium
+        low.draw(region, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let image = low.makeImage() else { ctx.fill(area); return }
+        ctx.setBlendMode(.copy)
+        ctx.interpolationQuality = .none
+        ctx.translateBy(x: area.minX, y: area.maxY)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.draw(image, in: CGRect(origin: .zero, size: area.size))
+    }
+
+    @MainActor
+    private func drawMarker(_ ctx: CGContext, source: CGImage) {
+        let label = NSAttributedString(string: text, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .bold),
+            .foregroundColor: color.darkInk ? NSColor.black : NSColor.white
+        ])
+        let bounds = label.size()
+        let radius = max(fontSize * 0.86, bounds.width / 2 + fontSize * 0.24)
+        let isDrop = tool == .drop
+        let available = CGFloat(min(source.width, source.height))
+        let scale = min(1, available / (radius * (isDrop ? 5 : 2.1)))
+        let r = radius * scale
+        var center = start
+        if isDrop {
+            // The tip stays at the click. Choose the nearest direction with
+            // space for the whole bubble, including near a corner.
+            let dx = end.x - start.x, dy = end.y - start.y
+            let preferred = hypot(dx, dy) > r * 0.25 ? atan2(dy, dx) : -CGFloat.pi / 4
+            let room = CGRect(x: 0, y: 0, width: source.width, height: source.height)
+                .insetBy(dx: r, dy: r)
+            let distance = r * 1.84
+            for index in 0...32 {
+                let turn = CGFloat((index + 1) / 2) * (index.isMultiple(of: 2) ? -1 : 1)
+                let angle = preferred + turn * .pi / 16
+                let candidate = CGPoint(x: start.x + cos(angle) * distance, y: start.y + sin(angle) * distance)
+                if room.contains(candidate) { center = candidate; break }
+            }
+            if center == start {
+                // After re-framing the target may be completely outside the crop.
+                center = CGPoint(x: start.x + cos(preferred) * distance, y: start.y + sin(preferred) * distance)
+            }
+            ctx.saveGState()
+            ctx.translateBy(x: center.x, y: center.y)
+            ctx.rotate(by: atan2(start.y - center.y, start.x - center.x) - .pi / 2)
+            let tangent = asin(r / distance)
+            ctx.move(to: CGPoint(x: 0, y: distance))
+            ctx.addArc(center: .zero, radius: r, startAngle: tangent, endAngle: -.pi - tangent, clockwise: true)
+            ctx.closePath()
+            ctx.setStrokeColor((color.darkInk ? NSColor.black : NSColor.white).withAlphaComponent(0.88).cgColor)
+            ctx.setLineWidth(r * 0.085)
+            ctx.drawPath(using: .fillStroke)
+            ctx.restoreGState()
+        } else {
+            ctx.fillEllipse(in: CGRect(x: center.x-r, y: center.y-r, width: 2*r, height: 2*r))
+        }
+        ctx.translateBy(x: center.x, y: center.y)
+        ctx.scaleBy(x: scale, y: scale)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+        label.draw(at: CGPoint(x: -bounds.width/2, y: -bounds.height/2))
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
+/// Both the live editor and bitmap renderer lay out the same glyphs in source
+/// pixels. Zooming only changes the view transform, never the line breaks.
+@MainActor
+final class MarkupTextLayout {
+    let storage = NSTextStorage()
+    let manager = NSLayoutManager()
+    let container = NSTextContainer()
+    private(set) var font = NSFont.boldSystemFont(ofSize: 13)
+
+    init() {
+        container.lineFragmentPadding = 0
+        container.widthTracksTextView = false
+        container.heightTracksTextView = false
+        storage.addLayoutManager(manager)
+        manager.addTextContainer(container)
+    }
+
+    func configure(_ mark: MarkupStroke, on image: CGImage) {
+        font = NSFont.systemFont(ofSize: mark.fontSize, weight: .bold)
+        let width = CGFloat(image.width)
+        // Near the right edge leave room for a few characters before wrapping.
+        let column = min(width, max(font.pointSize * 5, width - mark.start.x))
+        container.containerSize = CGSize(width: column, height: .greatestFiniteMagnitude)
+    }
+
+    func frame(for mark: MarkupStroke, on image: CGImage) -> CGRect {
+        manager.ensureLayout(for: container)
+        let used = manager.usedRect(for: container)
+        // The union can include the entire column after an explicit newline.
+        // Size the editor to the visible lines so the rest stays clickable.
+        var width: CGFloat = 0
+        manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, line, _, _, _ in
+            width = max(width, ceil(line.maxX))
+        }
+        let height = ceil(max(used.maxY, manager.extraLineFragmentRect.maxY, manager.defaultLineHeight(for: font)))
+        return CGRect(x: max(0, min(mark.start.x, CGFloat(image.width) - width)),
+                      y: max(0, min(mark.start.y, CGFloat(image.height) - height)),
+                      width: width, height: height)
     }
 }

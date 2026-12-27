@@ -3,8 +3,10 @@ import AppKit
 import MacCleanKit
 
 @main
-struct MacCleanMenuApp: App {
-    init() {
+@MainActor
+struct MacCleanMenuApp {
+    static func main() {
+        let app = NSApplication.shared
         AppLanguage.registerDefault(.system)
         // Single-instance enforcement. macOS does NOT auto-deduplicate
         // LSUIElement apps by bundle id the way it does for regular apps,
@@ -35,67 +37,107 @@ struct MacCleanMenuApp: App {
                 exit(0)
             }
         }
+        run(app)
     }
 
-    // Polling runs continuously from launch in MenuStatsModel (started by the
-    // app delegate), NOT from the popover's onAppear (see MenuStatsModel for
-    // why). The App just observes the model and renders it.
-    @NSApplicationDelegateAdaptor(MenuAppDelegate.self) private var appDelegate
-    @State private var model = MenuStatsModel.shared
-    @AppStorage(AppLanguage.defaultsKey, store: SharedAppState.defaults) private var appLanguageRaw = AppLanguage.system.rawValue
-    @AppStorage(MenuBarMetric.defaultsKey, store: SharedAppState.defaults) private var menuBarMetricRaw = MenuBarMetric.diskFree.rawValue
-
-    private var appLanguage: AppLanguage {
-        AppLanguage(rawValue: appLanguageRaw) ?? .fallback
+    private static func run(_ app: NSApplication) {
+        let delegate = MenuAppDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
     }
+}
 
-    /// Menu-bar label icon: an SF Symbol rendered as a template image so
-    /// macOS automatically tints it to match the current menu bar appearance
-    /// (dark in light mode, light in dark mode).
-    private static let labelIcon: NSImage = {
-        let img = Bundle.main.url(forResource: "mark", withExtension: "svg")
-            .flatMap { NSImage(contentsOf: $0) }
-            ?? NSImage(systemSymbolName: "macwindow", accessibilityDescription: MCConstants.appName)!
-        img.size = NSSize(width: 18, height: 18)
-        img.isTemplate = true
-        return img
-    }()
+@MainActor
+final class MenuAppDelegate: NSObject, NSApplicationDelegate {
+    private let dashboard = NSPopover()
+    private var status: MenuStatusItem?
 
-    var body: some Scene {
-        MenuBarExtra {
-            MenuContentView(
-                stats: model.stats,
-                networkSpeed: model.networkSpeed,
-                devices: model.devices,
-                protection: model.protection,
-                tips: model.tips,
-                onDismissTip: { model.dismissTip(id: $0) }
-            )
-            .environment(\.locale, Locale(identifier: appLanguage.localeIdentifier))
-            .environment(\.layoutDirection, appLanguage.isRightToLeft ? .rightToLeft : .leftToRight)
-            .id(appLanguage.rawValue)
-        } label: {
-            HStack(spacing: 4) {
-                Image(nsImage: Self.labelIcon)
-                    .renderingMode(.template)
-                    .foregroundStyle(.primary)
-                if let stats = model.stats,
-                   let value = MenuBarMetric.resolve(menuBarMetricRaw).formattedValue(
-                       diskFree: stats.diskFree,
-                       gpuUsage: stats.gpuUsage,
-                       memoryUsage: stats.memoryTotal > 0
-                           ? Double(stats.memoryUsed) / Double(stats.memoryTotal)
-                           : 0,
-                       batteryTemperature: stats.batteryTemperature,
-                       downloadBytesPerSecond: model.networkSpeed?.bytesInPerSecond,
-                       uploadBytesPerSecond: model.networkSpeed?.bytesOutPerSecond
-                   ) {
-                    Text(value)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                }
-            }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let status = MenuStatusItem(autosaveName: "MacManager.Monitor")
+        self.status = status
+        dashboard.behavior = .transient
+        dashboard.contentViewController = NSHostingController(rootView: MenuDashboard())
+        status.onLeftClick = { [weak self] button in self?.toggleDashboard(button) }
+        status.openModule = { [weak self] id in
+            self?.dashboard.performClose(nil)
+            TipAction.open(moduleID: id)
         }
-        .menuBarExtraStyle(.window)
+        status.onRightClick = { [weak self] button in self?.showTools(button) }
+        status.allowsPreview = { [weak self] in self?.dashboard.isShown == false }
+        status.onTrashAction = { MonitorActions.openTrash($0) }
+        status.start { stats, speed in
+            MenuStatsModel.shared.update(stats: stats, networkSpeed: speed)
+        }
+    }
+
+    private func toggleDashboard(_ sender: NSStatusBarButton) {
+        status?.dismissPreview()
+        if dashboard.isShown { dashboard.performClose(nil) }
+        else { dashboard.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY) }
+    }
+
+    private func showTools(_ button: NSStatusBarButton) {
+        status?.dismissPreview()
+        if dashboard.isShown { dashboard.performClose(nil) }
+        let menu = NSMenu()
+        func add(_ title: String, _ symbol: String, _ module: String? = nil) {
+            let item = menu.addItem(withTitle: title, action: #selector(selectTool(_:)), keyEquivalent: "")
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.representedObject = module
+            item.target = self
+        }
+        add(L10n.tr("打开 Mac Manager", "Open Mac Manager"), "macwindow")
+        menu.addItem(.separator())
+        for tool in MonitorActions.tools { add(tool.title, tool.icon, tool.deepLinkID) }
+        add(L10n.tr("废纸篓", "Trash"), "trash", "trash-bins")
+        menu.addItem(.separator())
+        add(L10n.tr("设置…", "Settings…"), "gearshape", "settings")
+        add(L10n.tr("退出监视器", "Quit Monitor", "Закрыть виджет"), "power", "quit")
+        let y = button.isFlipped ? button.bounds.maxY + 4 : button.bounds.minY - 4
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: y), in: button)
+    }
+
+    @objc private func selectTool(_ sender: NSMenuItem) {
+        let id = sender.representedObject as? String
+        if id == "quit" { MonitorActions.quit() }
+        else { TipAction.open(moduleID: id) }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { status?.remove() }
+}
+
+@MainActor
+private enum MonitorActions {
+    static var tools: [SidebarItem] { SidebarSection.utilities.items }
+
+    static func openTrash(_ action: MenuStatusItem.TrashAction) {
+        // Only the main app can present the confirmation and perform the operation.
+        TipAction.open(moduleID: action == .empty ? "confirm-local-trash" : "trash-bins")
+    }
+
+    static func quit() {
+        MenuBarKeepAlive.setUserQuit(true, defaults: SharedAppState.defaults)
+        NSApplication.shared.terminate(nil)
+    }
+}
+
+private struct MenuDashboard: View {
+    private let model = MenuStatsModel.shared
+    @AppStorage(AppLanguage.defaultsKey, store: SharedAppState.defaults) private var language = AppLanguage.system.rawValue
+
+    var body: some View {
+        let language = AppLanguage(rawValue: language) ?? .fallback
+        MenuContentView(
+            stats: model.stats,
+            networkSpeed: model.networkSpeed,
+            devices: model.devices,
+            protection: model.protection,
+            tips: model.tips,
+            onDismissTip: { model.dismissTip(id: $0) }
+        )
+        .environment(\.locale, Locale(identifier: language.localeIdentifier))
+        .environment(\.layoutDirection, language.isRightToLeft ? .rightToLeft : .leftToRight)
+        .id(language.rawValue)
     }
 }
 
@@ -122,6 +164,7 @@ enum MenuPalette {
 // MARK: - Popover
 
 struct MenuContentView: View {
+    @State private var editing = false
     let stats: SystemStatsCollector.SystemStats?
     let networkSpeed: NetworkSpeedMonitor.NetworkSpeed?
     let devices: ConnectedDevices?
@@ -137,19 +180,36 @@ struct MenuContentView: View {
 
             VStack(spacing: 12) {
                 header
-                quickTools
-                if let stats {
-                    statGrid(stats)
-                    networkCard(stats)
-                    if !tips.isEmpty { recommendationsCard }
-                    if let p = protection { protectionCard(p) }
-                    if let d = devices, d.hasAny { devicesCard(d) }
+                if editing {
+                    MenuToolEditor { editing = false }
+                        .frame(height: 429)
                 } else {
-                    ProgressView().controlSize(.small).tint(.white)
-                        .frame(height: 100)
+                    MenuShortcutShelf(edit: { editing = true }, open: { TipAction.open(moduleID: $0) })
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            LocalTrashRow { MonitorActions.openTrash($0) }
+                                .environment(\.colorScheme, .dark)
+                                .padding(10).glassCard()
+                                .onAppear { LocalTrashStatus.shared.beginObserving() }
+                                .onDisappear { LocalTrashStatus.shared.endObserving() }
+                            if let stats {
+                                statGrid(stats)
+                                networkCard(stats)
+                                if !tips.isEmpty { recommendationsCard }
+                                if let p = protection { protectionCard(p) }
+                                if let d = devices, d.hasAny { devicesCard(d) }
+                            } else {
+                                ProgressView().controlSize(.small).tint(.white)
+                                    .frame(height: 100)
+                            }
+                        }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: max(190, min(470, (NSScreen.main?.visibleFrame.height ?? 800) - 350)))
+                    footer
                 }
-                footer
             }
+            .environment(\.colorScheme, .dark)
             .padding(14)
         }
         .frame(width: 340)
@@ -175,36 +235,10 @@ struct MenuContentView: View {
         }
     }
 
-    private var quickTools: some View {
-        HStack(spacing: 6) {
-            quickLink("menu-bar", "menubar.rectangle", L10n.tr("菜单栏", "Menu Bar"))
-            quickLink("captures", "camera.viewfinder", L10n.tr("截图", "Capture"))
-            quickLink("clips", "doc.on.clipboard", L10n.tr("剪贴板", "Clipboard"))
-            quickLink("archives", "archivebox", L10n.tr("压缩", "Archives"))
-            quickLink("keep-awake", "cup.and.saucer", L10n.tr("唤醒", "Awake"))
-            quickLink("file-browser", "folder", L10n.tr("访达", "Files"))
-            quickLink("finder-actions", "cursorarrow.click.2", L10n.tr("右键", "Menu"))
-        }
-    }
-
-    private func quickLink(_ id: String, _ symbol: String, _ title: String) -> some View {
-        Button { TipAction.open(moduleID: id) } label: {
-            VStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 15)).frame(height: 18)
-                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 8)
-            .foregroundStyle(MenuPalette.textPrimary)
-            .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
     // MARK: Stat grid (rings)
 
     private func statGrid(_ s: SystemStatsCollector.SystemStats) -> some View {
-        let diskUsed = s.diskTotal > 0 ? Double(s.diskTotal - s.diskFree) / Double(s.diskTotal) : 0
+        let diskUsed = DiskUsage(total: s.diskTotal, free: s.diskFree).usedFraction
         return LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
             ringCard(icon: "cpu", label: "CPU",
                      value: s.cpuUsage, center: "\(Int((s.cpuUsage*100).rounded()))%",
@@ -401,8 +435,7 @@ struct MenuContentView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Button {
-                MenuBarKeepAlive.setUserQuit(true, defaults: SharedAppState.defaults)
-                NSApplication.shared.terminate(nil)
+                MonitorActions.quit()
             } label: {
                 Image(systemName: "power").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 34, height: 32)

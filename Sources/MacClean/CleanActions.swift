@@ -21,6 +21,12 @@ import MacCleanKit
 /// the bug from coming back, and `CleanActionsTests` for the behavioral
 /// verification that the engine actually moves files.
 public enum CleanActions {
+    static func emptyLocalTrash(_ plan: LocalTrashPlan, engine: CleaningEngine) async throws -> Int {
+        let activity = try await AppOperationActivity.shared.begin()
+        defer { AppOperationActivity.shared.end(activity) }
+        return try await engine.emptyLocalTrash(plan)
+    }
+
 
     /// Execute a user-initiated Clean operation against the given engine.
     /// Used by views that display `[ScanResult]` with per-item selection.

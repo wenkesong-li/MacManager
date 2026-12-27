@@ -142,6 +142,7 @@ final class DesktopTools: NSObject {
     @objc private func clicked(_ button: NSStatusBarButton) {
         hover?.cancel()
         let event = NSApp.currentEvent
+        guard event?.modifierFlags.contains(.command) != true else { return }
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
             showOptions(on: button)
         } else if MenuVisibility.native {

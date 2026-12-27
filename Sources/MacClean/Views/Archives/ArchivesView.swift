@@ -87,8 +87,8 @@ struct ArchivesView: View {
             .contentShape(Rectangle())
             .dropDestination(for: URL.self) { urls, _ in
                 guard progress == nil, !urls.isEmpty, urls.allSatisfy(\.isFileURL) else { return false }
-                if !ready || output != nil { extracting = urls.allSatisfy(ArchiveFormat.recognizes) }
-                accept(urls)
+                if !ready || output != nil { startSelection(urls) }
+                else { accept(urls) }
                 return true
             } isTargeted: { targeted = $0 }
             if ready && progress == nil && output == nil { destination }
@@ -98,8 +98,7 @@ struct ArchivesView: View {
             guard let extract = appState.archivePickerRequest else { return }
             appState.archivePickerRequest = nil
             guard progress == nil, NSApp.modalWindow == nil else { return }
-            extracting = extract
-            choose()
+            choose(newJobExtracting: extract)
         }
         .task(id: appState.incomingFiles) {
             guard !appState.incomingFiles.isEmpty else { return }
@@ -110,9 +109,7 @@ struct ArchivesView: View {
                 error = L10n.tr("请等待当前任务完成后重新选择文件。", "Wait for the current job to finish and select the files again.")
                 return
             }
-            extracting = urls.allSatisfy(ArchiveFormat.recognizes)
-            if extracting { clearExtraction() }
-            accept(urls)
+            startSelection(urls)
         }
         .sheet(item: $passwordPrompt) { prompt in
             ArchivePasswordView(creating: prompt == .create, batch: prompt.isBatch) { password in
@@ -408,15 +405,20 @@ struct ArchivesView: View {
     private func abbreviated(_ url: URL) -> String { (url.path as NSString).abbreviatingWithTildeInPath }
     private func reveal(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
 
-    private func choose() {
+    private func choose(newJobExtracting: Bool? = nil) {
+        // A global shortcut starts a new job. Do not change the current
+        // mode, output or queue if the user dismisses the picker.
+        let shouldExtract = newJobExtracting ?? extracting
         let panel = NSOpenPanel()
-        panel.canChooseDirectories = !extracting
+        panel.canChooseDirectories = !shouldExtract
         panel.allowsMultipleSelection = true
         panel.resolvesAliases = false
-        if extracting {
+        if shouldExtract {
             panel.allowedContentTypes = (ArchiveFormat.extensions + ["gz", "bz2", "xz"]).compactMap { UTType(filenameExtension: $0) }
         }
-        if panel.runModal() == .OK { accept(panel.urls) }
+        guard panel.runModal() == .OK, !panel.urls.isEmpty, progress == nil else { return }
+        if let newJobExtracting { startSelection(panel.urls, extracting: newJobExtracting) }
+        else { accept(panel.urls) }
     }
 
     private func chooseFolder() {
@@ -447,6 +449,15 @@ struct ArchivesView: View {
         batch = []
         sharedPassword = false
         resetOutput()
+    }
+
+    // Finder services and File Browser actions start a new selection. A
+    // previously hidden compression queue must not leak into the new archive.
+    private func startSelection(_ urls: [URL], extracting requestedMode: Bool? = nil) {
+        extracting = requestedMode ?? urls.allSatisfy(ArchiveFormat.recognizes)
+        if extracting { clearExtraction() }
+        else { sources.removeAll(); resetOutput() }
+        accept(urls)
     }
 
     private func accept(_ urls: [URL]) {

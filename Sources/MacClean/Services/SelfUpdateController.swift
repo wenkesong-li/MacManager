@@ -29,6 +29,7 @@ final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
 
     @ObservationIgnored private let configuration: SelfUpdateConfiguration?
     @ObservationIgnored private var updater: SPUUpdater?
+    @ObservationIgnored private var updateDriver: SelfUpdateUserDriver?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var started = false
     @ObservationIgnored private var installationState = SelfUpdateInstallationState()
@@ -65,6 +66,7 @@ final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
             defaults.set(existing, forKey: "SUEnableAutomaticChecks")
         }
         let userDriver = SelfUpdateUserDriver(hostBundle: .main, delegate: nil)
+        updateDriver = userDriver
         userDriver.updatePrepared = { [weak self] in self?.installationState.prepared() }
         let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main,
                                  userDriver: userDriver, delegate: self)
@@ -180,6 +182,7 @@ final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
 
     func updater(_ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice,
                  forUpdate updateItem: SUAppcastItem, state: SPUUserUpdateState) {
+        updateDriver?.installApproved = choice == .install
         if choice == .skip {
             installationState.skipped()
             cancelInstallationPreparation()
@@ -188,7 +191,15 @@ final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
         }
     }
 
+    func updater(_ updater: SPUUpdater, didDownloadUpdate item: SUAppcastItem) {
+        // The UI reports this only after relaunch into the matching build. A
+        // fallback download replaces the delta record with the full archive.
+        UserDefaults.standard.set(["build": item.versionString, "delta": item.isDeltaUpdate,
+                                   "bytes": item.contentLength], forKey: "signedUpdateDownload")
+    }
+
     func updater(_ updater: SPUUpdater, didAbortWithError error: any Error) {
+        updateDriver?.installApproved = false
         lastError = error.localizedDescription
         let failure = error as NSError
         let installerErrors = Set([
@@ -211,6 +222,7 @@ final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
 
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck,
                  error: (any Error)?) {
+        updateDriver?.installApproved = false
         refreshState()
     }
 

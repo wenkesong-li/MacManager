@@ -450,6 +450,19 @@ public actor CleaningEngine {
         return false
     }
 
+    /// Never recursively remove a folder that could have acquired new
+    /// contents while the confirmation was on screen.
+    func emptyLocalTrash(_ plan: LocalTrashPlan) throws -> Int {
+        do {
+            let removed = try plan.empty()
+            appendLogLine("[EMPTY LOCAL TRASH] \(removed)/\(plan.count) top-level items")
+            return removed
+        } catch {
+            logError(path: MCConstants.userTrash, reason: error.localizedDescription)
+            throw error
+        }
+    }
+
     private nonisolated func logOperation(path: URL, size: UInt64, dryRun: Bool) {
         let sizeStr = ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
         let prefix = dryRun ? "[DRY-RUN]" : "[REMOVED]"

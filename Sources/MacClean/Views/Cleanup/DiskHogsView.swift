@@ -9,7 +9,7 @@ struct DiskHogsView: View {
     @State private var runtimes: [SimulatorRuntime] = []
     @State private var selectedSim: Set<String> = SimulatorInventory.defaultSelection
     @State private var isLoading = true
-    @State private var isWorking = false
+    @Binding var isWorking: Bool
     @State private var statusLines: [String] = []
     @State private var confirmingPrune = false
     @State private var confirmingDelete = false
@@ -27,7 +27,7 @@ struct DiskHogsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                ToolHeader(item: .diskHogs, subtitle: DiskHogsText.subtitle)
+                Text(L10n.tr("Docker 和 Xcode 模拟器", "Docker & Xcode simulators")).font(.headline)
                 Spacer()
                 if isWorking { ProgressView().controlSize(.small) }
                 Button {
@@ -38,8 +38,7 @@ struct DiskHogsView: View {
                 .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading || isWorking)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 16)
+            .padding(.bottom, 10)
 
             Group {
                 if isLoading {
@@ -76,8 +75,7 @@ struct DiskHogsView: View {
                 }
             }
             .toolSurface()
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
+
         }
         .task { await reload() }
         .onDisappear {

@@ -4,12 +4,12 @@ import MacCleanKit
 import SwiftUI
 
 enum DesktopShortcut: Hashable, Identifiable, Sendable {
-    case main, clips, skip, capture, screen, window, ocr, pin, menu, theme
+    case main, clips, skip, capture, screen, window, captureApp, ocr, pin, menu, theme
     case annotate, direct, palette, pickColor, pinBoard, editBoard
     case recordRegion, recordWindow, recordScreen, pauseRecord, stopRecord, shelf, focusMenu, awake
     case compress, extract, scan, clean, page(SidebarItem)
 
-    static let actions: [Self] = [.capture, .screen, .window, .annotate, .direct, .ocr, .pin, .pinBoard, .editBoard, .pickColor, .palette, .clips, .skip, .menu,
+    static let actions: [Self] = [.capture, .screen, .window, .captureApp, .annotate, .direct, .ocr, .pin, .pinBoard, .editBoard, .pickColor, .palette, .clips, .skip, .menu,
                                   .recordRegion, .recordWindow, .recordScreen, .pauseRecord, .stopRecord, .shelf, .focusMenu, .awake,
                                   .compress, .extract, .main, .theme, .scan, .clean]
     static let all = actions + SidebarItem.allCases.map(Self.page)
@@ -30,6 +30,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         case .capture: "region"
         case .screen: "screen"
         case .window: "window"
+        case .captureApp: "capture-app"
         case .ocr: "ocr"
         case .annotate: "annotate"
         case .direct: "direct"
@@ -64,6 +65,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         case .capture: L10n.tr("区域截图", "Capture selection")
         case .screen: L10n.tr("全屏截图", "Capture screen")
         case .window: L10n.tr("窗口截图", "Capture window")
+        case .captureApp: L10n.tr("截取本应用窗口", "Capture Mac Manager window")
         case .ocr: L10n.tr("框选文字", "Recognize text")
         case .annotate: L10n.tr("区域截图并标注", "Capture and annotate")
         case .direct: L10n.tr("直接区域截图", "Quick selection")
@@ -98,6 +100,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         case .capture: "viewfinder"
         case .screen: "display"
         case .window: "macwindow.on.rectangle"
+        case .captureApp: "macwindow"
         case .ocr: "text.viewfinder"
         case .annotate: "pencil.tip"
         case .direct: "bolt"
@@ -135,6 +138,10 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
     }
 
     var standard: ShortcutPreference {
+        if self == .stopRecord {
+            return .init(binding: .init(keyCode: UInt32(kVK_ANSI_S), modifiers: UInt32(controlKey | optionKey | cmdKey)),
+                         enabled: true, global: true)
+        }
         if let legacy {
             return .init(binding: .init(keyCode: UInt32(legacy.code), modifiers: UInt32(controlKey | optionKey)),
                          enabled: false, global: true)
@@ -171,6 +178,7 @@ final class ShortcutCenter {
     @ObservationIgnored private var keys: [DesktopShortcut: EventHotKeyRef] = [:]
     @ObservationIgnored private var handler: EventHandlerRef?
     private var recording: DesktopShortcut?
+    private var stopNeeded = false
     private let unavailable = L10n.tr("快捷键已被占用，请尝试其他组合。", "Shortcut unavailable. Try another combination.")
 
     private init() {
@@ -266,6 +274,7 @@ final class ShortcutCenter {
         } else {
             unregister(action)
         }
+        if action == .stopRecord && !stopNeeded { unregister(action) }
         preferences[action.id] = value
         if let data = try? JSONEncoder().encode(preferences) {
             UserDefaults.standard.set(data, forKey: Self.preferenceKey)
@@ -286,13 +295,27 @@ final class ShortcutCenter {
         }
     }
 
+    // A stop key should never consume another app's shortcut while idle.
+    func enableRecordingStop(_ enabled: Bool) {
+        stopNeeded = enabled
+        guard enabled else { unregister(.stopRecord); return }
+        let value = preference(.stopRecord)
+        guard recording == nil, value.enabled, value.global, let binding = value.binding else { return }
+        guard binding.isValid, !Self.reserved(binding), install(.stopRecord, binding: binding) else {
+            problems[.stopRecord] = unavailable
+            return
+        }
+        problems[.stopRecord] = nil
+    }
+
     private func resume() {
-        for action in DesktopShortcut.all {
+        for action in DesktopShortcut.all where action != .stopRecord {
             let value = preference(action)
             guard value.global, value.enabled, let binding = value.binding, binding.isValid else { continue }
             if !install(action, binding: binding) { problems[action] = unavailable }
             else if problems[action] == unavailable { problems[action] = nil }
         }
+        if stopNeeded { enableRecordingStop(true) }
     }
 
     private func install(_ action: DesktopShortcut, binding: ShortcutBinding) -> Bool {
@@ -332,12 +355,13 @@ final class ShortcutCenter {
         case .shelf: MenuShelf.shared.toggle()
         case .focusMenu: DesktopTools.shared.toggleFocus()
         case .awake: KeepAwake.shared.toggle()
-        case .screen: CaptureManager.shared.capture(.screen)
-        case .window: CaptureManager.shared.capture(.window)
-        case .capture: CaptureManager.shared.capture(.region)
-        case .ocr: CaptureManager.shared.recognize()
-        case .annotate: CaptureManager.shared.capture(.region, edit: true)
-        case .direct: CaptureManager.shared.capture(.region, edit: false)
+        case .screen: CaptureManager.shared.capture(.screen, fromShortcut: true)
+        case .window: CaptureManager.shared.capture(.window, fromShortcut: true)
+        case .captureApp: CaptureManager.shared.captureAppWindow()
+        case .capture: CaptureManager.shared.capture(.region, fromShortcut: true)
+        case .ocr: CaptureManager.shared.recognize(fromShortcut: true)
+        case .annotate: CaptureManager.shared.capture(.region, edit: true, fromShortcut: true)
+        case .direct: CaptureManager.shared.capture(.region, edit: false, fromShortcut: true)
         case .palette: CaptureManager.shared.palette()
         case .pickColor: CaptureColors.shared.pick()
         case .editBoard: CaptureManager.shared.editClipboard()

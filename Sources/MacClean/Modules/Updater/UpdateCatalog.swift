@@ -52,6 +52,7 @@ enum UpdateCatalog {
               let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
               !rows.isEmpty else { return nil }
         let managed = caskroomLinks()
+        let paths = Dictionary(apps.map { ($0.path.path, $0.path) }, uniquingKeysWith: { first, _ in first })
         let names = Dictionary(grouping: apps) { $0.path.lastPathComponent.lowercased() }
         let ids = Dictionary(grouping: apps, by: \.bundleIdentifier)
         var matches: [URL: [Entry]] = [:]
@@ -61,7 +62,7 @@ enum UpdateCatalog {
                   let artifacts = row["artifacts"] as? [[String: Any]],
                   (row["disabled"] as? Bool) != true else { continue }
             let homepage = (row["homepage"] as? String).flatMap(URL.init(string:))
-            if let path = managed[token] {
+            if let managedPath = managed[token], let path = paths[managedPath.path] {
                 matches[path] = [Entry(token: token, version: version, homepage: homepage, managed: true)]
                 continue
             }

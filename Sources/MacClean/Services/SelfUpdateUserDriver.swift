@@ -6,9 +6,16 @@ import Sparkle
 @MainActor
 final class SelfUpdateUserDriver: SPUStandardUserDriver {
     var updatePrepared: (() -> Void)?
+    var installApproved = false
 
     override func showReadyToInstallAndRelaunch() async -> SPUUserUpdateChoice {
         updatePrepared?()
+        // Only an explicit Install click in this update cycle can authorize
+        // immediate relaunch. Background downloads still show the standard UI.
+        if installApproved {
+            installApproved = false
+            return .install
+        }
         return await super.showReadyToInstallAndRelaunch()
     }
 

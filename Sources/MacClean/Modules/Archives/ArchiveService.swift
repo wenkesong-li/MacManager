@@ -162,9 +162,20 @@ enum ArchiveService {
         if progress.isCancelled || Task.isCancelled { throw CancellationError() }
     }
 
+    // Foundation shortens /private/tmp and /private/var back to aliases.
+    // O_NOFOLLOW_ANY rejects those paths. Resolve only the chosen directory,
+    // keeping each source leaf subject to the original no-link checks.
+    private static func physicalDirectory(_ directory: URL) throws -> URL {
+        guard directory.isFileURL, !directory.path.contains("\0") else { throw ArchiveIssue.unsafe }
+        guard let path = realpath(directory.path, nil) else { throw ArchiveIssue.io(directory) }
+        defer { free(path) }
+        guard let resolved = String(validatingCString: path) else { throw ArchiveIssue.unsafe }
+        return URL(fileURLWithPath: resolved, isDirectory: true)
+    }
+
     private static func sourceURL(_ url: URL) throws -> URL {
         guard url.isFileURL, !url.lastPathComponent.isEmpty, url.lastPathComponent != "/" else { throw ArchiveIssue.unsafe }
-        return url.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent(url.lastPathComponent)
+        return try physicalDirectory(url.deletingLastPathComponent()).appendingPathComponent(url.lastPathComponent)
     }
 
     private static func openFile(_ url: URL) throws -> (Int32, ArchiveSignature) {
@@ -239,7 +250,7 @@ enum ArchiveService {
             progress.addChild(packing, withPendingUnitCount: 7)
         }
         packing.totalUnitCount = plan.bytes + Int64(plan.inputs.count)
-        let temp = folder.resolvingSymlinksInPath().appendingPathComponent(".manager-" + UUID().uuidString)
+        let temp = try physicalDirectory(folder).appendingPathComponent(".manager-" + UUID().uuidString)
         let fd = try outputFile(temp)
         defer { close(fd); try? FileManager.default.removeItem(at: temp) }
         guard let writer = archive_write_new() else { throw ArchiveIssue.invalid }
@@ -388,7 +399,7 @@ enum ArchiveService {
         if password == nil && items.contains(where: \.encrypted) { throw ArchiveIssue.password }
         let bytes = items.reduce(Int64(0)) { $0 + $1.size }
         progress.totalUnitCount = bytes + Int64(items.count)
-        let base = folder.resolvingSymlinksInPath()
+        let base = try physicalDirectory(folder)
         if let free = try base.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity, bytes > free {
             throw ArchiveIssue(L10n.tr("目标磁盘空间不足。", "Not enough free space at the destination."))
         }

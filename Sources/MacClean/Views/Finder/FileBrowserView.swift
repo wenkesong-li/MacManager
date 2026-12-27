@@ -6,19 +6,23 @@ import SwiftUI
 struct FileBrowserView: View {
     @Bindable private var workspace = FileWorkspace.shared
     @Bindable private var dock = FinderDock.shared
-    @Environment(\.moduleIsSelected) private var visible
     @State private var details = false
 
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                ToolHeader(item: .fileBrowser, subtitle: L10n.tr("双击打开 · 空格预览 · 拖动跨栏复制", "Double-click to open · Space to preview · Drag to copy"))
                 Picker(L10n.tr("窗格布局", "Pane layout"), selection: $workspace.layout) {
                     ForEach([1,2,4], id: \.self) { n in
                         Image(systemName: n == 1 ? "rectangle" : n == 2 ? "rectangle.split.2x1" : "square.grid.2x2")
                             .accessibilityLabel(L10n.tr("\(n) 个窗格", "\(n) panes")).tag(n)
                     }
                 }.labelsHidden().pickerStyle(.segmented).frame(width: 114)
+                ViewThatFits(in: .horizontal) {
+                    Text(L10n.tr("双击打开 · 空格预览 · 拖动跨栏复制", "Double-click to open · Space to preview · Drag to copy"))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize()
+                    EmptyView()
+                }
+                Spacer(minLength: 4)
                 Toggle(L10n.tr("程序坞入口", "Dock icon"), isOn: Binding(
                     get: { dock.enabled }, set: { dock.setEnabled($0) }
                 ))
@@ -27,7 +31,7 @@ struct FileBrowserView: View {
                 .disabled(dock.busy)
                 .help(L10n.tr("Mac Manager 运行时，在程序坞显示独立的访达增强入口。",
                               "Show a separate File Browser icon in the Dock while Mac Manager runs."))
-                ShortcutSettingsLink()
+                ShortcutSettingsLink(source: .fileBrowser)
                 Button { ManagerStatus.shared.open(.finderActions) } label: {
                     Label(L10n.tr("右键管理", "Actions"), systemImage: "cursorarrow.click.2")
                 }.buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -58,8 +62,7 @@ struct FileBrowserView: View {
                     if picker.runModal() == .OK, let folder = picker.url { workspace.active.navigate(folder) }
                 } label: { Label(L10n.tr("打开", "Open"), systemImage: "folder") }
                 Menu {
-                    Button(L10n.tr("新建文件夹", "New folder")) { create(.folder) }
-                    Button(L10n.tr("新建文本文件", "New text file")) { create(.text) }
+                    creationItems(in: workspace.active)
                     Button(L10n.tr("新建标签页", "New tab")) { workspace.active.navigate(workspace.active.folder,tab: true) }
                 } label: { Label(L10n.tr("新建", "New"), systemImage: "plus") }
                 Spacer(minLength: 0)
@@ -92,15 +95,9 @@ struct FileBrowserView: View {
                 }.font(.callout)
             }
         }
-        .padding(18)
-        .onChange(of: visible, initial: true) { _, active in workspace.visible = active }
-        .onDisappear { workspace.visible = false }
+        .padding(14)
         .quickLookPreview($workspace.preview)
         .sheet(item: $workspace.request) { request in BrowserConfirmation(action: request) }
-    }
-
-    private func create(_ type: FileRequest.Action) {
-        workspace.request = FileRequest(action: type, urls: [], destination: workspace.active.folder)
     }
 
     private func pane(_ index: Int) -> some View {
@@ -119,6 +116,18 @@ struct FileBrowserView: View {
                   systemImage: type == .copy ? "doc.on.doc" : "arrow.right.square")
         }.disabled(workspace.active.selected.isEmpty)
     }
+}
+
+@MainActor @ViewBuilder
+private func creationItems(in pane: FilePane) -> some View {
+    let workspace = FileWorkspace.shared
+    let create: (FileRequest.Action) -> Void = { action in
+        guard !workspace.busy else { return }
+        workspace.focused = pane.id
+        workspace.request = FileRequest(action: action, urls: [], destination: pane.folder)
+    }
+    Button(L10n.tr("新建文件夹", "New folder")) { create(.folder) }
+    Button(L10n.tr("新建文本文件", "New text file")) { create(.text) }
 }
 
 @MainActor @ViewBuilder
@@ -177,7 +186,15 @@ private struct BrowserPane: View {
             }
             .listStyle(.plain).scrollContentBackground(.hidden)
             .contextMenu(forSelectionType: URL.self) { selected in
-                context(Array(selected))
+                if selected.isEmpty {
+                    folderContext
+                } else {
+                    // Keep multi-item commands in the visible sort order.
+                    let urls = selected.count == 1 ? Array(selected) : files.compactMap {
+                        selected.contains($0.id) ? $0.id : nil
+                    }
+                    context(urls)
+                }
             } primaryAction: { urls in if let first = urls.first { pane.open(first) } }
             .onChange(of: pane.selection) { _, selected in if !selected.isEmpty { workspace.focused = pane.id } }
             .onKeyPress(.return) {
@@ -193,7 +210,7 @@ private struct BrowserPane: View {
                 return .handled
             }
             .overlay {
-                if pane.loading && files.isEmpty { ProgressView().controlSize(.small) }
+                if pane.loading && files.isEmpty { ProgressView().controlSize(.small).allowsHitTesting(false) }
                 else if files.isEmpty {
                     Text(pane.error.isEmpty ? (pane.query.isEmpty ? L10n.tr("空文件夹", "Empty folder") : L10n.tr("未找到文件", "No matches")) : pane.error)
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(8).allowsHitTesting(false)
@@ -211,17 +228,32 @@ private struct BrowserPane: View {
     }
 
     private var tabs: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 3) {
-                ForEach(Array(pane.tabs.enumerated()), id: \.element.id) { i, tab in
-                    HStack(spacing: 4) {
-                        Button(tab.location.lastPathComponent) { pane.selectTab(i) }
-                            .lineLimit(1).frame(maxWidth: 90)
-                        iconButton("xmark", L10n.tr("关闭标签", "Close tab")) { pane.closeTab(i) }
-                    }.buttonStyle(.plain).font(.caption).padding(.leading, 6)
-                        .background(Color.indigo.opacity(i == pane.index ? 0.18 : 0.03),in:RoundedRectangle(cornerRadius: 6))
-                }
-            }.padding(.horizontal, 9).padding(.bottom, 5)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 3) {
+                    ForEach(Array(pane.tabs.enumerated()), id: \.element.id) { i, tab in
+                        HStack(spacing: 4) {
+                            Button {
+                                if i != pane.index { pane.selectTab(i) }
+                            } label: {
+                                Text(verbatim: tab.location.lastPathComponent)
+                                    .lineLimit(1).truncationMode(.middle)
+                                    .frame(maxWidth: 110, minHeight: 24)
+                                    .contentShape(Rectangle())
+                            }
+                            .help(tab.location.path)
+                            .accessibilityAddTraits(i == pane.index ? .isSelected : [])
+                            iconButton("xmark", L10n.tr("关闭标签", "Close tab")) { pane.closeTab(i) }
+                        }
+                        .buttonStyle(.plain).font(.caption).padding(.leading, 6)
+                        .background(Color.indigo.opacity(i == pane.index ? 0.18 : 0.03), in: RoundedRectangle(cornerRadius: 6))
+                        .id(tab.id)
+                    }
+                }.padding(.horizontal, 9).padding(.bottom, 5)
+            }
+            .onChange(of: pane.tabs[pane.index].id, initial: true) { _, activeID in
+                proxy.scrollTo(activeID)
+            }
         }
     }
 
@@ -240,8 +272,7 @@ private struct BrowserPane: View {
                     Button(url.path) { pane.navigate(url) }
                 }
                 Divider()
-                Button(L10n.tr("复制当前路径", "Copy folder path")) { copyPaths([pane.folder]) }
-                Button(L10n.tr("在访达中打开", "Open in Finder")) { NSWorkspace.shared.open(pane.folder) }
+                folderLinks
             } label: {
                 Text(pane.folder.path == "/" ? "/" : pane.folder.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     .fontWeight(.medium)
@@ -286,14 +317,29 @@ private struct BrowserPane: View {
         }.padding(.horizontal,10).frame(height: 34)
     }
 
-    private func copyPaths(_ urls: [URL]) {
+    private func copyLines(_ lines: [String]) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(urls.map(\.path).joined(separator: "\n"), forType: .string)
+        NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
     }
 
     private func openTerminal(_ folder: URL) {
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
         NSWorkspace.shared.open([folder],withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    @ViewBuilder private var folderLinks: some View {
+        Button(L10n.tr("复制当前路径", "Copy folder path")) { copyLines([pane.folder.path]) }
+        Button(L10n.tr("在访达中打开", "Open in Finder")) { NSWorkspace.shared.open(pane.folder) }
+    }
+
+    @ViewBuilder private var folderContext: some View {
+        creationItems(in: pane).disabled(workspace.busy)
+        Divider()
+        folderLinks
+        Button(L10n.tr("在终端中打开", "Open in Terminal")) { openTerminal(pane.folder) }
+        Divider()
+        Toggle(L10n.tr("显示隐藏文件", "Show hidden files"), isOn: $pane.hidden)
+        Button(L10n.tr("刷新", "Refresh")) { pane.reload() }
     }
 
     @ViewBuilder private func context(_ urls: [URL]) -> some View {
@@ -306,20 +352,24 @@ private struct BrowserPane: View {
             }
             Button(L10n.tr("在访达中显示", "Reveal in Finder")) { NSWorkspace.shared.activateFileViewerSelecting(urls) }
             Divider()
-            Button(L10n.tr("复制路径", "Copy paths")) { copyPaths(urls) }
+            Button(L10n.tr("复制文件名", "Copy file names")) { copyLines(urls.map(\.lastPathComponent)) }
+            Button(L10n.tr("复制路径", "Copy paths")) { copyLines(urls.map(\.path)) }
             Menu(L10n.tr("复制到", "Copy to")) { destinationMenu(.copy, from: pane, urls: urls) }
+                .disabled(workspace.busy)
             Menu(L10n.tr("移动到", "Move to")) { destinationMenu(.move, from: pane, urls: urls) }
+                .disabled(workspace.busy)
             if urls.count == 1 {
                 Button(L10n.tr("重命名", "Rename")) { workspace.request = FileRequest(action: .rename, urls: urls, destination: pane.folder) }
+                    .disabled(workspace.busy)
             }
             Button(L10n.tr("压缩或解压", "Compress or extract")) {
                 state.incomingFiles = urls
                 ManagerStatus.shared.open(.archives)
-            }
+            }.disabled(workspace.busy)
             Divider()
             Button(L10n.tr("移到废纸篓", "Move to Trash"), role: .destructive) {
                 workspace.request = FileRequest(action: .trash, urls: urls, destination: pane.folder)
-            }
+            }.disabled(workspace.busy)
         }
     }
 }

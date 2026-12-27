@@ -59,7 +59,9 @@ public actor AppUpdateChecker {
         var status: Status
         var source: Source
 
-        var canConfigure: Bool { source != .system && source != .store }
+        var canConfigure: Bool {
+            source != .system && source != .store && app.bundleIdentifier != MCConstants.bundleIdentifier
+        }
         var revealOnly: Bool {
             source == .custom && (app.name.localizedCaseInsensitiveContains("uninstall") || app.name.contains("卸载"))
         }
@@ -227,6 +229,7 @@ public enum UpdaterActions {
     // Public Mac releases mapped by exact bundle identifier only. A manually
     // saved source takes priority, and arbitrary local names never go to GitHub.
     static let releaseRepositories = [
+        MCConstants.bundleIdentifier: "wenkesong-li/MacManager",
         "com.netcatty.app": "binaricat/Netcatty",
         "com.peazip.peazip": "peazip/PeaZip",
         "io.github.rmvdesi.obsidian-prism": "RMvdesi/obsidian-prism",
@@ -238,7 +241,8 @@ public enum UpdaterActions {
     }
 
     static func repository(for app: AppInfo) -> String? {
-        UserDefaults.standard.string(forKey: repositoryKey(app)).flatMap(repositoryName)
+        guard app.bundleIdentifier != MCConstants.bundleIdentifier else { return nil }
+        return UserDefaults.standard.string(forKey: repositoryKey(app)).flatMap(repositoryName)
     }
 
     static func repositoryName(_ input: String) -> String? {

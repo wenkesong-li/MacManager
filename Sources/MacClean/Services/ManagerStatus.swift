@@ -27,7 +27,7 @@ enum LoginPresentation: String, CaseIterable, Identifiable {
     }
 }
 
-/// The app's compact entry point lives independently of its single SwiftUI window.
+/// The app's compact entry point lives independently of the open windows.
 /// A running live monitor replaces this icon, so there is never a second M to manage.
 @MainActor
 final class ManagerStatus: NSObject, NSMenuDelegate {
@@ -35,9 +35,16 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
     static let windowID = "main"
     var chooseArchive: ((Bool) -> Void)?
     var presentWindow: ((SidebarItem?) -> Void)?
-    private var item: NSStatusItem?
+    var appState: AppState?
+    private var browserWindow: FileBrowserWindow?
+    private var item: MenuStatusItem?
     private weak var mainWindow: NSWindow?
+    private var mainPresentationPending = false
     private var started = false
+
+    var mainWindowIsKey: Bool {
+        mainWindow?.isKeyWindow == true && mainWindow?.attachedSheet == nil
+    }
 
     func start() {
         guard !started else { return }
@@ -60,39 +67,71 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
         let monitor = NSRunningApplication.runningApplications(withBundleIdentifier: MCConstants.menuBundleIdentifier)
             .contains { !$0.isTerminated && $0.isFinishedLaunching }
         if monitor {
-            if let item { NSStatusBar.system.removeStatusItem(item) }
+            item?.remove()
             item = nil
         } else if item == nil {
-            let entry = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-            entry.autosaveName = "MacManager.Tools"
-            let icon = Bundle.main.url(forResource: "mark", withExtension: "svg")
-                .flatMap { NSImage(contentsOf: $0) }
-                ?? NSImage(systemSymbolName: "macwindow", accessibilityDescription: MCConstants.appName)
-            icon?.size = NSSize(width: 18, height: 18)
-            icon?.isTemplate = true
-            entry.button?.image = icon
-            entry.button?.toolTip = MCConstants.appName
-            entry.button?.setAccessibilityLabel(MCConstants.appName)
-            let menu = NSMenu()
-            menu.delegate = self
-            entry.menu = menu
+            let entry = MenuStatusItem(autosaveName: "MacManager.Tools")
+            entry.openModule = { [weak self] id in
+                let page = id.flatMap { SidebarItem(deepLinkID: $0) }
+                if page == .trashBins { self?.handleTrashAction(.review) }
+                else { self?.open(page) }
+            }
+            entry.onRightClick = { [weak self] button in
+                guard let self else { return }
+                let menu = NSMenu()
+                self.menuNeedsUpdate(menu)
+                button.highlight(true)
+                defer { button.highlight(false) }
+                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY : 0), in: button)
+            }
+            entry.onTrashAction = { [weak self] action in
+                self?.handleTrashAction(action)
+            }
+            entry.start()
             item = entry
+        }
+    }
+
+    func handleTrashAction(_ action: MenuStatusItem.TrashAction) {
+        guard let appState, NSApp.modalWindow == nil else { return }
+        switch action {
+        case .review:
+            appState.reviewTrashRequested = true
+            open(.trashBins)
+        case .empty:
+            QuickEmptyTrash.shared.request(appState)
         }
     }
 
     func track(_ window: NSWindow) {
         mainWindow = window
         window.isRestorable = false
+        if mainPresentationPending { scheduleMainFocus() }
+    }
+
+    /// Only ordinary product windows belong in a capture. Never include a
+    /// recording controller, status popover, countdown or selection panel.
+    var captureWindows: [NSWindow] {
+        NSApp.orderedWindows.filter {
+            managed($0) && $0.isVisible && !$0.isMiniaturized && $0.windowNumber > 0 &&
+                $0.level == .normal && $0.isOnActiveSpace
+        }
+    }
+
+    private func managed(_ window: NSWindow) -> Bool {
+        window === browserWindow || window === mainWindow || window.identifier?.rawValue == Self.windowID
     }
 
     @objc private func willClose(_ note: Notification) {
-        // A SwiftUI Window can be ordered back in without recreating its
-        // hosting view. Keep the weak reference across successive reopens.
-        guard let window = note.object as? NSWindow,
-              window === mainWindow || window.identifier?.rawValue == Self.windowID else { return }
+        guard let window = note.object as? NSWindow, managed(window) else { return }
+        if window === mainWindow {
+            mainWindow = nil
+            mainPresentationPending = false
+        }
+        // AppKit posts willClose before the window actually leaves the screen.
         DispatchQueue.main.async {
-            guard !NSApp.windows.contains(where: {
-                ($0 === self.mainWindow || $0.identifier?.rawValue == Self.windowID) && ($0.isVisible || $0.isMiniaturized)
+            guard !self.mainPresentationPending, !NSApp.windows.contains(where: {
+                self.managed($0) && ($0.isVisible || $0.isMiniaturized)
             }) else { return }
             NSApp.setActivationPolicy(.accessory)
         }
@@ -100,19 +139,42 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
 
     func foreground() {
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+        if NSApp.isHidden { NSApp.unhide(nil) }
         NSApp.activate(ignoringOtherApps: true)
     }
 
     func open(_ page: SidebarItem? = nil) {
         foreground()
+        if page == .fileBrowser {
+            mainPresentationPending = false
+            guard let appState else { return }
+            if browserWindow == nil { browserWindow = FileBrowserWindow(state: appState) }
+            browserWindow?.present()
+            return
+        }
+        mainPresentationPending = true
         presentWindow?(page)
-        if let mainWindow, mainWindow.isVisible || mainWindow.isMiniaturized {
-            if mainWindow.isMiniaturized { mainWindow.deminiaturize(nil) }
-            mainWindow.makeKeyAndOrderFront(nil)
+        scheduleMainFocus()
+    }
+
+    private func scheduleMainFocus() {
+        // A SwiftUI Window can be attached after openWindow returns, and
+        // switching from accessory to regular also takes a run-loop turn.
+        DispatchQueue.main.async {
+            guard self.mainPresentationPending, let window = self.mainWindow else { return }
+            self.mainPresentationPending = false
+            if !window.isOnActiveSpace, !window.styleMask.contains(.fullScreen),
+               !window.collectionBehavior.contains(.canJoinAllSpaces) {
+                window.collectionBehavior.insert(.moveToActiveSpace)
+            }
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            self.foreground()
         }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        item?.dismissPreview()
         menu.removeAllItems()
         add(menu, L10n.tr("打开 Mac Manager", "Open Mac Manager"), "macwindow", "open", shortcut: .main)
         menu.addItem(.separator())
@@ -125,6 +187,9 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
         add(menu, L10n.tr("区域截图", "Capture selection"), "viewfinder", "region", shortcut: .capture)
         add(menu, DesktopShortcut.screen.title, "display", "screen", shortcut: .screen)
         add(menu, DesktopShortcut.window.title, "macwindow", "window", shortcut: .window)
+        if !captureWindows.isEmpty {
+            add(menu, DesktopShortcut.captureApp.title, DesktopShortcut.captureApp.icon, "capture-app", shortcut: .captureApp)
+        }
         let recorder = ScreenRecorder.shared
         let options: [DesktopShortcut] = recorder.active ? [.pauseRecord, .stopRecord] : [.recordRegion, .recordWindow, .recordScreen]
         for action in options { add(menu, action.title, action.icon, action.id, shortcut: action) }
@@ -187,6 +252,7 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
             case "region": CaptureManager.shared.capture(.region)
             case "screen": CaptureManager.shared.capture(.screen)
             case "window": CaptureManager.shared.capture(.window)
+            case "capture-app": CaptureManager.shared.captureAppWindow()
             case "ocr": CaptureManager.shared.recognize()
             case "color": CaptureColors.shared.pick()
             case "palette": CaptureManager.shared.palette()

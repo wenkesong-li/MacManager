@@ -6,8 +6,7 @@ struct MailAttachmentsView: View {
     @State private var results: [ScanResult] = []
     @State private var selectedItems: Set<URL> = []
     @State private var isScanning = false
-    @State private var scanProgress: Double = 0
-    @State private var scanPhase = ""
+    @State private var scanTask: Task<Void, Never>?
     @State private var scanComplete = false
     @State private var completion: CleanSummary?
     @State private var cleaning: CleaningEngine.Progress?
@@ -27,12 +26,12 @@ struct MailAttachmentsView: View {
             results: results,
             selectedItems: $selectedItems,
             isScanning: isScanning,
-            scanProgress: scanProgress,
-            scanPhase: scanPhase,
+            scanPhase: L10n.tr("正在扫描邮件附件…", "Scanning mail attachments…", "Поиск вложений…"),
             scanComplete: scanComplete,
             completion: completion,
             cleaning: cleaning,
             onScan: scan,
+            onCancelScan: reset,
             onClean: clean,
             onCancelClean: { cleanTask?.cancel() },
             onReset: reset
@@ -45,6 +44,11 @@ struct MailAttachmentsView: View {
             }
         }
         .onDisappear {
+            guard scanComplete, completion == nil, cleaning == nil else {
+                if isScanning { reset() }
+                appState.scanResultsStore.clear(.mailAttachments)
+                return
+            }
             appState.scanResultsStore.save(
                 results: results,
                 selection: selectedItems,
@@ -55,41 +59,15 @@ struct MailAttachmentsView: View {
     }
 
     private func scan() {
+        guard !isScanning, cleaning == nil else { return }
+        reset()
         isScanning = true
-        scanComplete = false
-        scanProgress = 0
-        results = []
-        selectedItems = []
-        Task {
-            let scanStart = Date()
-
-            scanPhase = L10n.tr("正在扫描 Apple Mail...", "Scanning Apple Mail...", "Сканирование вложений Почты...")
-            scanProgress = 0.2
-            try? await Task.sleep(for: .milliseconds(400))
-
-            scanPhase = L10n.tr("正在扫描 Outlook...", "Scanning Outlook...", "Сканирование Outlook...")
-            scanProgress = 0.45
-
-            async let scanTask = module.scan()
-            try? await Task.sleep(for: .milliseconds(400))
-
-            scanPhase = L10n.tr("正在扫描 Spark...", "Scanning Spark...", "Сканирование Spark...")
-            scanProgress = 0.7
-
-            results = await scanTask
-
-            scanPhase = L10n.tr("正在分析附件...", "Analyzing attachments...", "Анализ вложений...")
-            scanProgress = 0.9
-
-            let elapsed = Date().timeIntervalSince(scanStart)
-            if elapsed < 2.0 {
-                try? await Task.sleep(for: .milliseconds(Int((2.0 - elapsed) * 1000)))
-            }
-            scanProgress = 1.0
-
-            for r in results where r.autoSelect {
-                selectedItems.formUnion(r.items.map(\.url))
-            }
+        scanTask = Task {
+            let found = await module.scan()
+            guard !Task.isCancelled else { return }
+            results = found
+            selectedItems = found.preselectedURLs
+            scanTask = nil
             isScanning = false
             scanComplete = true
         }
@@ -107,7 +85,10 @@ struct MailAttachmentsView: View {
                 selectedItems: selectedItems,
                 engine: appState.cleaningEngine,
                 onProgress: { progress in
-                    Task { @MainActor in cleaning = progress }
+                    Task { @MainActor in
+                        guard cleaning != nil else { return }
+                        cleaning = progress
+                    }
                 }
             )
             cleaning = nil
@@ -115,12 +96,17 @@ struct MailAttachmentsView: View {
                 selectedCount: preCleanSelectedCount,
                 removedCount: result.removedCount,
                 freedBytes: result.freedBytes,
-                errorMessages: result.errors.map(\.error)
+                errorMessages: result.errors.map(\.error),
+                wasCancelled: result.wasCancelled
             )
         }
     }
 
     private func reset() {
+        scanTask?.cancel()
+        scanTask = nil
+        isScanning = false
+        appState.scanResultsStore.clear(.mailAttachments)
         results = []; selectedItems = []; completion = nil; cleaning = nil; cleanTask = nil; scanComplete = false
     }
 }

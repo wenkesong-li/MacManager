@@ -8,6 +8,9 @@ import MacCleanKit
 final class CaptureManager {
     static let shared = CaptureManager()
 
+    static let hideWindowsKey = "captures.hideAppWindows"
+    static var hideWindows: Bool { UserDefaults.standard.bool(forKey: hideWindowsKey) }
+    private(set) var capturingVisibleWindows = false
     static let editKey = "captureEditAfterSelection"
     static let saveKey = "captureSaveToFile"
     static let pathKey = "captureFolderPath"
@@ -155,9 +158,9 @@ final class CaptureManager {
         }
     }
 
-    func capture(_ mode: CaptureMode, edit: Bool? = nil, tool: MarkupTool? = nil) {
+    func capture(_ mode: CaptureMode, edit: Bool? = nil, tool: MarkupTool? = nil, fromShortcut: Bool = false) {
         let annotate = edit ?? (UserDefaults.standard.object(forKey: Self.editKey) as? Bool ?? true)
-        beginCapture {
+        beginCapture(fromShortcut: fromShortcut) {
             if mode == .region && annotate {
                 try await self.selectAndEdit(tool: tool, recording: false)
                 return
@@ -168,9 +171,27 @@ final class CaptureManager {
         }
     }
 
+    /// Explicit self-capture always previews in the editor. The selected ID
+    /// must still be available after a delay. Never fall back to the display.
+    func captureAppWindow() {
+        guard !busy else { return }
+        guard let window = ManagerStatus.shared.captureWindows.first else {
+            ManagerStatus.shared.open()
+            notify(L10n.tr("窗口已打开，请再次截取。", "Window opened. Capture it again."))
+            return
+        }
+        let id = CGWindowID(window.windowNumber)
+        beginCapture(keepWindows: true) {
+            let image = try await CaptureSelection().appWindow(id)
+            CaptureEditor.shared.show(image)
+        }
+    }
+
     func record(_ mode: CaptureMode) {
         guard !busy else { return }
-        ScreenRecorder.shared.showPage(true)
+        if Self.hideWindows || ManagerStatus.shared.captureWindows.isEmpty {
+            ScreenRecorder.shared.showPage(true)
+        }
         beginCapture(forRecording: true) {
             if mode == .region {
                 try await self.selectAndEdit(tool: nil, recording: true)
@@ -183,14 +204,47 @@ final class CaptureManager {
 
     private func selectAndEdit(tool: MarkupTool?, recording: Bool) async throws {
         let (document, action, target) = try await CaptureSelection().annotate(tool: tool, recording: recording)
-        if action == .record { try await record(target) }
-        else { await completeSelection(document, action: action) }
+        if action == .record {
+            do { try await record(target) }
+            catch where CapturePermission.isCancelled(error) {
+                notify(L10n.tr("已取消录屏", "Recording cancelled"))
+            }
+        } else {
+            await completeSelection(document, action: action)
+        }
     }
 
     private func record(_ target: CaptureTarget) async throws {
-        let file = try await ScreenRecorder.shared.run(target)
-        notify(L10n.tr("录屏已保存 ", "Recording saved ") + file.lastPathComponent)
-        if !ScreenRecorder.shared.warning.isEmpty { ManagerStatus.shared.open(.captures) }
+        let recorder = ScreenRecorder.shared
+        let url = try await recorder.run(target)
+        // A partial recording or a failed GIF conversion can also return a URL.
+        // Leave the clipboard alone unless the requested export finished cleanly.
+        if recorder.copyAfterRecording, recorder.warning.isEmpty, !Task.isCancelled {
+            guard let file = CaptureFile(url, recording: true), Self.writeRecording(file) else {
+                notify(L10n.tr("录屏已保存，复制失败，可在录屏文件中重新复制。", "Recording saved. Copy failed. Retry from Recordings."))
+                ManagerStatus.shared.open(.captures)
+                return
+            }
+            notify(L10n.tr("录屏已保存并复制，可按 ⌘V 粘贴文件。", "Recording saved and copied. Press ⌘V to paste the file."))
+        } else {
+            notify(L10n.tr("录屏已保存 ", "Recording saved ") + url.lastPathComponent)
+            if !recorder.warning.isEmpty { ManagerStatus.shared.open(.captures) }
+        }
+    }
+
+    func copyRecording(_ file: CaptureFile) {
+        guard !busy else { return }
+        notify(Self.writeRecording(file)
+            ? L10n.tr("录屏文件已复制，可按 ⌘V 粘贴。", "Recording copied. Press ⌘V to paste the file.")
+            : L10n.tr("复制失败，请确认文件仍可读取。", "Could not copy. Check that the file is still readable."))
+    }
+
+    // Publish the same file URL as Finder without loading video bytes or flattening GIFs.
+    static func writeRecording(_ file: CaptureFile, to board: NSPasteboard = .general) -> Bool {
+        guard file.recording, file.url.isFileURL, file.unchanged,
+              FileManager.default.isReadableFile(atPath: file.url.path) else { return false }
+        board.prepareForNewContents(with: [.currentHostOnly])
+        return board.writeObjects([file.url as NSURL])
     }
 
     private func completeSelection(_ doc: MarkupDocument, action: SelectionToolbar.Action) async {
@@ -268,16 +322,18 @@ final class CaptureManager {
         process(file) { image in CapturePins.shared.show(image) }
     }
 
-    func recognize(_ file: CaptureFile? = nil) {
-        process(file) { image in CaptureTextResult.shared.show(image) }
+    func recognize(_ file: CaptureFile? = nil, fromShortcut: Bool = false) {
+        guard !busy else { return }
+        Task(priority: .utility) { await CaptureOCR.shared.prepare() }
+        process(file, fromShortcut: fromShortcut) { image in CaptureTextResult.shared.show(image) }
     }
 
     private typealias ImageAction = @MainActor (CGImage) -> Void
 
-    private func process(_ file: CaptureFile?, action: @escaping ImageAction) {
+    private func process(_ file: CaptureFile?, fromShortcut: Bool = false, action: @escaping ImageAction) {
         guard !busy else { return }
         guard let file else {
-            beginCapture {
+            beginCapture(fromShortcut: fromShortcut) {
                 let image = try await CaptureSelection().image()
                 action(image)
             }
@@ -293,31 +349,43 @@ final class CaptureManager {
         }
     }
 
-    // Keep other apps usable during selection. Hide our main window, pins
-    // and OCR results, and restore them without stealing focus on success.
-    private func beginCapture(forRecording: Bool = false, _ action: @escaping @MainActor () async throws -> Void) {
+    // Pins and editor panels are temporary overlays. Product windows stay
+    // visible unless the user explicitly opts into hiding them.
+    private func beginCapture(forRecording: Bool = false, fromShortcut: Bool = false, keepWindows: Bool = false,
+                              _ action: @escaping @MainActor () async throws -> Void) {
         guard !busy, !CapturePermission.shared.checking else { return }
         busy = true
         notice = ""
+        let shelfVisible = MenuShelf.shared.popupIsOpen
         MenuShelf.shared.dismiss()
+        let visible = ManagerStatus.shared.captureWindows
+        let keep = keepWindows || !Self.hideWindows
+        capturingVisibleWindows = keep && !visible.isEmpty
         let windows = NSApp.windows.filter {
-            $0.isVisible && ($0.identifier == Self.overlayID || (!($0 is NSPanel) && $0.level == .normal))
+            $0.isVisible && ($0.identifier == Self.overlayID || (!keep && !($0 is NSPanel) && $0.level == .normal))
         }
         let wasKey = windows.first(where: \.isKeyWindow)
         windows.forEach { $0.orderOut(nil) }
         Task {
             defer {
                 busy = false
-                for window in windows where !window.isVisible { window.orderFront(nil) }
-                if NSApp.isActive && NSApp.keyWindow == nil { wasKey?.makeKey() }
+                capturingVisibleWindows = false
+                // Transient popovers release their owner on dismissal. Showing
+                // them again would leave an orphan over the desktop.
+                for window in windows where !window.isVisible && !window.collectionBehavior.contains(.transient) {
+                    window.orderFront(nil)
+                }
+                if NSApp.isActive && NSApp.keyWindow == nil && wasKey?.isVisible == true { wasKey?.makeKey() }
                 refresh()
             }
             do {
                 let seconds = UserDefaults.standard.integer(forKey: Self.delayKey)
-                if !forRecording, Self.delayChoices.contains(seconds), seconds > 0 {
-                    try await CaptureCountdown.wait(seconds)
+                let delayed = !forRecording && Self.delayChoices.contains(seconds) && seconds > 0
+                if delayed { try await CaptureCountdown.wait(seconds) }
+                // A background hotkey has no menu or window transition to wait for.
+                if !fromShortcut || shelfVisible || !windows.isEmpty || delayed {
+                    try await Task.sleep(for: .milliseconds(300))
                 }
-                try await Task.sleep(for: .milliseconds(300))
                 try await action()
             } catch {
                 if CapturePermission.isCancelled(error) {
@@ -327,7 +395,7 @@ final class CaptureManager {
                 if !CapturePermission.shared.recordDenial(error) {
                     notify(error.localizedDescription)
                 }
-                if source == nil || !windows.contains(where: { $0.identifier != Self.overlayID }) {
+                if source == nil || visible.isEmpty {
                     ManagerStatus.shared.open(.captures)
                 }
             }

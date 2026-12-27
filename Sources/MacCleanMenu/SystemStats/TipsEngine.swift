@@ -109,22 +109,28 @@ public actor TipsEngine {
 public enum TipAction {
     @MainActor
     public static func open() {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MCConstants.bundleIdentifier) {
-            NSWorkspace.shared.openApplication(at: url, configuration: .init())
-        }
+        open(moduleID: nil)
     }
 }
 
 public extension TipAction {
-    /// Foreground the main app and deep-link to a specific module via the
-    /// `macmanager://module/<id>` URL scheme. Falls back to plainly opening
-    /// the app when no module id is available.
+    /// A plain launch can leave the main app running with no visible window.
+    /// Send an explicit open request even when preserving its current page.
     @MainActor
     static func open(moduleID: String?) {
-        guard let moduleID, let url = URL(string: "macmanager://module/\(moduleID)") else {
-            open()   // fallback: just foreground the app
-            return
+        let route = URL(string: "macmanager://module/")!.appendingPathComponent(moduleID ?? "show-main")
+        // Prefer the matching host in .app/Contents/Library/LoginItems.
+        // A stale Launch Services registration can point at an older build.
+        let container = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let host = Bundle(url: container)?.bundleIdentifier == MCConstants.bundleIdentifier
+            ? container : NSWorkspace.shared.urlForApplication(withBundleIdentifier: MCConstants.bundleIdentifier)
+        guard let host else { NSSound.beep(); return }
+        let config = NSWorkspace.OpenConfiguration()
+        config.allowsRunningApplicationSubstitution = false
+        config.addsToRecentItems = false
+        NSWorkspace.shared.open([route], withApplicationAt: host, configuration: config) { _, error in
+            if error != nil { DispatchQueue.main.async { NSSound.beep() } }
         }
-        NSWorkspace.shared.open(url)
     }
 }

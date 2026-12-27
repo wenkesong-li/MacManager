@@ -27,7 +27,7 @@ struct RecordingPage: View {
                     }
                     .buttonStyle(ToolActionStyle(.secondary)).fixedSize()
                     .accessibilityLabel(L10n.tr("录制选项", "Recording options"))
-                    .help(L10n.tr("设置格式、画质、声音和倒计时", "Choose format, quality, audio and countdown"))
+                    .help(L10n.tr("设置格式、画质、声音、倒计时和自动复制", "Choose format, quality, audio, countdown and clipboard settings"))
                     .popover(isPresented: $showOptions) { settings.frame(width: 586).disabled(manager.busy) }
                     Button { manager.record(mode) } label: {
                         Label(mode == .region ? L10n.tr("选择区域", "Select region") :
@@ -46,7 +46,7 @@ struct RecordingPage: View {
                     Spacer()
                     Button(recorder.paused ? L10n.tr("继续", "Resume") : L10n.tr("暂停", "Pause")) { recorder.pauseOrResume() }
                         .buttonStyle(ToolActionStyle(.secondary))
-                    Button(L10n.tr("停止录屏", "Stop recording")) { recorder.stop() }
+                    Button(shortcuts.hint(.stopRecord, label: L10n.tr("停止录屏", "Stop recording"))) { recorder.stop() }
                         .buttonStyle(ToolActionStyle(.destructive))
                 }.padding(14).toolSurface()
             }
@@ -134,6 +134,9 @@ struct RecordingPage: View {
                 Toggle(L10n.tr("倒计时 3 秒", "3s countdown"), isOn: $recorder.countdown)
                 Spacer(minLength: 0)
             }.toggleStyle(.switch).controlSize(.small)
+            Toggle(L10n.tr("录屏保存后自动复制文件到剪贴板", "Copy the file after recording"), isOn: $recorder.copyAfterRecording)
+                .toggleStyle(.switch).controlSize(.small)
+                .help(L10n.tr("在访达或支持文件粘贴的应用中按 ⌘V，粘贴前请保留原文件。", "Press ⌘V in Finder or a compatible app. Keep the original file until you paste."))
         }.padding(16)
     }
 }

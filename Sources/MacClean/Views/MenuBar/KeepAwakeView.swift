@@ -151,9 +151,8 @@ struct KeepAwakeView: View {
                     ForEach([10, 15, 20, 30, 40, 50], id: \.self) { Text("\($0)%").tag($0) }
                 }.labelsHidden().frame(width: 96).disabled(awake.plugOnly)
             }
-            Text(L10n.tr("仅阻止闲置睡眠。合盖和手动睡眠遵循系统设置，退出 Mac Manager 会结束唤醒。",
-                         "Prevents idle sleep only. Lid and manual sleep settings still apply. Quitting ends the session."))
-                .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
+            Divider()
+            LidControl(compact: false)
         }.padding(16).toolSurface()
     }
 

@@ -205,8 +205,7 @@ struct AwakePopover: View {
                 "Stop at \(awake.preferredCutoff)% battery"),
                    Binding(get: { awake.cutoff > 0 }, set: { awake.cutoff = $0 ? awake.preferredCutoff : 0 }))
                 .disabled(awake.plugOnly)
-            Text(L10n.tr("合盖和手动睡眠遵循系统设置。", "Lid close and manual sleep follow macOS settings."))
-                .font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+            LidControl(compact: true).padding(.top, 4)
         }
     }
 

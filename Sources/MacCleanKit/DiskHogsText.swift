@@ -3,13 +3,10 @@ import Foundation
 /// User-facing copy for the Disk Hogs module. Kept static (no interpolation)
 /// so every string resolves through the de, fr and zh-Hant dictionaries.
 public enum DiskHogsText {
-    public static var title: String { L10n.tr("开发者磁盘占用", "Disk Hogs", "Дисковые «пожиратели»") }
+    public static var title: String { L10n.tr("开发者数据管理", "Developer Data", "Данные разработчика") }
     public static var subtitle: String {
-        L10n.tr(
-            "Docker 和 Xcode 模拟器占用的空间。只显示在这台 Mac 上找到的工具，且不会自动勾选任何项目。",
-            "Space used by Docker and Xcode simulators. Only the tools found on this Mac are shown, and nothing is selected for you.",
-            "Место, занятое Docker и симуляторами Xcode. Показаны только инструменты, найденные на этом Mac, и ничего не выбирается заранее."
-        )
+        L10n.tr("查看开发工具、安装包、缓存和运行环境。",
+                "Inspect tools, installers, caches and runtimes.")
     }
     public static var refresh: String { L10n.tr("刷新", "Refresh", "Обновить") }
     public static var size: String { L10n.tr("大小", "Size", "Размер") }

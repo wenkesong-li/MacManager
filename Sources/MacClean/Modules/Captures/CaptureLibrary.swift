@@ -2,7 +2,6 @@ import Foundation
 import QuickLookThumbnailing
 import ImageIO
 import MacCleanKit
-import Vision
 
 struct CaptureSource: Equatable, Sendable {
     let directory: URL
@@ -124,22 +123,6 @@ actor CaptureLibrary {
             throw CaptureError(L10n.tr("图片超过 128 MB 或文件已变化。", "Image exceeds 128 MB or the file changed."))
         }
         return try Data(contentsOf: file.url)
-    }
-
-    // Keep Vision work off both the UI and the gallery's serial actor.
-    nonisolated func recognize(_ image: CGImage) async throws -> String {
-        try Task.checkCancellation()
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.automaticallyDetectsLanguage = true
-        request.usesLanguageCorrection = true
-        let supported = try request.supportedRecognitionLanguages()
-        let preferred = ["zh-Hans", "zh-Hant", "en-US"].filter(supported.contains)
-        if !preferred.isEmpty { request.recognitionLanguages = preferred }
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        try Task.checkCancellation()
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-            .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func trash(_ files: [CaptureFile], from source: CaptureSource) -> Int {

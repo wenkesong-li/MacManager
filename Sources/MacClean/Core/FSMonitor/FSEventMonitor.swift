@@ -63,12 +63,17 @@ public final class FSEventMonitor: @unchecked Sendable {
     // MARK: - Get changes since event ID (for incremental scanning)
 
     public func getChangesSince(eventID: UInt64, paths: [String]) -> [FSChange] {
-        var collected: [FSChange] = []
-        let semaphore = DispatchSemaphore(value: 0)
-
         var context = FSEventStreamContext()
         let box = ChangesBox()
         context.info = Unmanaged.passUnretained(box).toOpaque()
+        context.retain = { info in
+            guard let info else { return nil }
+            _ = Unmanaged<ChangesBox>.fromOpaque(info).retain()
+            return info
+        }
+        context.release = { info in
+            if let info { Unmanaged<ChangesBox>.fromOpaque(info).release() }
+        }
 
         let cfPaths = paths as CFArray
 
@@ -87,19 +92,16 @@ public final class FSEventMonitor: @unchecked Sendable {
 
         let historyQueue = DispatchQueue(label: "com.macclean.fshistory")
         FSEventStreamSetDispatchQueue(stream, historyQueue)
-        FSEventStreamStart(stream)
-
-        // Give it a moment to replay events then stop
-        historyQueue.asyncAfter(deadline: .now() + 1.0) {
+        // Keep the opaque stream on the caller. The serial queue owns the
+        // replay buffer, including the final snapshot after pending callbacks.
+        let started = FSEventStreamStart(stream)
+        if started {
+            _ = box.finished.wait(timeout: .now() + 1)
             FSEventStreamStop(stream)
-            FSEventStreamInvalidate(stream)
-            FSEventStreamRelease(stream)
-            collected = box.changes
-            semaphore.signal()
         }
-
-        semaphore.wait()
-        return collected
+        FSEventStreamInvalidate(stream)
+        FSEventStreamRelease(stream)
+        return historyQueue.sync { box.changes }
     }
 
     // MARK: - Compute invalidated paths
@@ -131,7 +133,9 @@ public final class FSEventMonitor: @unchecked Sendable {
 }
 
 // Box to collect changes from the historical callback
-private final class ChangesBox: @unchecked Sendable {
+private final class ChangesBox {
+    let finished = DispatchSemaphore(value: 0)
+    var reachedEnd = false
     var changes: [FSEventMonitor.FSChange] = []
 }
 
@@ -175,7 +179,13 @@ private func historicalCallback(
 
     let paths = Unmanaged<CFArray>.fromOpaque(eventPaths).takeUnretainedValue() as! [String]
 
+    guard !box.reachedEnd else { return }
     for i in 0..<numEvents {
+        if eventFlags[i] & UInt32(kFSEventStreamEventFlagHistoryDone) != 0 {
+            box.reachedEnd = true
+            box.finished.signal()
+            return
+        }
         box.changes.append(FSEventMonitor.FSChange(
             path: paths[i],
             flags: eventFlags[i],

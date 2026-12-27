@@ -10,7 +10,7 @@ struct ModuleContainerView: View {
     let results: [ScanResult]
     @Binding var selectedItems: Set<URL>
     let isScanning: Bool
-    let scanProgress: Double
+    let scanProgress: Double?
     let scanPhase: String
     let scanComplete: Bool
     /// `nil` until clean has run. When set, the doneView renders one of
@@ -28,6 +28,7 @@ struct ModuleContainerView: View {
     /// the misleading "nothing to clean up" one.
     let permissionDenied: Bool
     let onScan: () -> Void
+    let onCancelScan: (() -> Void)?
     let onClean: () -> Void
     let onCancelClean: (() -> Void)?
     let onReset: () -> Void
@@ -59,13 +60,14 @@ struct ModuleContainerView: View {
         results: [ScanResult],
         selectedItems: Binding<Set<URL>>,
         isScanning: Bool,
-        scanProgress: Double = 0.5,
+        scanProgress: Double? = nil,
         scanPhase: String = L10n.tr("正在扫描...", "Scanning...", "Сканирование..."),
         scanComplete: Bool = false,
         completion: CleanSummary? = nil,
         cleaning: CleaningEngine.Progress? = nil,
         permissionDenied: Bool = false,
         onScan: @escaping () -> Void,
+        onCancelScan: (() -> Void)? = nil,
         onClean: @escaping () -> Void,
         onCancelClean: (() -> Void)? = nil,
         onReset: @escaping () -> Void,
@@ -88,6 +90,7 @@ struct ModuleContainerView: View {
         self.cleaning = cleaning
         self.permissionDenied = permissionDenied
         self.onScan = onScan
+        self.onCancelScan = onCancelScan
         self.onClean = onClean
         self.onCancelClean = onCancelClean
         self.onReset = onReset
@@ -97,7 +100,7 @@ struct ModuleContainerView: View {
         self.actionLabel = actionLabel
     }
 
-    @State private var showLargeSelectionConfirm = false
+    @State private var showReviewConfirm = false
     @State private var showEmptyTrashConfirm = false
     @State private var showActivityLog = false
 
@@ -139,9 +142,9 @@ struct ModuleContainerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .respondsToModuleShortcuts(
             onScan: onScan,
-            onClean: onClean,
-            canScan: cleaning == nil && !isScanning && completion == nil,
-            canClean: cleaning == nil && completion == nil && !results.isEmpty && selectedCount > 0
+            onClean: requestCleanup,
+            canScan: cleaning == nil && !isScanning && completion == nil && !confirming,
+            canClean: canClean
         )
     }
 
@@ -198,17 +201,22 @@ struct ModuleContainerView: View {
     private func cleaningView(progress: CleaningEngine.Progress) -> some View {
         VStack(spacing: 24) {
             Spacer()
-            ScanProgressRing(
-                progress: progress.fraction,
-                phase: progress.totalItems > 0
-                    ? L10n.tr("正在清理… \(Int((progress.fraction * 100).rounded()))%", "Cleaning… \(Int((progress.fraction * 100).rounded()))%", "Очистка… \(Int((progress.fraction * 100).rounded()))%")
-                    : L10n.tr("正在开始清理...", "Starting cleanup...", "Подготовка к очистке..."),
-                theme: theme
-            )
-            if progress.totalItems > 0 {
-                Text(L10n.tr("已处理 \(progress.processedItems.formatted()) / \(progress.totalItems.formatted()) 项", "\(progress.processedItems.formatted()) of \(progress.totalItems.formatted()) items", "Всего \(progress.totalItems.formatted()) \(L10n.russianPlural(progress.totalItems, one: "объект", few: "объекта", many: "объектов")), обработано \(progress.processedItems.formatted())"))
-                    .font(.system(size: 12, design: .monospacedUnlessRightToLeft))
-                    .foregroundStyle(.primary.opacity(0.65))
+            if let actionLabel {
+                ProgressView().controlSize(.large)
+                Text(actionLabel + "…").font(.headline)
+            } else {
+                ScanProgressRing(
+                    progress: progress.fraction,
+                    phase: progress.totalItems > 0
+                        ? L10n.tr("正在清理… \(Int((progress.fraction * 100).rounded()))%", "Cleaning… \(Int((progress.fraction * 100).rounded()))%", "Очистка… \(Int((progress.fraction * 100).rounded()))%")
+                        : L10n.tr("正在开始清理...", "Starting cleanup...", "Подготовка к очистке..."),
+                    theme: theme
+                )
+                if progress.totalItems > 0 {
+                    Text(L10n.tr("已处理 \(progress.processedItems.formatted()) / \(progress.totalItems.formatted()) 项", "\(progress.processedItems.formatted()) of \(progress.totalItems.formatted()) items", "Всего \(progress.totalItems.formatted()) \(L10n.russianPlural(progress.totalItems, one: "объект", few: "объекта", many: "объектов")), обработано \(progress.processedItems.formatted())"))
+                        .font(.system(size: 12, design: .monospacedUnlessRightToLeft))
+                        .foregroundStyle(.primary.opacity(0.65))
+                }
             }
             if let onCancelClean {
                 Button(L10n.tr("取消", "Cancel", "Отмена")) { onCancelClean() }
@@ -226,7 +234,17 @@ struct ModuleContainerView: View {
     private var scanningView: some View {
         VStack(spacing: 0) {
             Spacer()
-            ScanProgressRing(progress: scanProgress, phase: scanPhase, theme: theme)
+            if let scanProgress {
+                ScanProgressRing(progress: scanProgress, phase: scanPhase, theme: theme)
+            } else {
+                ProgressView().controlSize(.large)
+                Text(scanPhase).font(.headline).padding(.top, 14)
+            }
+            if let onCancelScan {
+                Button(L10n.tr("取消扫描", "Cancel scan", "Отменить сканирование"), action: onCancelScan)
+                    .buttonStyle(ToolActionStyle(.secondary))
+                    .padding(.top, 18)
+            }
             Spacer()
         }
     }
@@ -285,22 +303,33 @@ struct ModuleContainerView: View {
         }
     }
 
+    private var confirming: Bool { showEmptyTrashConfirm || showReviewConfirm }
+
+    private var canClean: Bool {
+        !isScanning && cleaning == nil && completion == nil && !confirming && !results.isEmpty && selectedCount > 0
+    }
+
+    // Keyboard and pointer actions must ask for exactly the same confirmation.
+    private func requestCleanup() {
+        guard canClean else { return }
+        if confirmEmptyTrash {
+            showEmptyTrashConfirm = true
+        } else if actionLabel == nil && (selectedCount > MCConstants.cleanConfirmationThreshold
+                     || results.contains(where: { $0.category.cleanupSafety == .reviewFirst })) {
+            showReviewConfirm = true
+        } else {
+            // Consolidation has its own confirmation with the estimated size.
+            onClean()
+        }
+    }
+
     private var resultsView: some View {
         VStack(spacing: 0) {
             HStack {
                 ToolHeader(item: SidebarItem.allCases.first { $0.title == title } ?? appState.selectedSidebarItem ?? .smartScan,
                            subtitle: L10n.tr("已选择") + "  " + formattedSelectedSize)
                 Spacer()
-                Button(actionLabel ?? L10n.tr("清理", "Clean", "Очистить")) {
-                    if confirmEmptyTrash {
-                        // Trash Bins: permanent + irreversible — always confirm.
-                        showEmptyTrashConfirm = true
-                    } else if selectedCount > MCConstants.cleanConfirmationThreshold {
-                        showLargeSelectionConfirm = true
-                    } else {
-                        onClean()
-                    }
-                }
+                Button(actionLabel ?? L10n.tr("清理", "Clean", "Очистить"), action: requestCleanup)
                     .buttonStyle(SuperEllipseButtonStyle(
                         gradient: theme.buttonGradient,
                         size: CGSize(width: 110, height: 40)
@@ -312,17 +341,18 @@ struct ModuleContainerView: View {
                     .opacity(selectedCount == 0 ? 0.5 : 1.0)
                     .help(selectedCount == 0
                           ? L10n.tr("请至少勾选一个要清理的项目", "Check at least one item to clean", "Выберите хотя бы один объект для очистки")
-                          : confirmEmptyTrash
+                          : actionLabel ?? (confirmEmptyTrash
                             ? L10n.tr("从废纸篓中永久删除 \(selectedCount) 项", "Permanently delete \(selectedCount) item(s) from the Trash", "Навсегда удалить \(selectedCount) \(L10n.russianPlural(selectedCount, one: "объект", few: "объекта", many: "объектов")) из Корзины")
-                            : L10n.tr("将 \(selectedCount) 项移到废纸篓", "Move \(selectedCount) item(s) to Trash", "Переместить \(selectedCount) \(L10n.russianPlural(selectedCount, one: "объект", few: "объекта", many: "объектов")) в Корзину"))
+                            : L10n.tr("将 \(selectedCount) 项移到废纸篓", "Move \(selectedCount) item(s) to Trash", "Переместить \(selectedCount) \(L10n.russianPlural(selectedCount, one: "объект", few: "объекта", many: "объектов")) в Корзину")))
                     .alert(
-                        L10n.tr("清理 \(selectedCount.formatted()) 项？", "Clean \(selectedCount.formatted()) items?", "Очистить \(selectedCount.formatted()) \(L10n.russianPlural(selectedCount, one: "объект", few: "объекта", many: "объектов"))?"),
-                        isPresented: $showLargeSelectionConfirm
+                        CleanupStrings.confirmationTitle(count: selectedCount),
+                        isPresented: $showReviewConfirm
                     ) {
                         Button(L10n.tr("取消", "Cancel", "Отмена"), role: .cancel) { }
                         Button(L10n.tr("继续", "Continue", "Продолжить"), role: .destructive) { onClean() }
                     } message: {
-                        Text(L10n.tr("约 \(formattedSelectedSize) 数据，可能需要几分钟。清理过程中可以取消。", "That's about \(formattedSelectedSize) of data and may take several minutes. You can cancel mid-cleanup.", "Объём данных — около \(formattedSelectedSize). Операция может занять несколько минут, но её можно отменить."))
+                        Text(formattedSelectedSize + "\n\n" + cleanupConfirmationMessage(for:
+                            CleanupSelectionPolicy.selectedCategories(in: results, selection: selectedItems)))
                     }
                     // Trash Bins empties ~/.Trash permanently — there is no
                     // recovery, so this confirmation fires on every Empty
@@ -368,7 +398,17 @@ struct ModuleContainerView: View {
             // "0 bytes cleaned up" for all of: nothing-selected,
             // everything-errored, AND no-junk-found cases — making the
             // app look broken when it was working correctly.
-            if summary.selectedCount == 0 {
+            if summary.wasCancelled {
+                Image(systemName: "pause.circle.fill")
+                    .font(.system(size: 52)).foregroundStyle(.orange)
+                Text(L10n.tr("操作已停止", "Operation stopped", "Операция остановлена"))
+                    .font(.title2.bold())
+                Text(L10n.tr("已完成 \(summary.removedCount) / \(summary.selectedCount) 项",
+                             "Completed \(summary.removedCount) of \(summary.selectedCount) items",
+                             "Выполнено \(summary.removedCount) из \(summary.selectedCount)"))
+                SizeDisplay(size: summary.freedBytes, label: L10n.tr("已处理", "processed", "обработано"))
+                cleanErrorDetail(for: summary)
+            } else if summary.selectedCount == 0 {
                 Image(systemName: "checklist.unchecked")
                     .font(.system(size: 52))
                     .foregroundStyle(.primary.opacity(0.85))

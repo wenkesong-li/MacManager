@@ -48,32 +48,36 @@ struct SkillManifest: Sendable {
     let text: String
 
     init?(directory: URL) {
-        let url = directory.appendingPathComponent("SKILL.md")
+        let url = directory.appendingPathComponent("SKILL.md", isDirectory: false)
         guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
               info.isRegularFile == true, info.isSymbolicLink != true,
               let size = info.fileSize, size <= 2_000_000,
               let raw = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         text = raw
-        let lines = raw.components(separatedBy: "\n")
+        // Keep the full document for the detail view, but only split its header.
         var fields = [String: String]()
-        if lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) == "---" {
-            var multiline = false
-            for line in lines.dropFirst() {
-                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed == "---" { break }
-                if multiline, line.first?.isWhitespace == true {
-                    fields["description", default: ""] += " " + trimmed
-                    continue
-                }
-                multiline = false
-                guard let index = trimmed.firstIndex(of: ":") else { continue }
-                let key = String(trimmed[..<index])
-                guard key == "version" || key == "publisher" || line.first?.isWhitespace != true else { continue }
-                let value = trimmed[trimmed.index(after: index)...]
-                    .trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-                multiline = key == "description" && [">", ">-", "|", "|-", ""].contains(value)
-                fields[key] = multiline ? "" : value
+        var first = true
+        var multiline = false
+        raw.enumerateLines { line, stop in
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if first {
+                first = false
+                stop = trimmed != "---"
+                return
             }
+            if trimmed == "---" { stop = true; return }
+            if multiline, line.first?.isWhitespace == true {
+                fields["description", default: ""] += " " + trimmed
+                return
+            }
+            multiline = false
+            guard let index = trimmed.firstIndex(of: ":") else { return }
+            let key = String(trimmed[..<index])
+            guard key == "version" || key == "publisher" || line.first?.isWhitespace != true else { return }
+            let value = trimmed[trimmed.index(after: index)...]
+                .trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+            multiline = key == "description" && [">", ">-", "|", "|-", ""].contains(value)
+            fields[key] = multiline ? "" : value
         }
         name = fields["name"] ?? ""
         summary = fields["description"]?.trimmingCharacters(in: .whitespaces) ?? ""
@@ -109,50 +113,122 @@ enum SkillLibrary {
         return urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
     }
 
+    // Only the name of another top-level skill in the destination directory
+    // can conflict with a fresh install. No need to rescan every plugin cache.
+    static func contains(name: String, in root: URL) -> Bool {
+        folders(root).contains { directory in
+            guard let manifest = SkillManifest(directory: directory) else { return false }
+            let installed = manifest.name.isEmpty ? directory.lastPathComponent : manifest.name
+            return installed.caseInsensitiveCompare(name) == .orderedSame
+        }
+    }
+
+    private static let writablePaths = Set(writableRoots.map {
+        home.appendingPathComponent($0.0, isDirectory: true).path
+    })
+
     static func mayReplace(_ directory: URL) -> Bool {
         let path = directory.standardizedFileURL
+        return mayReplace(path, resolved: path.resolvingSymlinksInPath().path)
+    }
+
+    private static func mayReplace(_ path: URL, resolved: String) -> Bool {
+        let parent = path.deletingLastPathComponent().path
         let fm = FileManager.default
-        return writableRoots.contains { home.appendingPathComponent($0.0).path == path.deletingLastPathComponent().path }
-            && !path.lastPathComponent.hasPrefix(".")
-            && path.path == path.resolvingSymlinksInPath().path
-            && fm.isWritableFile(atPath: path.deletingLastPathComponent().path)
-            && !fm.fileExists(atPath: path.appendingPathComponent(".git").path)
+        return writablePaths.contains(parent) && !path.lastPathComponent.hasPrefix(".")
+            && path.path == resolved && fm.isWritableFile(atPath: parent)
+            && !fm.fileExists(atPath: path.appendingPathComponent(".git", isDirectory: false).path)
+    }
+
+    // Bound both the number of open files and the number of child tasks.
+    // Resolve duplicates in discovery order, never in worker completion order.
+    private static func parallelMap<Input: Sendable, Output: Sendable>(
+        _ inputs: [Input], _ transform: @escaping @Sendable (Input) throws -> Output
+    ) async throws -> [Output] {
+        try Task.checkCancellation()
+        guard !inputs.isEmpty else { return [] }
+        let width = min(8, max(2, ProcessInfo.processInfo.activeProcessorCount))
+        return try await withThrowingTaskGroup(of: (Int, Output).self) { group in
+            var results = [Output?](repeating: nil, count: inputs.count)
+            for (index, input) in inputs.enumerated() {
+                if index >= width, let (slot, value) = try await group.next() {
+                    results[slot] = value
+                }
+                try Task.checkCancellation()
+                group.addTask {
+                    try Task.checkCancellation()
+                    return (index, try transform(input))
+                }
+            }
+            for try await (slot, value) in group { results[slot] = value }
+            try Task.checkCancellation()
+            return results.compactMap { $0 }
+        }
+    }
+
+    private struct Location: Sendable {
+        let directory: URL
+        let label: String
+        let managed: Bool
+
+        func children() -> [Location] {
+            folders(directory).map { Location(directory: $0, label: label, managed: managed) }
+        }
+
+        func read() -> (path: String, skill: InstalledSkill)? {
+            guard let manifest = SkillManifest(directory: directory) else { return nil }
+            let resolved = directory.resolvingSymlinksInPath().path
+            let locked = managed || manifest.name.isEmpty ||
+                !mayReplace(directory.standardizedFileURL, resolved: resolved)
+            let saved = SkillUpdater.savedSource(for: directory)
+            let skill = InstalledSkill(directory: directory, provider: label,
+                manifest: manifest, readOnly: locked,
+                source: saved ?? (locked ? SkillSource() : .suggestion(manifest)),
+                recordedSource: saved != nil)
+            return (resolved, skill)
+        }
     }
 
     // Only scan known installation layouts. Never traverse arbitrary user files
     // or evaluate the instructions or scripts in a skill.
-    static func load() -> [InstalledSkill] {
+    static func load() async throws -> [InstalledSkill] {
+        let system = Location(directory: home.appendingPathComponent(".codex/skills/.system", isDirectory: true),
+                              label: "Codex · System", managed: true)
+        let writable = writableRoots.map {
+            Location(directory: home.appendingPathComponent($0.0, isDirectory: true), label: $0.1, managed: false)
+        }
+        let caches = [(".codex/plugins/cache", "Codex"), (".claude/plugins/cache", "Claude")].map {
+            Location(directory: home.appendingPathComponent($0.0, isDirectory: true), label: $0.1, managed: true)
+        }
+        let markets = try await parallelMap(caches) { $0.children() }.flatMap { $0 }
+        let plugins = try await parallelMap(markets) { $0.children() }.flatMap { $0 }
+        let versions = try await parallelMap(plugins) { plugin in
+            folders(plugin.directory).map { version in
+                Location(directory: version.appendingPathComponent("skills", isDirectory: true),
+                         label: "\(plugin.label) · \(plugin.directory.lastPathComponent) \(version.lastPathComponent)",
+                         managed: true)
+            }
+        }.flatMap { $0 }
+        let candidates = try await parallelMap([system] + writable + versions) { $0.children() }.flatMap { $0 }
+        let batches = try await parallelMap(candidates) { location -> [(path: String, skill: InstalledSkill)] in
+            guard let parent = location.read() else { return [] }
+            var batch = [parent]
+            let directory = location.directory
+            let label = location.label + " · " + directory.lastPathComponent
+            for sub in folders(directory.appendingPathComponent("subskills", isDirectory: true)) {
+                try Task.checkCancellation()
+                if let child = Location(directory: sub, label: label, managed: true).read() { batch.append(child) }
+            }
+            return batch
+        }
+
         var seen = Set<String>()
         var found = [InstalledSkill]()
-        func collect(_ root: URL, _ label: String, managed: Bool, nested: Bool = false) {
-            for directory in folders(root) {
-                guard let manifest = SkillManifest(directory: directory),
-                      seen.insert(directory.resolvingSymlinksInPath().path).inserted else { continue }
-                let locked = managed || !mayReplace(directory) || manifest.name.isEmpty
-                let saved = SkillUpdater.savedSource(for: directory)
-                found.append(InstalledSkill(directory: directory, provider: label,
-                    manifest: manifest, readOnly: locked,
-                    source: saved ?? (locked ? SkillSource() : .suggestion(manifest)),
-                    recordedSource: saved != nil))
-                if !nested {
-                    collect(directory.appendingPathComponent("subskills"), label + " · " + directory.lastPathComponent,
-                            managed: true, nested: true)
-                }
-            }
-        }
-        collect(home.appendingPathComponent(".codex/skills/.system"), "Codex · System", managed: true)
-        for (path, label) in writableRoots {
-            collect(home.appendingPathComponent(path), label, managed: false)
-        }
-        for (path, label) in [(".codex/plugins/cache", "Codex"), (".claude/plugins/cache", "Claude")] {
-            for market in folders(home.appendingPathComponent(path)) {
-                for plugin in folders(market) {
-                    for version in folders(plugin) {
-                        collect(version.appendingPathComponent("skills"),
-                                "\(label) · \(plugin.lastPathComponent) \(version.lastPathComponent)", managed: true)
-                    }
-                }
-            }
+        for batch in batches {
+            try Task.checkCancellation()
+            guard let parent = batch.first, seen.insert(parent.path).inserted else { continue }
+            found.append(parent.skill)
+            for child in batch.dropFirst() where seen.insert(child.path).inserted { found.append(child.skill) }
         }
         return found.sorted {
             if $0.readOnly != $1.readOnly { return !$0.readOnly }

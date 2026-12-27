@@ -1,0 +1,14 @@
+PaddleOCR
+Copyright 2020-present PaddlePaddle Authors
+Licensed under the Apache License, Version 2.0
+
+PP-OCRv5 mobile detection and recognition models
+https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det
+https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec
+Core ML FP16 conversion by gsdali, distributed under Apache-2.0
+https://github.com/gsdali/coreml-paddleocr/tree/2a574c0a2397b9e7b3e7427083f91096d22c0f43
+
+PaddleOCR character dictionary
+https://github.com/PaddlePaddle/PaddleOCR/blob/main/ppocr/utils/dict/ppocrv5_dict.txt
+SHA256 d1979e9f794c464c0d2e0b70a7fe14dd978e9dc644c0e71f14158cdf8342af1b
+Mac Manager compiles these models with the system Core ML compiler during packaging.

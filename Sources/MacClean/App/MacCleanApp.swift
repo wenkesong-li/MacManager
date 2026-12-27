@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Carbon.HIToolbox
 import MacCleanKit
 
 @main
@@ -53,6 +54,7 @@ private struct MainScene: Scene {
     private func configureWindow() {
         let show = openWindow
         let state = appState
+        ManagerStatus.shared.appState = state
         ManagerStatus.shared.chooseArchive = { extracting in
             guard NSApp.modalWindow == nil else { return }
             state.archivePickerRequest = extracting
@@ -65,12 +67,8 @@ private struct MainScene: Scene {
     }
 
     private var mainScene: some Scene {
-        // A single Window (not WindowGroup) so reopening the app, or following
-        // a macmanager:// deeplink from the menu bar while a window already
-        // exists, reuses the one window instead of spawning a second. Combined
-        // with LSMultipleInstancesProhibited in Info.plist (which keeps macOS
-        // from launching a second process), the user never ends up with two
-        // copies of the main window.
+        // The main window is a singleton. File browsing has its own AppKit
+        // window and can be opened without creating this scene's content.
         Window(MCConstants.appName, id: ManagerStatus.windowID) {
             ContentView()
                 .environment(appState)
@@ -96,24 +94,6 @@ private struct MainScene: Scene {
                         ManagerStatus.shared.refreshIcon()
                     }
                 }
-                .onOpenURL { url in
-                    ManagerStatus.shared.foreground()
-                    // A Finder Quick Action uses Open Documents, never a custom
-                    // scheme containing a path. Show the inputs for review.
-                    if url.isFileURL {
-                        appState.incomingFiles.append(url)
-                        appState.selectedSidebarItem = .archives
-                        return
-                    }
-                    // Expect exactly macmanager://module/<slug> — one path
-                    // segment (pathComponents is ["/", "<slug>"]). Reject
-                    // malformed multi-segment URLs rather than guessing.
-                    guard url.scheme == "macmanager", url.host == "module",
-                          url.pathComponents.count == 2,
-                          let id = url.pathComponents.last,
-                          let item = SidebarItem(deepLinkID: id) else { return }
-                    ManagerStatus.shared.open(item)
-                }
         }
         .windowStyle(.titleBar)
         .defaultSize(width: 1100, height: 740)
@@ -136,11 +116,13 @@ private struct MainScene: Scene {
             }
             CommandGroup(after: .sidebar) {
                 Button(L10n.tr("扫描", "Scan", "Сканировать")) {
+                    guard ManagerStatus.shared.mainWindowIsKey else { return }
                     appState.requestScanShortcut()
                 }
                 .keyboardShortcut(ShortcutCenter.shared.localKey(.scan))
 
                 Button(L10n.tr("清理所选项目", "Clean Selected", "Очистить выбранное")) {
+                    guard ManagerStatus.shared.mainWindowIsKey else { return }
                     appState.requestCleanShortcut()
                 }
                 .keyboardShortcut(ShortcutCenter.shared.localKey(.clean))
@@ -178,6 +160,56 @@ private struct MainScene: Scene {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var receivedExternalOpen = false
+
+    // The SwiftUI Window otherwise handles Get URL before forwarding to
+    // the delegate, bringing the main window up even for the Dock helper.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(self,
+            andSelector: #selector(openURL(_:reply:)),
+            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+    }
+
+    @objc private func openURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let value = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
+              let url = URL(string: value), url.scheme == "macmanager" else { return }
+        application(NSApp, open: [url])
+    }
+
+    // Finder Quick Actions still pass files through Open Documents.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let requests = urls.compactMap { url -> UUID? in
+            guard url.scheme == "macmanager", url.host == "finder", url.pathComponents.count == 2 else { return nil }
+            return UUID(uuidString: url.lastPathComponent)
+        }
+        let files = urls.filter(\.isFileURL)
+        let modules = urls.compactMap { url -> SidebarItem? in
+            guard url.scheme == "macmanager", url.host == "module",
+                  url.pathComponents.count == 2, let id = url.pathComponents.last else { return nil }
+            return SidebarItem(deepLinkID: id)
+        }
+        let confirmTrash = urls.count == 1 && urls[0].scheme == "macmanager"
+            && urls[0].host == "module" && urls[0].path == "/confirm-local-trash"
+        let showMain = urls.count == 1 && urls[0].scheme == "macmanager"
+            && urls[0].host == "module" && urls[0].path == "/show-main"
+        guard showMain || confirmTrash || !files.isEmpty || !modules.isEmpty || !requests.isEmpty else { return }
+        receivedExternalOpen = true
+        DispatchQueue.main.async {
+            let manager = ManagerStatus.shared
+            if showMain { manager.open() }
+            if !files.isEmpty {
+                manager.appState?.incomingFiles.append(contentsOf: files)
+                manager.open(.archives)
+            }
+            if confirmTrash { manager.handleTrashAction(.empty) }
+            for item in modules {
+                if item == .trashBins { manager.handleTrashAction(.review) }
+                else { manager.open(item) }
+            }
+            for token in requests { FinderMenuBridge.consume(token) }
+        }
+    }
+
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -188,6 +220,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if FileWorkspace.shared.busy || LocalTrashStatus.shared.busy {
+            let alert = NSAlert()
+            alert.messageText = L10n.tr("文件操作尚未完成", "File operation in progress")
+            alert.informativeText = L10n.tr("请等文件操作完成后再退出。", "Wait for the file operation to finish before quitting.")
+            alert.runModal()
+            return .terminateCancel
+        }
         // A file still being written must be finalized before termination.
         let recorder = ScreenRecorder.shared
         if recorder.phase != .idle {
@@ -217,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let background = LoginPresentation.startHidden
         NSApp.servicesProvider = FileWorkspace.shared
+        FinderActionStore().refresh()
         ManagerStatus.shared.start()
         ClipHistory.shared.start()
         KeepAwake.shared.start()
@@ -232,7 +272,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if !background {
-            DispatchQueue.main.async { ManagerStatus.shared.open() }
+            DispatchQueue.main.async {
+                if !self.receivedExternalOpen { ManagerStatus.shared.open() }
+            }
         }
     }
 }

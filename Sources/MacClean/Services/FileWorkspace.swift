@@ -237,9 +237,10 @@ final class FilePane: Identifiable {
     func selectTab(_ i: Int) { guard tabs.indices.contains(i) else { return }; index = i; reset() }
     func closeTab(_ i: Int) {
         guard tabs.count > 1, tabs.indices.contains(i) else { return }
+        let wasSelected = i == index
         tabs.remove(at: i)
         if index > i || index == tabs.count { index -= 1 }
-        reset()
+        if wasSelected { reset() }
     }
 
     private func reset() {
@@ -292,8 +293,10 @@ final class FileWorkspace: NSObject {
         message = ""
         failures = []
         Task {
+            defer { busy = false }
+            guard let token = try? await AppOperationActivity.shared.begin() else { return }
+            defer { AppOperationActivity.shared.end(token) }
             let result = await request.apply(name)
-            busy = false
             failures = result.failures
             message = L10n.tr("完成 \(result.count) 项", "\(result.count) completed")
             if !failures.isEmpty { message += L10n.tr("，失败 \(failures.count) 项", ", \(failures.count) failed") }
@@ -310,6 +313,10 @@ final class FileWorkspace: NSObject {
             error.pointee = L10n.tr("请选择文件夹。", "Select a folder.") as NSString
             return
         }
+        browse(urls)
+    }
+
+    func browse(_ urls: [URL]) {
         let folders = urls.prefix(4).map { url in
             (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true ? url : url.deletingLastPathComponent()
         }

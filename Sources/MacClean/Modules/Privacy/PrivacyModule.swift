@@ -117,21 +117,46 @@ public struct PrivacyModule: ScanModule {
     }
 
     private func scanSystemPrivacy() async -> [FileItem] {
+        let lists = MCConstants.userLibrary.appending(path: "Application Support/com.apple.sharedfilelist")
+        let perApp = lists.appending(path: "com.apple.LSSharedFileList.ApplicationRecentDocuments")
+        let servers = MCConstants.userLibrary.appending(path: "RecentServers")
+        let extensions: Set<String> = ["sfl2", "sfl3", "sfl4"]
         let targets = [
-            // Recent items database
+            // Finder favorites, pinned volumes and projects also live here.
             ScanTarget(
-                path: MCConstants.userLibrary.appending(path: "Application Support/com.apple.sharedfilelist"),
-                recursive: true,
-                fileExtensions: ["sfl2", "sfl3"],
+                path: lists,
+                recursive: false,
+                fileExtensions: extensions,
                 maxAge: timeFilter.maxAge
             ),
-            // Recent documents
             ScanTarget(
-                path: MCConstants.userLibrary.appending(path: "RecentServers"),
+                path: perApp,
+                recursive: false,
+                fileExtensions: extensions,
+                maxAge: timeFilter.maxAge
+            ),
+            // Recent servers
+            ScanTarget(
+                path: servers,
                 recursive: false,
                 maxAge: timeFilter.maxAge
             ),
         ]
-        return await scanner.scan(targets: targets)
+        let recentLists: Set<String> = [
+            "com.apple.LSSharedFileList.RecentDocuments",
+            "com.apple.LSSharedFileList.RecentApplications",
+            "com.apple.LSSharedFileList.RecentServers"
+        ]
+        let listPath = lists.standardizedFileURL.path
+        let permittedFolders = [perApp.standardizedFileURL.path, servers.standardizedFileURL.path]
+        let items = await scanner.scan(targets: targets)
+        return items.filter { item in
+            guard !item.isDirectory, !item.isSymlink else { return false }
+            let parent = item.url.deletingLastPathComponent().standardizedFileURL.path
+            if parent == listPath {
+                return recentLists.contains(item.url.deletingPathExtension().lastPathComponent)
+            }
+            return permittedFolders.contains(parent)
+        }
     }
 }

@@ -6,8 +6,7 @@ struct PrivacyView: View {
     @State private var results: [ScanResult] = []
     @State private var selectedItems: Set<URL> = []
     @State private var isScanning = false
-    @State private var scanProgress: Double = 0
-    @State private var scanPhase = ""
+    @State private var scanTask: Task<Void, Never>?
     @State private var scanComplete = false
     @State private var completion: CleanSummary?
     @State private var cleaning: CleaningEngine.Progress?
@@ -24,12 +23,12 @@ struct PrivacyView: View {
                 results: results,
                 selectedItems: $selectedItems,
                 isScanning: isScanning,
-                scanProgress: scanProgress,
-                scanPhase: scanPhase,
+                scanPhase: L10n.tr("正在扫描浏览器与系统使用记录…", "Checking browser and system history…", "Проверка истории браузеров и системы…"),
                 scanComplete: scanComplete,
                 completion: completion,
                 cleaning: cleaning,
                 onScan: scan,
+                onCancelScan: reset,
                 onClean: clean,
                 onCancelClean: { cleanTask?.cancel() },
                 onReset: reset
@@ -65,6 +64,11 @@ struct PrivacyView: View {
             }
         }
         .onDisappear {
+            guard scanComplete, completion == nil, cleaning == nil else {
+                if isScanning { reset() }
+                appState.scanResultsStore.clear(.privacy)
+                return
+            }
             appState.scanResultsStore.save(
                 results: results,
                 selection: selectedItems,
@@ -75,44 +79,15 @@ struct PrivacyView: View {
     }
 
     private func scan() {
+        guard !isScanning, cleaning == nil else { return }
+        reset()
         isScanning = true
-        scanComplete = false
-        scanProgress = 0
-        results = []
-        selectedItems = []
-        Task {
-            let scanStart = Date()
-
-            scanPhase = L10n.tr("正在扫描 Safari 数据...", "Scanning Safari data...", "Сканирование данных Safari...")
-            scanProgress = 0.15
-            try? await Task.sleep(for: .milliseconds(400))
-
-            scanPhase = L10n.tr("正在扫描 Chrome 数据...", "Scanning Chrome data...", "Сканирование данных Chrome...")
-            scanProgress = 0.35
-
-            let module = PrivacyModule(timeFilter: timeFilter)
-            async let scanTask = module.scan()
-
-            try? await Task.sleep(for: .milliseconds(400))
-            scanPhase = L10n.tr("正在扫描 Firefox 数据...", "Scanning Firefox data...", "Сканирование данных Firefox...")
-            scanProgress = 0.55
-
-            try? await Task.sleep(for: .milliseconds(400))
-            scanPhase = L10n.tr("正在检查系统痕迹...", "Checking system traces...", "Проверка системных следов...")
-            scanProgress = 0.75
-
-            results = await scanTask
-
-            scanPhase = L10n.tr("正在分析结果...", "Analyzing results...", "Анализ результатов...")
-            scanProgress = 0.9
-
-            let elapsed = Date().timeIntervalSince(scanStart)
-            if elapsed < 2.0 {
-                try? await Task.sleep(for: .milliseconds(Int((2.0 - elapsed) * 1000)))
-            }
-            scanProgress = 1.0
-
-            for r in results { selectedItems.formUnion(r.items.map(\.url)) }
+        scanTask = Task {
+            let found = await PrivacyModule(timeFilter: timeFilter).scan()
+            guard !Task.isCancelled else { return }
+            results = found
+            selectedItems = found.preselectedURLs
+            scanTask = nil
             isScanning = false
             scanComplete = true
         }
@@ -130,7 +105,10 @@ struct PrivacyView: View {
                 selectedItems: selectedItems,
                 engine: appState.cleaningEngine,
                 onProgress: { progress in
-                    Task { @MainActor in cleaning = progress }
+                    Task { @MainActor in
+                        guard cleaning != nil else { return }
+                        cleaning = progress
+                    }
                 }
             )
             cleaning = nil
@@ -138,12 +116,17 @@ struct PrivacyView: View {
                 selectedCount: preCleanSelectedCount,
                 removedCount: result.removedCount,
                 freedBytes: result.freedBytes,
-                errorMessages: result.errors.map(\.error)
+                errorMessages: result.errors.map(\.error),
+                wasCancelled: result.wasCancelled
             )
         }
     }
 
     private func reset() {
+        scanTask?.cancel()
+        scanTask = nil
+        isScanning = false
+        appState.scanResultsStore.clear(.privacy)
         results = []; selectedItems = []; completion = nil; cleaning = nil; cleanTask = nil; scanComplete = false
     }
 }

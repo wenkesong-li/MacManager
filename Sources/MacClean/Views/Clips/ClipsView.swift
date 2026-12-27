@@ -24,7 +24,7 @@ struct ClipsView: View {
     @State private var scope = ClipScope.all
     @State private var selection: UUID?
     @State private var copied: UUID?
-    @State private var failed = false
+    @State private var copyError: String?
     @State private var clearing = false
     @State private var managingApps = false
     @State private var pasteSettings = false
@@ -130,7 +130,7 @@ struct ClipsView: View {
         }
         .padding(24)
         .onAppear { history.start() }
-        .onChange(of: selected?.id) { _, _ in failed = false }
+        .onChange(of: selected?.id) { _, _ in copyError = nil }
         .onChange(of: history.entries.isEmpty) { _, empty in
             if empty { query = ""; scope = .all; selection = nil }
         }
@@ -169,7 +169,7 @@ struct ClipsView: View {
             }
             Divider()
             ClipPreview(entry: entry)
-            if failed { ClipNotice(message: L10n.tr("复制失败，请重试。", "Copy failed. Try again.")) }
+            if let copyError { ClipNotice(message: copyError) }
             HStack(spacing: 8) {
                 Button { history.togglePin(entry.id) } label: {
                     Image(systemName: entry.pinned ? "pin.slash" : "pin")
@@ -202,8 +202,12 @@ struct ClipsView: View {
     }
 
     private func copy(_ entry: ClipEntry, plain: Bool = false) {
-        failed = !history.copy(entry, plain: plain)
-        guard !failed else { return }
+        guard history.copy(entry, plain: plain) else {
+            copied = nil
+            copyError = history.copyFailure ?? L10n.tr("复制失败，请重试。", "Copy failed. Try again.")
+            return
+        }
+        copyError = nil
         selection = entry.id
         copied = entry.id
         Task {
@@ -393,7 +397,8 @@ struct ClipsQuickView: View {
 
     var body: some View {
         let rows = matches
-        let selected = rows.first { $0.id == selection } ?? rows.first
+        // Keep preview and paste tied to the same record while new copies arrive.
+        let selected = rows.first { $0.id == selection } ?? (previewing ? nil : rows.first)
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 Label(L10n.tr("剪贴板历史", "Clipboard history"), systemImage: "doc.on.clipboard")
@@ -408,15 +413,15 @@ struct ClipsQuickView: View {
                 HStack(spacing: 6) {
                     ClipSearch(query: $query, focusOnAppear: true)
                         .onSubmit { if let selected { choose(selected, operation: .useDefault) } }
-                        .onChange(of: query) { _, _ in selection = nil; message = nil }
-                    Button { pinnedOnly.toggle(); selection = nil } label: {
+                        .onChange(of: query) { _, _ in resetSelection() }
+                    Button { pinnedOnly.toggle(); resetSelection() } label: {
                         Image(systemName: pinnedOnly ? "pin.fill" : "pin")
                             .foregroundStyle(pinnedOnly ? Color.accentColor : .secondary)
                     }
                     .buttonStyle(ToolIconStyle())
                     .help(L10n.tr("仅看置顶", "Pinned only"))
                     .accessibilityLabel(L10n.tr("仅看置顶", "Pinned only"))
-                    Button { previewing.toggle() } label: {
+                    Button { togglePreview(selected) } label: {
                         Image(systemName: previewing ? "list.bullet" : "eye")
                     }
                     .buttonStyle(ToolIconStyle()).disabled(selected == nil && !previewing)
@@ -453,9 +458,26 @@ struct ClipsQuickView: View {
         }
         .padding(14)
         .background(ClipPanelKeys(perform: handle))
+        .onChange(of: selected?.id) { _, id in
+            if id == nil && previewing { resetSelection() }
+        }
         .onChange(of: history.pinnedCount) { _, count in if count == 0 { pinnedOnly = false } }
         .onChange(of: history.entries.isEmpty) { _, empty in
             if empty { selection = nil; message = nil; previewing = false; query = "" }
+        }
+    }
+
+    private func resetSelection() {
+        selection = nil
+        previewing = false
+        message = nil
+    }
+
+    private func togglePreview(_ entry: ClipEntry?) {
+        if previewing { previewing = false }
+        else if let entry {
+            selection = entry.id
+            previewing = true
         }
     }
 
@@ -469,7 +491,7 @@ struct ClipsQuickView: View {
                 .id(entry.id)
                 .listRowInsets(EdgeInsets()).buttonStyle(.plain)
                 .contextMenu {
-                    Button(L10n.tr("预览", "Preview")) { selection = entry.id; previewing = true }
+                    Button(L10n.tr("预览", "Preview")) { togglePreview(entry) }
                     Button(L10n.tr("复制", "Copy")) { choose(entry, operation: .copy) }
                     Button(L10n.tr("粘贴", "Paste")) { choose(entry, operation: .paste) }
                     if let label = entry.plainAction {
@@ -529,14 +551,16 @@ struct ClipsQuickView: View {
         }
         let rows = matches
         guard !rows.isEmpty else { return }
-        let index = rows.firstIndex { $0.id == selection } ?? 0
+        let chosen = rows.firstIndex { $0.id == selection }
+        guard !previewing || chosen != nil else { resetSelection(); return }
+        let index = chosen ?? 0
         message = nil
         switch command {
         case .move(let delta): selection = rows[min(rows.count - 1, max(0, index + delta))].id
         case .choose(let offset, let op):
             let target = offset ?? index
             if rows.indices.contains(target) { choose(rows[target], operation: op) }
-        case .preview: previewing.toggle()
+        case .preview: togglePreview(rows[index])
         case .pin: pin(rows[index])
         case .remove: history.remove(rows[index].id)
         case .escape: break
@@ -550,7 +574,7 @@ struct ClipsQuickView: View {
             return
         }
         guard history.copy(entry, plain: action == .plain) else {
-            message = L10n.tr("复制失败，请重试。", "Copy failed. Try again.")
+            message = history.copyFailure ?? L10n.tr("复制失败，请重试。", "Copy failed. Try again.")
             return
         }
         if action != .copy {

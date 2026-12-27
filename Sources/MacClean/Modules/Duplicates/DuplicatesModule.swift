@@ -68,8 +68,9 @@ public struct DuplicatesModule: ScanModule {
             group -> [(key: String, item: FileItem)] in
             for sizeGroup in candidates {
                 for item in sizeGroup {
-                    group.addTask {
-                        guard let hash = Self.partialHash(item.url) else { return nil }
+                    guard !Task.isCancelled else { return [] }
+                    _ = group.addTaskUnlessCancelled {
+                        guard !Task.isCancelled, let hash = Self.partialHash(item.url) else { return nil }
                         return (key: "\(item.size)-\(hash)", item: item)
                     }
                 }
@@ -78,6 +79,7 @@ public struct DuplicatesModule: ScanModule {
             for await r in group { if let r { out.append(r) } }
             return out
         }
+        guard !Task.isCancelled else { return [] }
         let partialCandidates = DuplicateDetection.partialGroups(partialResults)
 
         // Stage 3: full hash (parallel)
@@ -85,8 +87,9 @@ public struct DuplicatesModule: ScanModule {
             group -> [(key: String, item: FileItem)] in
             for partialGroup in partialCandidates {
                 for item in partialGroup {
-                    group.addTask {
-                        guard let hash = Self.fullHash(item.url) else { return nil }
+                    guard !Task.isCancelled else { return [] }
+                    _ = group.addTaskUnlessCancelled {
+                        guard !Task.isCancelled, let hash = Self.fullHash(item.url) else { return nil }
                         return (key: hash, item: item)
                     }
                 }
@@ -96,6 +99,7 @@ public struct DuplicatesModule: ScanModule {
             return out
         }
 
+        guard !Task.isCancelled else { return [] }
         // Stage 4: dedup hard links (pure)
         return DuplicateDetection.fullGroupsAndDedupHardLinks(fullResults)
     }
@@ -103,8 +107,7 @@ public struct DuplicatesModule: ScanModule {
     static func partialHash(_ url: URL, bytes: Int = 4096) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
-        let data = handle.readData(ofLength: bytes)
-        guard !data.isEmpty else { return nil }
+        guard let data = try? handle.read(upToCount: bytes), !data.isEmpty else { return nil }
         let digest = SHA256.hash(data: data)
         return digest.map { String(format: "%02x", $0) }.joined()
     }
@@ -113,11 +116,12 @@ public struct DuplicatesModule: ScanModule {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()
-        while true {
-            let chunk = handle.readData(ofLength: 65536)
-            if chunk.isEmpty { break }
-            hasher.update(data: chunk)
-        }
+        do {
+            while let chunk = try handle.read(upToCount: 65536), !chunk.isEmpty {
+                guard !Task.isCancelled else { return nil }
+                hasher.update(data: chunk)
+            }
+        } catch { return nil }
         let digest = hasher.finalize()
         return digest.map { String(format: "%02x", $0) }.joined()
     }

@@ -74,6 +74,7 @@ struct ProjectJunkView: View {
             completion: completion,
             cleaning: cleaning,
             onScan: { showPicker = true },
+            onCancelScan: reset,
             onClean: clean,
             onCancelClean: { cleanTask?.cancel() },
             onReset: reset
@@ -166,7 +167,10 @@ struct ProjectJunkView: View {
                 selectedItems: selectedItems,
                 engine: appState.cleaningEngine,
                 onProgress: { progress in
-                    Task { @MainActor in cleaning = progress }
+                    Task { @MainActor in
+                        guard cleaning != nil else { return }
+                        cleaning = progress
+                    }
                 }
             )
             cleaning = nil
@@ -174,7 +178,8 @@ struct ProjectJunkView: View {
                 selectedCount: preCleanSelectedCount,
                 removedCount: result.removedCount,
                 freedBytes: result.freedBytes,
-                errorMessages: result.errors.map(\.error)
+                errorMessages: result.errors.map(\.error),
+                wasCancelled: result.wasCancelled
             )
         }
     }

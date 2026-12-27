@@ -4,11 +4,12 @@ import SwiftUI
 struct MenuBarManagementView: View {
     @Bindable private var tools = DesktopTools.shared
     @State private var showDock = false
+    @State private var expandedShortcuts: Set<ShortcutCategory> = [.menu]
     @State private var layoutNote = ""
     @Environment(\.moduleIsSelected) private var visible
     private let launcher = MenuBarLauncher.shared
     @AppStorage("showMenuBarWidget") private var widget = false
-    @AppStorage(MenuBarMetric.defaultsKey, store: SharedAppState.defaults) private var metric = MenuBarMetric.diskFree.rawValue
+    @AppStorage(MenuReadout.hoverKey, store: SharedAppState.defaults) private var hoverStatus = true
 
     var body: some View {
         VStack(spacing: 16) {
@@ -166,20 +167,28 @@ struct MenuBarManagementView: View {
     }
 
     private var widgetSettings: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                title("gauge.with.dots.needle.67percent", L10n.tr("系统状态小组件", "System monitor"))
-                Spacer()
-                if launcher.isBusy { ProgressView().controlSize(.small) }
-                Picker(L10n.tr("显示指标", "Metric"), selection: $metric) {
-                    ForEach(MenuBarMetric.allCases) { metric in
-                        Text(metric.localizedName).tag(metric.rawValue)
-                    }
-                }.labelsHidden().frame(maxWidth: 154).disabled(!widget)
-                Toggle(L10n.tr("启用小组件", "Enable widget"), isOn: $widget).labelsHidden().disabled(launcher.isBusy)
+        VStack(alignment: .leading, spacing: 12) {
+            MenuReadoutControls()
+            Divider()
+            Toggle(isOn: $hoverStatus) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.tr("悬停预览", "Hover preview")).fontWeight(.medium)
+                    Text(L10n.tr("悬停 M 查看 CPU、内存、磁盘、网速和废纸篓占用。移入面板可清理废纸篓。",
+                                 "Hover over M to see CPU, memory, disk, network speed and Trash size. Move into the panel to empty Trash."))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(L10n.tr("开启后随登录启动，在菜单栏显示系统用量。关闭时保留 M 图标和快捷操作。", "Starts at login and shows system stats. Turn off for the compact M menu with quick actions."))
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Divider()
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.tr("独立监控小组件", "Standalone monitor")).fontWeight(.medium)
+                    Text(L10n.tr("单击 M 查看状态，双击打开主窗口，右键查看功能列表。开启小组件后随登录启动，单击显示详细面板。",
+                                 "Click M for stats, double-click for the main window, right-click for tools. The standalone monitor starts at login and shows a detailed dashboard."))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                if launcher.isBusy { ProgressView().controlSize(.small) }
+                Toggle(L10n.tr("独立监控小组件", "Standalone monitor"), isOn: $widget).labelsHidden().disabled(launcher.isBusy)
+            }
             if let error = launcher.lastError { Text(error.localizedDescription).foregroundStyle(.red) }
         }.padding(18).toolSurface()
     }
@@ -193,9 +202,15 @@ struct MenuBarManagementView: View {
             }
             Text(L10n.tr("点击键位修改，关闭主窗口后仍可使用。", "Click a shortcut to edit. Global shortcuts work with the window closed."))
                 .font(.callout).foregroundStyle(.secondary)
-            ForEach(DesktopShortcut.actions.filter { !$0.localOnly }) { action in
+            ForEach(ShortcutCategory.globalGroups) { group in
                 Divider()
-                ShortcutRow(action: action, compact: true)
+                ShortcutGroupView(group: group, compact: true, expanded: Binding(
+                    get: { expandedShortcuts.contains(group.category) },
+                    set: { expanded in
+                        if expanded { expandedShortcuts.insert(group.category) }
+                        else { expandedShortcuts.remove(group.category) }
+                    }))
+
             }
         }.padding(18).toolSurface()
     }

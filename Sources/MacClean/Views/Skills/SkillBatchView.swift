@@ -3,7 +3,7 @@ import MacCleanKit
 
 struct SkillBatchView: View {
     @Environment(\.dismiss) private var dismiss
-    private enum Phase { case checking, ready, applying, finished, cancelled }
+    private enum Phase { case checking, ready, applying, finished, cancelled, scanFailed }
     @State private var results: [SkillCheck] = []
     @State private var selected = Set<String>()
     @State private var phase = Phase.checking
@@ -29,6 +29,7 @@ struct SkillBatchView: View {
         case .applying: L10n.tr("正在备份并更新", "Backing up and updating")
         case .finished: L10n.tr("批量处理结果", "Batch results")
         case .cancelled: L10n.tr("已停止，保留已完成的操作", "Stopped. Completed actions were kept.")
+        case .scanFailed: L10n.tr("未能读取本机 Skill", "Could not load installed skills")
         case .ready: L10n.tr("检查结果", "Check results")
         }
     }
@@ -39,7 +40,7 @@ struct SkillBatchView: View {
                 ToolGlyph(item: .skills, size: 40)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.title2.bold())
-                    Text(running ? active : L10n.tr("文件不同也可能是本地修改，请先核对来源和差异。", "Differences may be local edits. Review the source and changes."))
+                    Text(running || phase == .scanFailed ? active : L10n.tr("文件不同也可能是本地修改，请先核对来源和差异。", "Differences may be local edits. Review the source and changes."))
                         .lineLimit(2).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -190,18 +191,23 @@ struct SkillBatchView: View {
         progress = 0
         active = L10n.tr("读取安装目录…", "Reading installed skills…")
         work = Task {
-            let list = await Task.detached { SkillLibrary.load() }.value
-            total = list.count
-            let index = SkillIndex()
-            for skill in list {
-                if Task.isCancelled { break }
-                active = skill.name
-                let result = await SkillCheck.check(skill, index: index)
-                if Task.isCancelled { break }
-                results.append(result)
-                progress += 1
+            do {
+                let list = try await SkillLibrary.load()
+                try Task.checkCancellation()
+                total = list.count
+                await SkillCheck.checkAll(list) { completed, names in
+                    results = completed
+                    progress = completed.count
+                    if !names.isEmpty {
+                        let tasks = names.joined(separator: " · ")
+                        active = L10n.tr("正在检查 \(names.count) 项 · \(tasks)", "Checking \(names.count) · \(tasks)")
+                    }
+                }
+                phase = Task.isCancelled ? .cancelled : .ready
+            } catch {
+                active = error.localizedDescription
+                phase = Task.isCancelled || error is CancellationError ? .cancelled : .scanFailed
             }
-            phase = Task.isCancelled ? .cancelled : .ready
             filter = nil
             work = nil
         }

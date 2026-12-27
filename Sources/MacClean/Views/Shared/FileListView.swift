@@ -23,15 +23,16 @@ public struct FileListView: View {
     @State private var expansion = FileListExpansion()
     @State private var reviewing = false
     @State private var sort: FileListSort = .default
-    /// Bundle ids of apps running right now, so item rows can show an "App open"
-    /// badge. Snapshotted on appear; the set rarely changes during a review.
+    @Environment(\.moduleIsSelected) private var visible
     @State private var runningBundleIDs: Set<String> = []
     /// Item URLs whose owning app is running. Precomputed off the render path
     /// (the path→bundle-id work is expensive) so selection toggles stay snappy.
     @State private var appRunningURLs: Set<URL> = []
+    @State private var ownershipRevision: UInt64 = 0
     /// Results with each category's items already sorted, computed off-main
     /// in the `.task` below. Seeded unsorted so content shows immediately.
     @State private var displayResults: [ScanResult]
+    @State private var displayedResultsSignature = ""
     /// Memoized flattened rows. Rebuilt only when `rowsKey` changes, NOT on
     /// every body evaluation: ContentView keeps this view alive and re-renders
     /// it on every sidebar switch, and re-flattening tens of thousands of rows
@@ -61,13 +62,16 @@ public struct FileListView: View {
                 onToggleExpand: { expansion.toggle($0) }
             )
         }
-        .onAppear {
-            runningBundleIDs = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        .onChange(of: visible, initial: true) { refreshRunningApps() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in
+            refreshRunningApps()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
+            refreshRunningApps()
         }
         // Rebuild the flattened rows only when something they depend on actually
         // changes (displayed result generation, selection, expansion, running
-        // apps). A
-        // sidebar switch changes none of these, so it does no work here.
+        // apps). Returning to an unchanged list does not rebuild rows.
         .onChange(of: rowsKey, initial: true) { _, _ in
             rows = FileListRows.flatten(
                 results: displayResults,
@@ -86,24 +90,42 @@ public struct FileListView: View {
         }
         // Recompute "app open" URLs only when the results or running apps change,
         // off the main thread — never on a selection toggle.
-        .task(id: "\(sortSignature)#\(runningBundleIDs.count)") {
+        .task(id: OwnershipKey(results: fileListResultsSignature(sort: .default, results: results),
+                               running: runningBundleIDs)) {
             let snapshot = results
             let running = runningBundleIDs
-            appRunningURLs = await Task.detached(priority: .utility) {
+            let urls = await Task.detached(priority: .utility) {
                 AppCacheOwnership.runningOwnedURLs(in: snapshot, runningBundleIDs: running)
             }.value
+            guard !Task.isCancelled, urls != appRunningURLs else { return }
+            appRunningURLs = urls
+            ownershipRevision &+= 1
         }
         // Re-sort off the main thread whenever the sort or the result set
         // changes. Keyed on a cheap per-category generation signature so
         // same-count rescans refresh without re-running on selection toggles.
         .task(id: sortSignature) {
+            let signature = sortSignature
             let snapshot = results
             let order = sort
             let sorted = await Task.detached(priority: .userInitiated) {
                 order.sorted(snapshot)
             }.value
+            guard !Task.isCancelled else { return }
             displayResults = sorted
+            // Publish the completed sort, even if the first item stayed first.
+            displayedResultsSignature = signature
         }
+    }
+
+    private func refreshRunningApps() {
+        guard visible else { return }
+        runningBundleIDs = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+    }
+
+    private struct OwnershipKey: Equatable {
+        let results: String
+        let running: Set<String>
     }
 
     /// Cheap key for `.task(id:)`: the sort plus each category's count and the
@@ -114,17 +136,10 @@ public struct FileListView: View {
         fileListResultsSignature(sort: sort, results: results)
     }
 
-    /// Use the asynchronously sorted results here, not the incoming results.
-    /// This guarantees the row rebuild happens after `displayResults` receives
-    /// the new scan generation.
-    private var displayedResultsSignature: String {
-        fileListResultsSignature(sort: sort, results: displayResults)
-    }
-
     /// Selection is observed separately: bulk actions can replace the URLs
     /// without changing their count. This key covers the displayed rows only.
     private var rowsKey: String {
-        "\(displayedResultsSignature)|exp:\(expansion.signature)|run:\(appRunningURLs.count)"
+        "\(displayedResultsSignature)|exp:\(expansion.signature)|run:\(ownershipRevision)"
     }
 
     /// Compact sort control above the list. Defaults to largest-first; lets the

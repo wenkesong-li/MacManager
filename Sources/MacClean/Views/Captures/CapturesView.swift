@@ -11,6 +11,8 @@ struct CapturesView: View {
     @AppStorage(CaptureManager.editKey) private var annotate = true
     @AppStorage(CaptureManager.copyKey) private var copyAfterCapture = false
     @AppStorage(CaptureManager.delayKey) private var delay = 0
+    @AppStorage(CaptureManager.hideWindowsKey) private var hideWindows = false
+    private var showingProgress: Bool { (manager.busy || permission.checking) && !manager.capturingVisibleWindows }
     private let pins = CapturePins.shared
     @State private var acceptingDrop = false
     @State private var history: URL?
@@ -27,11 +29,24 @@ struct CapturesView: View {
                 ToolHeader(item: .captures, subtitle: recorder.recordingPage
                     ? L10n.tr("录制屏幕、窗口或选定区域", "Record a display, window or area")
                     : L10n.tr("单击选窗口 · 拖动框选 · 空格切换窗口", "Click a window · Drag a region · Space to cycle"))
+                Menu {
+                    Button { manager.captureAppWindow() } label: {
+                        Label(DesktopShortcut.captureApp.title, systemImage: "macwindow")
+                    }
+                    Divider()
+                    Toggle(L10n.tr("截图和录屏前隐藏本应用", "Hide Mac Manager before capture"), isOn: $hideWindows)
+                } label: {
+                    Label(hideWindows ? L10n.tr("隐藏本应用", "Hide app") : L10n.tr("保留本应用", "Keep app"),
+                          systemImage: hideWindows ? "eye.slash" : "eye")
+                }
+                .menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
+                .help(L10n.tr("直接截取本应用窗口，或设置截图和录屏时是否隐藏本应用。", "Capture this window or set visibility for screenshots and recordings."))
+                .disabled(showingProgress).allowsHitTesting(!manager.busy)
                 Picker(L10n.tr("工具模式", "Mode"), selection: Binding(
                     get: { recorder.recordingPage }, set: { recorder.showPage($0) })) {
                     Text(L10n.tr("截图", "Capture")).tag(false)
                     Text(L10n.tr("录屏", "Record")).tag(true)
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 148).disabled(manager.busy)
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 134).disabled(showingProgress).allowsHitTesting(!manager.busy)
                 ShortcutSettingsLink()
             }
             if permission.denied { permissionNotice }
@@ -68,7 +83,7 @@ struct CapturesView: View {
                 SelectionAppearance()
             }
             .controlSize(.small).toggleStyle(.switch)
-            .disabled(manager.busy || permission.checking)
+            .disabled(showingProgress).allowsHitTesting(!manager.busy)
             captureTools
             outputControls
             Group {
@@ -126,7 +141,7 @@ struct CapturesView: View {
             captureButton(.pickColor, L10n.tr("取色", "Pick")) { CaptureColors.shared.pick() }
             captureButton(.palette, L10n.tr("配色", "Palette")) { manager.palette() }
             Spacer(minLength: 0)
-            if manager.busy || permission.checking { ProgressView().controlSize(.small) }
+            if showingProgress { ProgressView().controlSize(.small) }
             Menu {
                 Button(L10n.tr("打开图片标注…", "Annotate an image…")) { manager.openImage() }
                 Button(L10n.tr("标注剪贴板图片", "Annotate clipboard image")) { manager.editClipboard() }
@@ -156,7 +171,7 @@ struct CapturesView: View {
             .fixedSize()
             .help(L10n.tr("同时用于截图、贴图和文字框选。", "Applies to screenshots, pins and text selections."))
         }
-        .disabled(manager.busy || permission.checking || CaptureColors.shared.sampling)
+        .disabled(showingProgress || CaptureColors.shared.sampling).allowsHitTesting(!manager.busy)
     }
 
     private func captureButton(_ action: DesktopShortcut, _ title: String, _ perform: @escaping () -> Void) -> some View {
@@ -172,7 +187,7 @@ struct CapturesView: View {
     private var outputControls: some View {
         HStack(spacing: 16) {
             Toggle(L10n.tr("截图后编辑", "Edit after capture"), isOn: $annotate)
-                .help(L10n.tr("区域截图显示浮动工具栏，全屏与窗口截图使用独立编辑器。", "Show tools beside the selection, or in an editor for screen and window captures."))
+                .help(L10n.tr("开启后，框选上方可切换截图和录屏。关闭后，区域截图直接输出。", "Show capture and recording controls above the selection. Turn off for immediate capture."))
             Divider().frame(height: 15)
             Toggle(L10n.tr("保存到文件", "Save to file"),
                    isOn: Binding(get: { manager.directory != nil }, set: { manager.setSaving($0) }))
@@ -194,16 +209,17 @@ struct CapturesView: View {
         .controlSize(.small)
         .font(.callout.weight(.medium))
         .padding(.horizontal, 14).padding(.vertical, 11).toolSurface()
-        .disabled(manager.busy)
+        .disabled(showingProgress).allowsHitTesting(!manager.busy)
     }
 
     private var clipboardOnly: some View {
         VStack(spacing: 10) {
             HStack(spacing: 14) {
-                ForEach([MarkupTool.arrow, .text, .mosaic, .picker], id: \.self) { tool in
+                ForEach([MarkupTool.arrow, .text, .drop, .mosaic, .picker], id: \.self) { tool in
                     Button { manager.capture(.region, edit: true, tool: tool) } label: {
                         VStack(spacing: 5) {
-                            Image(systemName: tool.icon).font(.system(size: 17, weight: .medium)).frame(height: 21)
+                            if tool == .drop { DropMarkerIcon().frame(height: 21) }
+                            else { Image(systemName: tool.icon).font(.system(size: 17, weight: .medium)).frame(height: 21) }
                             Text(tool.title).font(.caption.weight(.medium))
                         }
                         .foregroundStyle(Color.indigo)
@@ -219,7 +235,7 @@ struct CapturesView: View {
             VStack(spacing: 6) {
                 Text(L10n.tr("拖入图片，开始标注", "Drop an image to annotate"))
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
-                Text(annotate ? L10n.tr("框选后使用浮动工具栏，按回车复制，再用 ⌘V 粘贴。", "Annotate in place, press Return to copy, then ⌘V to paste.")
+                Text(annotate ? L10n.tr("框选后默认截图，按回车复制，或在选区上方切换到录屏。", "Press Return to copy the selection or switch to recording above it.")
                      : L10n.tr("新截图直接复制，不打开编辑器。", "New screenshots are copied without editing."))
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
@@ -238,6 +254,6 @@ struct CapturesView: View {
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .toolSurface()
-        .disabled(manager.busy)
+        .disabled(showingProgress).allowsHitTesting(!manager.busy)
     }
 }

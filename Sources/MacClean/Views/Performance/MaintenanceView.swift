@@ -4,6 +4,7 @@ import MacCleanKit
 struct MaintenanceView: View {
     @State private var taskStates: [MaintenanceTask: TaskState] = [:]
     @State private var executor = MaintenanceExecutor()
+    @State private var batchProgress: String?
     /// When non-nil, the confirmation alert is presented for this task.
     @State private var taskAwaitingConfirmation: MaintenanceTask?
 
@@ -23,9 +24,9 @@ struct MaintenanceView: View {
                 // module hides hours-long Spotlight/Launch-Services
                 // disruption behind a single click. Only fire-and-forget
                 // safe tasks now; advanced ones require per-task consent.
-                Button(L10n.tr("运行安全任务", "Run Safe Tasks", "Запустить безопасные задачи")) { runSafeTasks() }
+                Button(batchProgress ?? L10n.tr("运行安全任务", "Run Safe Tasks", "Запустить безопасные задачи")) { runSafeTasks() }
                     .buttonStyle(ToolActionStyle(.primary))
-                    .disabled(MaintenanceTask.allCases.contains(where: isRunning))
+                    .disabled(!canRunBatch)
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
@@ -117,7 +118,7 @@ struct MaintenanceView: View {
                                      : Color.primary.opacity(0.6))
             }
             .buttonStyle(ToolIconStyle())
-            .disabled(isRunning(task))
+            .disabled(batchProgress != nil || isRunning(task))
             .help(task.severity == .advanced
                   ? L10n.tr("可能带来持续数小时的影响——将打开确认窗口", "Has multi-hour side effects — opens a confirmation", "Может влиять на систему несколько часов — откроется окно подтверждения")
                   : L10n.tr("运行此任务", "Run this task", "Запустить эту задачу"))
@@ -151,9 +152,14 @@ struct MaintenanceView: View {
         return false
     }
 
+    private var canRunBatch: Bool {
+        batchProgress == nil && taskAwaitingConfirmation == nil && !MaintenanceTask.allCases.contains(where: isRunning)
+    }
+
     /// Routes through the severity check: safe tasks run immediately,
     /// advanced tasks pop the confirmation alert first.
     private func didTapRun(_ task: MaintenanceTask) {
+        guard batchProgress == nil, !isRunning(task) else { return }
         switch task.severity {
         case .safe:
             runTask(task)
@@ -163,7 +169,6 @@ struct MaintenanceView: View {
     }
 
     private func executeAndStore(_ task: MaintenanceTask) async {
-        taskStates[task] = .running
         let result = await executor.execute(task)
         if result.success {
             taskStates[task] = .completed(result.output)
@@ -173,6 +178,8 @@ struct MaintenanceView: View {
     }
 
     private func runTask(_ task: MaintenanceTask) {
+        guard batchProgress == nil, !isRunning(task) else { return }
+        taskStates[task] = .running
         Task { await executeAndStore(task) }
     }
 
@@ -181,9 +188,16 @@ struct MaintenanceView: View {
     /// UI status per-task; the in-process AppleScript runner then reuses the
     /// cached admin password so the user types it once (issues #82 / #143).
     private func runSafeTasks() {
+        guard canRunBatch else { return }
         let safeTasks = MaintenanceTask.allCases.filter { $0.severity == .safe }
+        // Reserve the full queue before yielding so a second click can't
+        // start another copy of a pending task.
+        batchProgress = "0 / \(safeTasks.count)"
         Task {
-            for task in safeTasks {
+            defer { batchProgress = nil }
+            for (index, task) in safeTasks.enumerated() {
+                batchProgress = L10n.tr("运行中", "Running", "Выполнение") + " \(index + 1) / \(safeTasks.count)"
+                taskStates[task] = .running
                 await executeAndStore(task)
             }
         }

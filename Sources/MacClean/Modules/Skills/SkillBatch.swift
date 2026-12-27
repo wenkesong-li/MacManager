@@ -23,7 +23,7 @@ struct SkillCheck: Identifiable, Sendable {
     var backup: URL?
     var id: String { skill.id }
 
-    static func check(_ skill: InstalledSkill, index: SkillIndex) async -> Self {
+    private static func localResult(_ skill: InstalledSkill) -> Self? {
         if skill.readOnly {
             return Self(skill: skill, status: .managed, detail: skill.isSubskill
                 ? L10n.tr("随主 Skill 更新", "Updated with the parent skill")
@@ -33,9 +33,55 @@ struct SkillCheck: Identifiable, Sendable {
             return Self(skill: skill, status: .missing,
                         detail: L10n.tr("在详情中保存 GitHub 来源或从文件夹更新", "Save a GitHub source in Details or update from a folder."))
         }
+        return nil
+    }
+
+    /// Report local-only results immediately. Fill slots from different
+    /// repositories first so one slow tree request can't block the whole batch.
+    static func checkAll(_ skills: [InstalledSkill],
+                         report: @MainActor @Sendable ([Self], [String]) -> Void) async {
+        guard !Task.isCancelled else { return }
+        var slots = skills.map(localResult)
+        let remote = skills.indices.reversed().filter { slots[$0] == nil }
+        guard !remote.isEmpty else {
+            await report(slots.compactMap { $0 }, [])
+            return
+        }
+        let repositories = skills.map { $0.source.repository.lowercased() }
+        var pending = Dictionary(grouping: remote) { repositories[$0] }
+        var active: [Int] = []
+        let index = SkillIndex(batch: true)
+        await withTaskCancellationHandler {
+            await withTaskGroup(of: (Int, Self?).self) { group in
+                while true {
+                    while active.count < 4, !Task.isCancelled, !pending.isEmpty {
+                        let busy = Set(active.map { repositories[$0] })
+                        guard let repo = pending.keys.first(where: { !busy.contains($0) }) ?? pending.keys.first,
+                              let slot = pending[repo]?.popLast() else { break }
+                        if pending[repo]?.isEmpty == true { pending[repo] = nil }
+                        let skill = skills[slot]
+                        guard group.addTaskUnlessCancelled(operation: {
+                            let result = await check(skill, index: index)
+                            return (slot, Task.isCancelled ? nil : result)
+                        }) else { break }
+                        active.append(slot)
+                    }
+                    // Keep library order even if the network finishes out of order.
+                    await report(slots.compactMap { $0 }, active.map { skills[$0].name })
+                    guard let (slot, result) = await group.next() else { break }
+                    active.removeAll { $0 == slot }
+                    slots[slot] = result
+                }
+            }
+        } onCancel: {
+            Task { await index.cancel() }
+        }
+    }
+
+    static func check(_ skill: InstalledSkill, index: SkillIndex) async -> Self {
+        if let result = localResult(skill) { return result }
         do {
-            let change = try await SkillUpdater.prepare(skill, source: skill.source, index: index)
-            if change.changes.isEmpty {
+            guard let change = try await SkillUpdater.prepareIfChanged(skill, index: index) else {
                 return Self(skill: skill, status: .matching, detail: skill.source.repository)
             }
             let changes = change.changes

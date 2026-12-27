@@ -32,14 +32,16 @@ struct CaptureTarget {
 
     // SCShareableContent does not promise z-order. Only use Quartz for the
     // front-to-back list of window IDs, never the potentially sensitive titles.
+    @MainActor
     static func windows(_ content: SCShareableContent, on display: CGDirectDisplayID) -> [Window] {
+        let allowed = Set(ManagerStatus.shared.captureWindows.map { CGWindowID($0.windowNumber) })
         let origin = CGDisplayBounds(display)
         let byID = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { a, _ in a })
         let layers = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as? [[String: Any]] ?? []
         return layers.compactMap { info in
             guard let id = info[kCGWindowNumber as String] as? CGWindowID,
                   let win = byID[id], win.windowLayer == 0, win.isOnScreen,
-                  let owner = win.owningApplication, owner.processID != getpid(),
+                  let owner = win.owningApplication, owner.processID != getpid() || allowed.contains(id),
                   (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0,
                   win.frame.width >= 45, win.frame.height >= 30, origin.intersects(win.frame) else { return nil }
             return Window(id: id, pid: owner.processID,

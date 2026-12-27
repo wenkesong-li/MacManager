@@ -87,6 +87,7 @@ class BuildScriptTests(unittest.TestCase):
                     [*prefix, "MacManager"],
                     [*prefix, "MacManagerMenu"],
                     [*prefix, "MacManagerBrowser"],
+                    [*prefix, "MacManagerLid"],
                     [*prefix, "MacManager", "--show-bin-path"],
                 ])
 

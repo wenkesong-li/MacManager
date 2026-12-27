@@ -17,6 +17,10 @@ private actor StatusReader {
         let label: String
         let frame: CGRect
         let visible: Bool
+        let movable: Bool
+        let anchor: Bool
+        let overflowExpanded: Bool?
+        let liveActivity: Bool
     }
 
     // AX handles are only valid in this process. The UUID also changes when
@@ -50,6 +54,15 @@ private actor StatusReader {
         return value
     }
 
+    private func overflowState(_ bundle: String, _ identifier: String?) -> Bool? {
+        guard bundle == "com.apple.MenuBarAgent" else { return nil }
+        switch identifier {
+        case "menu-bar-overflow-indicator": return false
+        case "menu-bar-overflow-indicator-expanded": return true
+        default: return nil
+        }
+    }
+
     func inspect(_ strip: CGRect) -> [Item] {
         guard AXIsProcessTrusted() else { nodes.removeAll(); return [] }
         let root = AXUIElementCreateSystemWide()
@@ -69,8 +82,8 @@ private actor StatusReader {
             let subrole = read(element, "AXSubrole") as? String
             guard !scanning || subrole == "AXMenuExtra" || subrole == "AXLiveActivity" ||
                     ((role == "AXButton" || role == "AXMenuBarItem") &&
-                     ["com.apple.controlcenter", "com.apple.systemuiserver"].contains(bundle)) else { return }
-            if pid == getpid() { return }
+                     (["com.apple.controlcenter", "com.apple.systemuiserver"].contains(bundle) ||
+                      overflowState(bundle, read(element, "AXIdentifier") as? String) != nil)) else { return }
             let center = CGPoint(x: frame.midX, y: frame.midY)
             let onBar = strip.contains(center)
             if scanning && !onBar { return }
@@ -88,17 +101,26 @@ private actor StatusReader {
                    role != "AXGroup" { return false }
                 return true
             } == true
-            let node = visible && (role == "AXGroup") ? actual ?? element : element
+            let node = visible ? actual ?? element : element
             let label = ["AXDescription", "AXTitle", "AXHelp"].compactMap { read(node, $0) as? String }
                 .first { !$0.isEmpty }.map { String($0.prefix(72)) } ?? app
             let identifier = [node, element].compactMap { read($0, "AXIdentifier") as? String }
                 .first(where: { !$0.isEmpty }) ?? "item"
-            let key = bundle + "." + identifier
+            let overflow = overflowState(bundle, identifier)
+            let key = bundle + "." + (overflow == nil ? identifier : "menu-bar-overflow-indicator")
             let token = nodes.first(where: { CFEqual($0.value, node) })?.key ?? UUID()
             counts[key, default: 0] += 1
             elements.append(element)
             used[token] = node
-            items.append(Item(id: key + ".0", key: key, identity: token, owner: pid, app: app, label: label, frame: frame, visible: visible))
+            let fixed = ["clock", "controlcenter", "bentobox", "audiovideo"]
+            let tag = identifier.lowercased()
+            let activity = subrole == "AXLiveActivity" || tag.hasPrefix("live-activity")
+            let anchor = visible && !activity && overflow == nil && !fixed.contains { tag == $0 || tag.hasSuffix("." + $0) }
+                && bundle != "com.apple.screencaptureui" && frame.width < 160
+            let movable = anchor && (subrole == "AXMenuExtra" || role == "AXMenuBarItem" || role == "AXGroup")
+            items.append(Item(id: key + ".0", key: key, identity: token, owner: pid, app: app, label: label,
+                              frame: frame, visible: visible, movable: movable, anchor: anchor,
+                              overflowExpanded: overflow, liveActivity: activity))
         }
 
         let apps = NSWorkspace.shared.runningApplications.filter {
@@ -138,12 +160,72 @@ private actor StatusReader {
         return items.sorted { $0.frame.minX < $1.frame.minX }
     }
 
+    enum MoveResult { case changed, denied, delivered, busy }
+
+    // Both mouse endpoints must still identify the exact extras from the
+    // user's preview. Do not post a click to stale coordinates or retry a drag.
+    func move(_ item: Item, relativeTo anchor: Item, after: Bool, in band: CGRect) async -> MoveResult {
+        guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else { return .denied }
+        guard item.visible, anchor.visible, item.movable, anchor.anchor, item.identity != anchor.identity else { return .changed }
+        let root = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(root, 0.1)
+        func current(_ item: Item) -> CGRect? {
+            guard let n = nodes[item.identity], owner(n) == item.owner, let frame = rect(n),
+                  abs(frame.midX-item.frame.midX) <= 2, abs(frame.midY-item.frame.midY) <= 2,
+                  abs(frame.width-item.frame.width) <= 3, frame.width >= 8 else { return nil }
+            let p = CGPoint(x: frame.midX, y: frame.midY)
+            guard band.contains(p), let match = hit(p, root: root), CFEqual(match,n) else { return nil }
+            return frame
+        }
+        guard let target = current(anchor), let from = current(item),
+              abs(from.midY-target.midY) <= 5 else { return .changed }
+        let start = CGPoint(x: from.midX, y: from.midY)
+        let sign: CGFloat = after ? 1 : -1
+        let end = CGPoint(x: target.midX + sign * target.width * 0.32, y: from.midY)
+        guard band.contains(end), abs(end.x-start.x) > 8 else { return .changed }
+        guard let original = CGEvent(source: nil)?.location,
+              !CGEventSource.buttonState(.combinedSessionState, button: .left),
+              !CGEventSource.buttonState(.combinedSessionState, button: .right),
+              CGEventSource.flagsState(.combinedSessionState)
+                .intersection([.maskControl, .maskShift, .maskAlternate]).isEmpty else { return .busy }
+
+        // Preallocate the entire gesture, including mouse-up, before starting.
+        // No synthetic keyboard events, no global tap, and no cursor hiding.
+        let steps = max(8, min(22, Int(abs(end.x - start.x)/10)))
+        func event(_ type: CGEventType, _ point: CGPoint) -> CGEvent? {
+            let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
+            e?.flags = .maskCommand
+            e?.setIntegerValueField(.mouseEventClickState, value: 1)
+            return e
+        }
+        let drags = (1...steps).compactMap { i in
+            event(.leftMouseDragged, CGPoint(x: start.x+(end.x-start.x)*CGFloat(i)/CGFloat(steps), y: start.y))
+        }
+        guard drags.count == steps, let down = event(.leftMouseDown, start),
+              let up = event(.leftMouseUp, end), !Task.isCancelled else { return .changed }
+        down.post(tap: .cghidEventTap)
+        try? await Task.sleep(for: .milliseconds(85))
+        for drag in drags {
+            drag.post(tap: .cghidEventTap)
+            try? await Task.sleep(for: .milliseconds(15))
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+        up.post(tap: .cghidEventTap)
+        try? await Task.sleep(for: .milliseconds(35))
+        if let now = CGEvent(source: nil)?.location, abs(now.x-end.x) < 5, abs(now.y-end.y) < 5 {
+            CGWarpMouseCursorPosition(original)
+        }
+        return .delivered
+    }
+
     enum PressResult { case accepted, changed, unavailable, unknown }
 
     func press(_ item: Item, afterReveal: Bool) -> PressResult {
         guard AXIsProcessTrusted(), let node = nodes[item.identity], owner(node) == item.owner,
               let frame = rect(node) else { return .changed }
         if !afterReveal && (abs(frame.midX-item.frame.midX) > 4 || abs(frame.midY-item.frame.midY) > 4) { return .changed }
+        if let expected = item.overflowExpanded,
+           overflowState("com.apple.MenuBarAgent", read(node, "AXIdentifier") as? String) != expected { return .changed }
         if item.visible || afterReveal {
             // Recheck after the shelf closes. An application can have multiple
             // neighboring icons, so checking only its PID isn't sufficient.
@@ -179,7 +261,18 @@ struct ShelfItem: Identifiable {
     }
     var detail: String { entry.app }
     var visible: Bool { entry.visible }
+    var movable: Bool { entry.movable }
+    var anchor: Bool { entry.anchor }
+    var overflowExpanded: Bool? { entry.overflowExpanded }
+    var liveActivity: Bool { entry.liveActivity }
     var frame: CGRect { entry.frame }
+}
+
+/// A real menu extra, never a bare screen coordinate or the system chevron.
+struct ShelfDrop {
+    let neighbor: ShelfItem
+    let after: Bool
+    var line: CGFloat { after ? neighbor.frame.maxX : neighbor.frame.minX }
 }
 
 private final class ShelfPanel: NSPanel {
@@ -209,13 +302,18 @@ final class MenuShelf {
     @ObservationIgnored private var floating = false
     @ObservationIgnored private var generation = UUID()
     private(set) var items = [ShelfItem]()
+    private var previewItems = [ShelfItem]()
+    private(set) var moving = false
     private(set) var strip: CGImage?
     private(set) var stripFrame = CGRect.zero
+    private var displayBand = CGRect.zero
+    var overflow: ShelfItem? { previewItems.first { $0.visible && $0.overflowExpanded != nil } }
     var popupIsOpen: Bool { floating }
     private(set) var loading = false
     private(set) var accessible = AXIsProcessTrusted()
     private(set) var lastUpdate: Date?
-    private(set) var hint = ""
+    private(set) var moveVerified = false
+    private(set) var hint = "" { didSet { moveVerified = false } }
     private(set) var groups = UserDefaults.standard.stringArray(forKey: "shelf.groups") ?? []
     private var mapping = UserDefaults.standard.dictionary(forKey: "shelf.members") as? [String: String] ?? [:]
     private var favorites = UserDefaults.standard.stringArray(forKey: "shelf.favorites") ?? []
@@ -279,6 +377,7 @@ final class MenuShelf {
         generation = UUID()
         guard pageVisible || floating else {
             items = []
+            previewItems = []
             strip = nil
             loading = false
             lastUpdate = nil
@@ -289,7 +388,7 @@ final class MenuShelf {
             while !Task.isCancelled && current == generation {
                 let shown = NSApp.windows.contains { $0.isVisible && !$0.isMiniaturized &&
                     !($0 is NSPanel) && $0.level == .normal && $0.occlusionState.contains(.visible) }
-                if !CaptureManager.shared.busy, floating || (pageVisible && shown) {
+                if !moving, NSEvent.pressedMouseButtons == 0, !CaptureManager.shared.busy, floating || (pageVisible && shown) {
                     await load(current)
                 }
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
@@ -314,7 +413,7 @@ final class MenuShelf {
         var snapshot: CGImage?
         // Sample only the menu strip on screen while the page or shelf is open.
         // No disk cache, no permission prompts and no desktop-sized snapshots.
-        if CGPreflightScreenCaptureAccess(), NSMenu.menuBarVisible(),
+        if (!granted || visibleLeft != nil), CGPreflightScreenCaptureAccess(), NSMenu.menuBarVisible(),
            let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true),
            let display = content.displays.first(where: { $0.displayID == id }) {
             let filter = SCContentFilter(display: display, excludingWindows: [])
@@ -328,17 +427,22 @@ final class MenuShelf {
         guard generation == token, !Task.isCancelled else { return }
         // Publish a single frame. Never crop a new screenshot with the
         // previous scan's coordinates after an app or status item moved.
-        guard CGDisplayBounds(id) == bounds else { return }
+        guard !moving, NSEvent.pressedMouseButtons == 0, CGDisplayBounds(id) == bounds else {
+            loading = false
+            return
+        }
         var icons = [pid_t: NSImage]()
-        items = observed.map { entry in
+        previewItems = observed.map { entry in
             if !entry.visible || snapshot == nil, icons[entry.owner] == nil {
                 icons[entry.owner] = NSRunningApplication(processIdentifier: entry.owner)?.icon
             }
             return ShelfItem(entry: entry, icon: icons[entry.owner])
         }
+        items = previewItems.filter { $0.entry.owner != getpid() && $0.overflowExpanded == nil }
         accessible = granted
         strip = snapshot
         stripFrame = region
+        displayBand = band
         loading = false
         lastUpdate = .now
     }
@@ -351,19 +455,159 @@ final class MenuShelf {
         return strip.cropping(to: CGRect(x: (r.minX-stripFrame.minX)*scale,y: 0,width: r.width*scale,height: CGFloat(strip.height)))
     }
 
+    func previewItem(x: CGFloat, width: CGFloat) -> ShelfItem? {
+        guard width > 0, x >= 0, x <= width else { return nil }
+        let absolute = stripFrame.minX + x / width * stripFrame.width
+        return previewItems.first { $0.visible && absolute >= $0.frame.minX && absolute < $0.frame.maxX }
+    }
+
+    func toggleOverflow() {
+        guard let arrow = overflow, let expanded = arrow.overflowExpanded, !moving,
+              !CaptureManager.shared.busy, !MenuVisibility.shared.busy else { return }
+        moving = true
+        hint = ""
+        let band = displayBand
+        Task {
+            defer { moving = false; refresh() }
+            // Do not dismiss the shelf when expanding the system status area.
+            // Expansion replaces the AX identifier and exposes additional items.
+            _ = await reader.press(arrow.entry, afterReveal: false)
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(180))
+                let all = await reader.inspect(band)
+                if all.contains(where: { $0.visible && $0.overflowExpanded == !expanded }) { return }
+            }
+            hint = L10n.tr("菜单栏状态已变化，请点击屏幕顶部的双箭头。", "Menu bar changed. Click the double arrow at the top of your screen.")
+        }
+    }
+
+    func leftOfOverflow(_ item: ShelfItem) -> Bool {
+        guard let arrow = overflow, arrow.overflowExpanded == true, item.visible else { return false }
+        return item.frame.midX < arrow.frame.minX
+    }
+
+    // The chevron belongs to MenuBarAgent. Dropping on the boundary needs a
+    // real, independently verified neighbor so it can't click the chevron.
+    private func rightOfArrow(_ source: ShelfItem) -> ShelfDrop? {
+        guard let arrow = overflow, let first = previewItems.first(where: {
+            $0.anchor && $0.frame.midX > arrow.frame.maxX
+        }), first.id != source.id else { return nil }
+        // Inserting *before* the first visible item when crossing from the
+        // hidden side can immediately overflow the same icon again.
+        return ShelfDrop(neighbor: first, after: leftOfOverflow(source))
+    }
+
+    func previewDrop(_ source: ShelfItem, x: CGFloat, width: CGFloat) -> ShelfDrop? {
+        guard source.movable, width > 0, x >= 0, x <= width else { return nil }
+        let point = stripFrame.minX + x / width * stripFrame.width
+        if let arrow = overflow, point >= arrow.frame.minX - 3, point <= arrow.frame.maxX + 5 {
+            return rightOfArrow(source)
+        }
+        if let item = previewItem(x: x, width: width) {
+            guard item.anchor, source.id != item.id else { return nil }
+            let delta = point - item.frame.midX
+            let after = abs(delta) <= item.frame.width * 0.2 ? source.frame.midX < item.frame.midX : delta > 0
+            return ShelfDrop(neighbor: item, after: after)
+        }
+        // Gaps between icons are valid slots. Do not bridge the notch or
+        // arbitrary empty desktop space to an unrelated icon.
+        let edges = previewItems.filter { $0.anchor && $0.id != source.id }.flatMap {
+            [ShelfDrop(neighbor: $0, after: false), ShelfDrop(neighbor: $0, after: true)]
+        }
+        guard let closest = edges.min(by: { abs($0.line - point) < abs($1.line - point) }),
+              abs(closest.line - point) <= 12 else { return nil }
+        return closest
+    }
+
+    func moveToRight(_ source: ShelfItem) {
+        moveInPreview(source, to: rightOfArrow(source))
+    }
+
+    func moveInPreview(_ source: ShelfItem?, to drop: ShelfDrop?) {
+        guard !moving, !CaptureManager.shared.busy, !MenuVisibility.shared.busy else { return }
+        if let source, !source.movable {
+            hint = source.liveActivity
+                ? L10n.tr("这是系统实时活动，不能像普通菜单栏图标一样排序。", "Live Activities can't be reordered like status icons.")
+                : L10n.tr("此控件的位置由系统管理。请选择普通应用图标。", "macOS manages this control. Choose an app icon.")
+            return
+        }
+        guard let source, let drop, drop.neighbor.anchor, source.id != drop.neighbor.id else {
+            hint = L10n.tr("请将图标拖到目标图标或相邻空隙。", "Drag the icon to another icon or the gap next to it.")
+            return
+        }
+        let target = drop.neighbor
+        let crossesRight = leftOfOverflow(source) && !leftOfOverflow(target)
+        let crossesLeft = !leftOfOverflow(source) && leftOfOverflow(target)
+        let low = min(source.frame.midX, target.frame.midX)
+        let high = max(source.frame.midX, target.frame.midX)
+        if !crossesLeft, !crossesRight, (source.frame.midX > target.frame.midX) == drop.after,
+           !previewItems.contains(where: { $0.visible && $0.frame.midX > low && $0.frame.midX < high }) {
+            hint = L10n.tr("图标已在这个位置。", "Already in this position.")
+            return
+        }
+        moving = true
+        hint = L10n.tr("正在调整菜单栏…", "Moving menu bar item…")
+        let band = displayBand
+        Task {
+            defer {
+                moving = false
+                refresh()
+            }
+            switch await reader.move(source.entry, relativeTo: target.entry, after: drop.after, in: band) {
+            case .denied:
+                hint = L10n.tr("请允许 Mac Manager 使用辅助功能。", "Allow Accessibility for Mac Manager.")
+            case .busy:
+                hint = L10n.tr("请松开修饰键和鼠标后重试。", "Release mouse buttons and modifier keys, then try again.")
+            case .changed:
+                hint = L10n.tr("菜单栏位置已变化，请展开双箭头后重新拖动。", "Menu bar changed. Expand the double arrow and drag again.")
+            case .delivered:
+                // Re-read the whole bar, since a move can also shift the
+                // visible boundary beyond the previous screenshot's bounds.
+                for delay in [360, 260] {
+                    try? await Task.sleep(for: .milliseconds(delay))
+                    let actual = await reader.inspect(band)
+                    func find(_ item: ShelfItem) -> StatusReader.Item? {
+                        actual.first { $0.visible && $0.owner == item.entry.owner &&
+                            ($0.identity == item.entry.identity || ($0.persistent && $0.id == item.id)) }
+                    }
+                    guard let a = find(source), abs(a.frame.midX - source.frame.midX) > 3 else { continue }
+                    let boundary = actual.first { $0.visible && $0.overflowExpanded != nil }
+                    if let boundary {
+                        if crossesRight && a.frame.midX < boundary.frame.maxX { continue }
+                        if crossesLeft && a.frame.midX > boundary.frame.minX { continue }
+                    }
+                    if let b = find(target) {
+                        guard (a.frame.midX > b.frame.midX) == drop.after else { continue }
+                    } else if !crossesRight || boundary == nil { continue }
+                    hint = crossesRight ? L10n.tr("已移到双箭头右侧。", "Moved to the right of the double arrow.")
+                        : L10n.tr("已确认菜单栏顺序更新。", "Menu bar order verified.")
+                    moveVerified = true
+                    return
+                }
+                hint = L10n.tr("未确认移动。请展开双箭头，按住 ⌘ 拖到更靠近时钟的位置。", "Move not confirmed. Expand the double arrow and Command-drag closer to the clock.")
+            }
+        }
+    }
+
     func openFromPreview(x: CGFloat, width: CGFloat) {
         guard width > 0 else { return }
         guard accessible else { permissions(); return }
-        let position = stripFrame.minX + stripFrame.width*x/width
-        guard let item = items.first(where: { $0.visible && $0.frame.minX <= position && $0.frame.maxX > position }) else {
+        guard !moving else { return }
+        guard let item = previewItem(x: x, width: width) else {
             hint = L10n.tr("此位置没有可操作的图标，正在刷新。", "No actionable icon here. Refreshing.")
             refresh()
+            return
+        }
+        if item.entry.owner == getpid() {
+            hint = L10n.tr("可直接拖动 Mac Manager 的图标，单击屏幕顶部的原图标打开菜单。", "Drag this icon to move it. Click the original in the menu bar to open Mac Manager.")
             return
         }
         open(item)
     }
 
     func open(_ item: ShelfItem) {
+        if item.overflowExpanded != nil { toggleOverflow(); return }
+        guard !moving else { return }
         panel?.orderOut(nil)
         hint = ""
         let tools = DesktopTools.shared
@@ -401,6 +645,7 @@ final class MenuShelf {
         guard let frame = screen?.visibleFrame else { return }
         let width = min(608, frame.width-20)
         let size = CGSize(width: width, height: min(360, frame.height-12))
+        let prevOrigin = panel?.frame.origin
         let pop = panel ?? ShelfPanel(contentRect: CGRect(origin: .zero, size: size),
                                       styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         pop.isOpaque = false
@@ -414,7 +659,12 @@ final class MenuShelf {
         pop.contentView = NSHostingView(rootView: MenuShelfView(floating: true, favoritesOnly: favoritesOnly).frame(width: size.width,height: size.height))
         pop.setContentSize(size)
         let x = min(frame.maxX-width-8, max(frame.minX+8, NSEvent.mouseLocation.x-width/2))
-        pop.setFrameOrigin(CGPoint(x: x, y: frame.maxY-size.height-7))
+        let previous = prevOrigin.map { NSRect(origin: $0, size: size) }
+        if let previous, frame.contains(previous) {
+            pop.setFrameOrigin(previous.origin)
+        } else {
+            pop.setFrameOrigin(CGPoint(x: x, y: frame.maxY-size.height-7))
+        }
         panel = pop
         hint = ""
         pop.makeKeyAndOrderFront(nil)

@@ -223,6 +223,14 @@ struct CaptureGallery: View {
                               systemImage: recordings ? "play.fill" : "eye")
                     }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                     Spacer(minLength: 0)
+                    if recordings {
+                        Button { manager.copyRecording(file) } label: {
+                            Image(systemName: "doc.on.doc")
+                        }.buttonStyle(ToolIconStyle())
+                            .accessibilityLabel(L10n.tr("复制录屏文件", "Copy recording file"))
+                            .help(L10n.tr("复制录屏文件", "Copy recording file"))
+                            .disabled(manager.busy)
+                    }
                     Button { NSWorkspace.shared.activateFileViewerSelecting([file.url]) } label: {
                         Image(systemName: "folder")
                     }.buttonStyle(ToolIconStyle())
@@ -239,6 +247,8 @@ struct CaptureGallery: View {
         .contextMenu {
             Button(L10n.tr("预览", "Preview")) { open(file) }
             if recordings {
+                Button(L10n.tr("复制录屏文件", "Copy recording file")) { manager.copyRecording(file) }
+                    .disabled(manager.busy)
                 Button(L10n.tr("使用默认应用打开", "Open in default app")) {
                     if file.unchanged { NSWorkspace.shared.open(file.url) }
                 }

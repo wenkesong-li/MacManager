@@ -1,5 +1,17 @@
 import SwiftUI
 import MacCleanKit
+import UniformTypeIdentifiers
+
+struct ShelfDrag: Codable, Transferable {
+    let view: UUID
+    let id: String
+    let favorite: Bool
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .json)
+            .visibility(.ownProcess)
+    }
+}
 
 struct MenuShelfView: View {
     let floating: Bool
@@ -7,6 +19,9 @@ struct MenuShelfView: View {
     @State private var query = ""
     @State private var onlyHidden = false
     @State private var selection: String?
+    @State private var dragScope = UUID()
+    @State private var dropTarget: String?
+    private let order = ShelfOrder.shared
     @AppStorage("shelf.useList") private var useList = false
     @Bindable private var controls = MenuVisibility.shared
 
@@ -16,7 +31,7 @@ struct MenuShelfView: View {
     }
 
     private var results: [ShelfItem] {
-        shelf.filtered(query: query, group: group, onlyHidden: onlyHidden)
+        order.ordered(shelf.filtered(query: query, group: group, onlyHidden: onlyHidden), pinned: shelf.pinned)
     }
     @Bindable private var shelf = MenuShelf.shared
     @State private var adding = false
@@ -27,12 +42,30 @@ struct MenuShelfView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 8) {
-                Label(L10n.tr("实时菜单栏", "Live menu bar"), systemImage: "menubar.rectangle").font(.headline)
+                Label(L10n.tr("实时菜单栏", "Live menu bar"), systemImage: floating ? "line.3.horizontal" : "menubar.rectangle")
+                    .font(.headline)
+                    .overlay { if floating { PanelDragHandle().help(L10n.tr("拖动浮窗", "Drag panel")) } }
                 if shelf.loading { ProgressView().controlSize(.small) }
                 else if let time = shelf.lastUpdate {
                     Text(time, style: .time).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if let expanded = shelf.overflow?.overflowExpanded {
+                    let title = expanded ? L10n.tr("收起图标", "Collapse") : L10n.tr("展开隐藏图标", "Reveal icons")
+                    Button { shelf.toggleOverflow() } label: {
+                        Label(title, systemImage: expanded ? "chevron.right.2" : "chevron.left.2")
+                    }
+                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    .accessibilityLabel(title)
+                    .disabled(shelf.moving)
+                }
+                if order.customized {
+                    Button { order.reset() } label: {
+                        Label(L10n.tr("跟随系统", "Reset order"), systemImage: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    .help(L10n.tr("恢复浮窗和卡片的系统顺序，收藏仍置顶", "Reset shelf order to the system order. Favorites stay first."))
+                }
                 Button { useList.toggle() } label: {
                     Image(systemName: useList ? "square.grid.2x2" : "list.bullet")
                 }.buttonStyle(ToolIconStyle())
@@ -47,19 +80,7 @@ struct MenuShelfView: View {
                 }.buttonStyle(ToolActionStyle(.secondary, compact: true))
             }
             if let image = shelf.strip {
-                Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                    .overlay {
-                        GeometryReader { proxy in
-                            Color.clear.contentShape(Rectangle())
-                                .onTapGesture(coordinateSpace: .local) { location in
-                                    shelf.openFromPreview(x: location.x, width: proxy.size.width)
-                                }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: 46, alignment: .trailing)
-                    .accessibilityLabel(L10n.tr("当前显示器菜单栏实时预览", "Live menu bar on this display"))
-                    .help(L10n.tr("当前显示器的实时菜单栏。单击可操作的图标打开菜单。", "Live menu bar. Click an available item to open its menu."))
+                MenuStripPreview(image: image, dragScope: dragScope)
             } else if !shelf.loading && shelf.lastUpdate != nil {
                 HStack {
                     Text(L10n.tr("当前没有预览画面，请确认菜单栏已显示并允许屏幕录制。", "No preview. Show the menu bar and allow screen recording."))
@@ -82,7 +103,12 @@ struct MenuShelfView: View {
                 }
             } else {
                 filters
-                if !shelf.hint.isEmpty { Text(shelf.hint).foregroundStyle(.orange).font(.callout) }
+                if !shelf.hint.isEmpty {
+                    Label(shelf.hint, systemImage: shelf.moving ? "arrow.left.and.right" :
+                            (shelf.moveVerified ? "checkmark.circle" : "info.circle"))
+                        .foregroundStyle(shelf.moveVerified ? Color.green : .secondary)
+                        .font(.callout).lineLimit(floating ? 2 : nil)
+                }
                 if !shelf.loading && shelf.items.isEmpty {
                     Button(L10n.tr("检查图标权限", "Check icon permissions")) { shelf.permissions() }
                         .buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -106,7 +132,9 @@ struct MenuShelfView: View {
                     ScrollViewReader { proxy in
                         ScrollView {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: useList ? 234 : 78, maximum: useList ? 360 : 112), spacing: 6)], spacing: 6) {
-                                ForEach(matches) { item in tile(item).id(item.id) }
+                                ForEach(matches) { item in
+                                    sortableTile(item, matches: matches).id(item.id)
+                                }
                             }.padding(1)
                         }
                         .frame(maxHeight: floating ? .infinity : 164)
@@ -115,11 +143,14 @@ struct MenuShelfView: View {
                         }
                     }
                 }
-                if !floating {
-                    Text(L10n.tr("可见 \(shelf.items.filter(\.visible).count)  ·  未显示 \(shelf.items.filter { !$0.visible }.count)    点击打开原菜单，右键收藏或分组。",
-                                 "Visible \(shelf.items.filter(\.visible).count) · Not visible \(shelf.items.filter { !$0.visible }.count)   Click to open, right-click to organize."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                HStack(spacing: 10) {
+                    if !floating {
+                        Text(L10n.tr("可见 \(shelf.items.filter(\.visible).count)  ·  未显示 \(shelf.items.filter { !$0.visible }.count)",
+                                     "Visible \(shelf.items.filter(\.visible).count) · Not visible \(shelf.items.filter { !$0.visible }.count)"))
+                    }
+                    Text(L10n.tr("拖动卡片调整浮窗顺序，收藏置顶。右键可收藏或分组。",
+                                 "Drag tiles to reorder the shelf. Favorites stay first. Right-click to organize."))
+                }.font(.caption).foregroundStyle(.secondary)
             }
             if floating { Spacer(minLength: 0) }
         }.padding(floating ? 15 : 18)
@@ -223,7 +254,56 @@ struct MenuShelfView: View {
         }.frame(width: 49, height: 27)
     }
 
-    private func tile(_ item: ShelfItem) -> some View {
+    private func peers(of item: ShelfItem, in matches: [ShelfItem]) -> [String] {
+        let favorite = shelf.pinned(item)
+        return matches.filter { $0.canOrganize && shelf.pinned($0) == favorite }.map(\.id)
+    }
+
+    @discardableResult private func reorder(_ id: String, onto destination: String) -> Bool {
+        let current = results
+        guard id != destination, let target = current.first(where: { $0.id == destination }),
+              target.canOrganize else { return false }
+        let peers = peers(of: target, in: current)
+        guard peers.contains(id) else { return false }
+        let all = shelf.filtered(query: "", group: "", onlyHidden: false)
+        order.move(id, to: target.id, peers: peers, all: self.peers(of: target, in: all))
+        selection = id
+        return true
+    }
+
+    @ViewBuilder private func sortableTile(_ item: ShelfItem, matches: [ShelfItem]) -> some View {
+        let ids = peers(of: item, in: matches)
+        if item.canOrganize, ids.count > 1 || item.movable, let index = ids.firstIndex(of: item.id) {
+            tile(item, ids: ids, index: index)
+                .draggable(ShelfDrag(view: dragScope, id: item.id, favorite: shelf.pinned(item))) {
+                    icon(item).padding(7).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .dropDestination(for: ShelfDrag.self) { drops, _ in
+                    dropTarget = nil
+                    guard drops.count == 1, let drag = drops.first, drag.view == dragScope,
+                          drag.favorite == shelf.pinned(item) else { return false }
+                    return reorder(drag.id, onto: item.id)
+                } isTargeted: { active in
+                    if active { dropTarget = item.id }
+                    else if dropTarget == item.id { dropTarget = nil }
+                }
+                .accessibilityActions { orderActions(ids, index: index) }
+        } else {
+            tile(item, ids: [], index: 0)
+        }
+    }
+
+    @ViewBuilder private func orderActions(_ ids: [String], index: Int) -> some View {
+        if index > 0 {
+            Button(L10n.tr("移至首位", "Move to first")) { reorder(ids[index], onto: ids[0]) }
+            Button(L10n.tr("前移一位", "Move earlier")) { reorder(ids[index], onto: ids[index-1]) }
+        }
+        if index+1 < ids.count {
+            Button(L10n.tr("后移一位", "Move later")) { reorder(ids[index], onto: ids[index+1]) }
+        }
+    }
+
+    private func tile(_ item: ShelfItem, ids: [String], index: Int) -> some View {
         Button { shelf.open(item) } label: {
             let selected = selection == item.id && focused
             let layout = useList ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 5))
@@ -248,7 +328,11 @@ struct MenuShelfView: View {
             .padding(.horizontal, useList ? 9 : 3)
             .background(selected ? Color.indigo.opacity(0.14) : .primary.opacity(0.047), in: RoundedRectangle(cornerRadius: 10))
             .overlay {
-                if selected { RoundedRectangle(cornerRadius: 10).strokeBorder(.indigo.opacity(0.7)) }
+                if dropTarget == item.id {
+                    RoundedRectangle(cornerRadius: 10).strokeBorder(.indigo, lineWidth: 2)
+                } else if selected {
+                    RoundedRectangle(cornerRadius: 10).strokeBorder(.indigo.opacity(0.7))
+                }
             }
             .overlay(alignment: .topTrailing) {
                 if shelf.pinned(item) { Image(systemName: "star.fill").foregroundStyle(.orange).font(.caption2).padding(4) }
@@ -263,10 +347,20 @@ struct MenuShelfView: View {
                shelf.groupName(item)].compactMap { $0 }.joined(separator: " · "))
         .accessibilityLabel(item.name + (item.visible ? L10n.tr("，可见", ", visible") : L10n.tr("，未显示", ", not visible")))
         .contextMenu {
+            if item.movable && shelf.leftOfOverflow(item) {
+                Button {
+                    shelf.moveToRight(item)
+                } label: {
+                    Label(L10n.tr("移到双箭头右侧", "Move right of double arrow"), systemImage: "arrow.right.to.line")
+                }.disabled(shelf.moving)
+                Divider()
+            }
             if item.canOrganize {
                 Button(shelf.pinned(item) ? L10n.tr("取消收藏", "Unfavorite") : L10n.tr("收藏", "Favorite")) { shelf.togglePin(item) }
-                if shelf.pinned(item) {
-                    Button(L10n.tr("移到收藏首位", "Move to first favorite")) { shelf.prioritize(item) }
+                if ids.count > 1 {
+                    Menu(L10n.tr("浮窗排序", "Shelf order")) {
+                        orderActions(ids, index: index)
+                    }
                 }
                 if shelf.groupName(item) != nil {
                     Button(L10n.tr("移出分组", "Remove from group")) { shelf.assign(item, to: nil) }

@@ -26,13 +26,13 @@ struct TrashBinsView: View {
             results: results,
             selectedItems: $selectedItems,
             isScanning: isScanning,
-            scanProgress: scanProgress,
-            scanPhase: scanPhase,
+            scanPhase: L10n.tr("正在检查本机及外接磁盘的废纸篓…", "Checking Trash on this Mac and external drives…", "Проверка корзин на дисках…"),
             scanComplete: scanComplete,
             completion: completion,
             cleaning: cleaning,
             permissionDenied: permissionDenied,
             onScan: scan,
+            onCancelScan: reset,
             onClean: clean,
             onCancelClean: { cleanTask?.cancel() },
             onReset: reset,
@@ -46,7 +46,22 @@ struct TrashBinsView: View {
                 scanComplete = e.scanComplete
             }
         }
+        .onChange(of: appState.reviewTrashRequested, initial: true) { _, requested in
+            guard requested, appState.selectedSidebarItem == .trashBins else { return }
+            appState.reviewTrashRequested = false
+            scan()
+        }
+        .onChange(of: appState.localTrashRevision) {
+            guard cleaning == nil else { return }
+            reset()
+            if appState.selectedSidebarItem == .trashBins { scan() }
+        }
         .onDisappear {
+            guard scanComplete, completion == nil, cleaning == nil, !permissionDenied else {
+                if isScanning { reset() }
+                appState.scanResultsStore.clear(.trashBins)
+                return
+            }
             appState.scanResultsStore.save(
                 results: results,
                 selection: selectedItems,
@@ -56,49 +71,26 @@ struct TrashBinsView: View {
         }
     }
 
-    @State private var scanProgress: Double = 0
-    @State private var scanPhase = ""
+    @State private var scanTask: Task<Void, Never>?
 
     private func scan() {
+        guard !isScanning, cleaning == nil else { return }
+        reset()
         isScanning = true
-        scanComplete = false
-        permissionDenied = false
-        scanProgress = 0
-        results = []
-        selectedItems = []
-        Task {
-            let scanStart = Date()
-
-            scanPhase = L10n.tr("正在扫描用户废纸篓...", "Scanning user Trash...", "Сканирование корзины пользователя...")
-            scanProgress = 0.3
-            try? await Task.sleep(for: .milliseconds(400))
-
-            scanPhase = L10n.tr("正在检查外接驱动器...", "Checking external drives...", "Проверка внешних дисков...")
-            scanProgress = 0.6
-
-            async let scanTask = module.scanReportingPermissions()
-            let outcome = await scanTask
+        scanTask = Task {
+            let outcome = await module.scanReportingPermissions()
+            guard !Task.isCancelled else { return }
             results = outcome.results
             permissionDenied = outcome.permissionDenied
-
-            scanPhase = L10n.tr("正在计算大小...", "Calculating sizes...", "Подсчёт размера...")
-            scanProgress = 0.9
-
-            let elapsed = Date().timeIntervalSince(scanStart)
-            if elapsed < 1.5 {
-                try? await Task.sleep(for: .milliseconds(Int((1.5 - elapsed) * 1000)))
-            }
-            scanProgress = 1.0
-
-            for r in results where r.autoSelect {
-                selectedItems.formUnion(r.items.map(\.url))
-            }
+            selectedItems = results.preselectedURLs
+            scanTask = nil
             isScanning = false
             scanComplete = true
         }
     }
 
     private func clean() {
+        guard !LocalTrashStatus.shared.busy else { return }
         let preCleanSelectedCount = selectedItems.count
         cleaning = CleaningEngine.Progress(
             totalItems: preCleanSelectedCount,
@@ -110,7 +102,10 @@ struct TrashBinsView: View {
                 selectedItems: selectedItems,
                 engine: appState.cleaningEngine,
                 onProgress: { progress in
-                    Task { @MainActor in cleaning = progress }
+                    Task { @MainActor in
+                        guard cleaning != nil else { return }
+                        cleaning = progress
+                    }
                 }
             )
             cleaning = nil
@@ -118,12 +113,17 @@ struct TrashBinsView: View {
                 selectedCount: preCleanSelectedCount,
                 removedCount: result.removedCount,
                 freedBytes: result.freedBytes,
-                errorMessages: result.errors.map(\.error)
+                errorMessages: result.errors.map(\.error),
+                wasCancelled: result.wasCancelled
             )
         }
     }
 
     private func reset() {
+        scanTask?.cancel()
+        scanTask = nil
+        isScanning = false
+        appState.scanResultsStore.clear(.trashBins)
         results = []; selectedItems = []; completion = nil; cleaning = nil; cleanTask = nil; scanComplete = false; permissionDenied = false
     }
 }

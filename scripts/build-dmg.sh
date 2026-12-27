@@ -82,6 +82,12 @@ if [[ "$NOTARIZE" == false && -z "${LOCAL_SIGNING_IDENTITY:-}" && -f "$LOCAL_SIG
     [[ "$SIGNING_IDENTITY" =~ ^[A-Fa-f0-9]{40}$ && -f "$LOCAL_KEYCHAIN" ]] || { echo "Invalid local signing configuration"; exit 1; }
 fi
 
+# Rebuilds signed by the local Mac Manager identity should stay on the
+# repository's signed update channel. Unconfigured ad-hoc builds stay isolated.
+if [[ -n "$LOCAL_KEYCHAIN" && -z "${SPARKLE_FEED_URL:-}" && -z "${SPARKLE_PUBLIC_ED_KEY:-}" ]]; then
+    source "$(dirname "$0")/macmanager-channel.sh"
+fi
+
 # Stapling and validating fetch the ticket from Apple's CloudKit service,
 # which sometimes drops the connection ("-1005 The network connection was
 # lost", error 68) after notarization already succeeded. Retry instead of
@@ -113,6 +119,7 @@ echo "[1/7] Building release binaries (${BUILD_ARCHS})..."
 swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManager
 swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManagerMenu
 swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManagerBrowser
+swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManagerLid
 BUILD_DIR=$(swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManager --show-bin-path)
 echo "  → Binaries: ${BUILD_DIR}"
 
@@ -126,6 +133,8 @@ mkdir -p "${APP_BUNDLE}/Contents/Resources"
 cp "${BUILD_DIR}/MacManager" "${APP_BUNDLE}/Contents/MacOS/"
 cp LICENSE "${APP_BUNDLE}/Contents/Resources/LICENSE"
 cp assets/mark.svg "${APP_BUNDLE}/Contents/Resources/mark.svg"
+echo "  → Compiling local PP-OCRv5 models"
+swift scripts/compile-ocr.swift Resources/PaddleOCR "${APP_BUNDLE}/Contents/Resources/PaddleOCR"
 
 cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -304,6 +313,8 @@ fi
 BROWSER_APP="${APP_BUNDLE}/Contents/Helpers/MacManagerBrowser.app"
 mkdir -p "${BROWSER_APP}/Contents/MacOS" "${BROWSER_APP}/Contents/Resources/"{en,zh-Hans,zh-Hant}.lproj
 cp "${BUILD_DIR}/MacManagerBrowser" "${BROWSER_APP}/Contents/MacOS/"
+LID_HELPER="${APP_BUNDLE}/Contents/Helpers/MacManagerLid"
+cp "${BUILD_DIR}/MacManagerLid" "$LID_HELPER"
 cat > "${BROWSER_APP}/Contents/Info.plist" << BROWSER_PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -331,6 +342,9 @@ for locale in en zh-Hans zh-Hant; do
     esac
     printf '"CFBundleName" = "%s";\n"CFBundleDisplayName" = "%s";\n' "$browser_name" "$browser_name" > "${BROWSER_APP}/Contents/Resources/${locale}.lproj/InfoPlist.strings"
 done
+
+FINDER_EXTENSION="${APP_BUNDLE}/Contents/PlugIns/MacManagerFinder.appex"
+bash scripts/build-finder-extension.sh "$FINDER_EXTENSION" "$VERSION" "$BUILD_NUMBER" ${BUILD_ARCHS}
 
 # Step 3: Entitlements (needed for notarization with hardened runtime).
 # Keep this OUTSIDE the DMG staging folder — it is codesign input only and
@@ -378,6 +392,12 @@ for component in \
     "${MENU_APP}"; do
     codesign "${SIGN_OPTIONS[@]}" "$component"
 done
+LID_SIGN_OPTIONS=("${SIGN_OPTIONS[@]}" --identifier "$BUNDLE_ID.LidHelper")
+if [[ "$NOTARIZE" != "true" ]]; then
+    LID_SIGN_OPTIONS+=(--options runtime)
+fi
+codesign "${LID_SIGN_OPTIONS[@]}" "$LID_HELPER"
+codesign "${SIGN_OPTIONS[@]}" --entitlements Extensions/MacManagerFinder/Finder.entitlements "$FINDER_EXTENSION"
 codesign "${SIGN_OPTIONS[@]}" --entitlements "${ENTITLEMENTS_FILE}" "${APP_BUNDLE}"
 
 if [[ -n "$LOCAL_KEYCHAIN" ]]; then

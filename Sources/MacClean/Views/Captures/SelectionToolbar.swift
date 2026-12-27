@@ -2,15 +2,79 @@ import AppKit
 import MacCleanKit
 import SwiftUI
 
+private struct CaptureGrip: View {
+    var body: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(width: 20, height: 30)
+            .accessibilityLabel(L10n.tr("拖动工具栏", "Drag toolbar"))
+            .help(L10n.tr("拖动调整位置，双击复位", "Drag to move, double-click to reset"))
+    }
+}
+
+/// The selected rectangle stays in the same panel when switching modes.
+struct CaptureModeBar: View {
+    static let size = CGSize(width: 230, height: 40)
+    @Bindable var document: MarkupDocument
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        HStack(spacing: 4) {
+            CaptureGrip()
+            choice(false, L10n.tr("截图", "Capture"), "camera.fill")
+            choice(true, L10n.tr("录屏", "Record"), "video.fill")
+        }
+        .padding(4)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .background(Color(white: scheme == .dark ? 0.14 : 0.992, opacity: 0.98), in: shape)
+        .overlay(shape.strokeBorder(.primary.opacity(0.12)))
+        .disabled(document.saving)
+    }
+
+    private func choice(_ video: Bool, _ title: String, _ symbol: String) -> some View {
+        let active = document.recording == video
+        let locked = video && document.hasAnnotations
+        let hint = locked
+            ? L10n.tr("实时录屏不会保留截图标注，请先撤销标注。", "Undo annotations first. They cannot hide content in a live recording.")
+            : video ? L10n.tr("设置录屏，点击开始录制后才会录屏", "Configure recording before starting")
+                    : L10n.tr("截取并标注当前选区", "Capture and annotate this area")
+        return Button {
+            guard !active, !locked else { return }
+            document.editingColor = false
+            document.message = ""
+            document.moving = true
+            document.recording = video
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: locked ? "lock.fill" : symbol)
+                Text(title).lineLimit(1)
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(active ? Color.white : Color.primary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(active ? (video ? Color.red : Color.blue) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(locked)
+        .help(hint)
+        .accessibilityLabel(title)
+        .accessibilityHint(hint)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
 struct SelectionToolbar: View {
     enum Action { case record, pin, palette, ocr, copy, save, done, cancel, move }
 
     @Bindable var document: MarkupDocument
     let perform: (Action) -> Void
-    @FocusState private var typing: Bool
     @Environment(\.colorScheme) private var scheme
 
-    static let barWidth: CGFloat = 794
+    static let barWidth: CGFloat = 776
     static func barHeight(_ doc: MarkupDocument) -> CGFloat {
         if doc.recording { return 86 }
         if doc.editingColor { return 184 }
@@ -18,12 +82,13 @@ struct SelectionToolbar: View {
     }
 
     private static let tools: [MarkupTool] = [
-        .rectangle, .oval, .line, .arrow, .pen, .mosaic, .text, .number, .highlight, .redact, .picker
+        .rectangle, .oval, .line, .arrow, .pen, .mosaic, .text, .number, .drop, .highlight, .redact, .picker
     ]
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
-        Group {
+        HStack(alignment: .top, spacing: 0) {
+            CaptureGrip().frame(width: 24, height: 46)
             if document.recording {
                 RecordingStrip(document: document, begin: { perform(.record) }, cancel: { perform(.cancel) })
             } else { controls }
@@ -41,7 +106,7 @@ struct SelectionToolbar: View {
                      selected: document.moving) { perform(.move) }
                 ForEach(Self.tools) { tool in
                     let icon = tool == .text ? "A" : (tool == .pen ? "pencil" : tool.icon)
-                    item(icon, tool.title, selected: !document.moving && document.tool == tool) {
+                    item(icon, tool == .drop ? tool.title + "  D" : tool.title, selected: !document.moving && document.tool == tool) {
                         document.select(tool)
                     }
                 }
@@ -51,13 +116,6 @@ struct SelectionToolbar: View {
                     .disabled(document.strokes.isEmpty && document.pending == nil)
                 item("arrow.uturn.forward", L10n.tr("重做", "Redo") + "  ⇧⌘Z") { document.redo() }
                     .disabled(document.redoStack.isEmpty || document.pending != nil)
-                separator
-                let marked = !document.strokes.isEmpty || document.pending != nil
-                let undoFirst = L10n.tr("录制实时画面前，请先撤销静态标注", "Undo still-image edits before recording live video")
-                item("video", marked ? undoFirst : L10n.tr("录制选区", "Record selection")) { recording(false) }
-                    .disabled(marked)
-                item("GIF", marked ? undoFirst : L10n.tr("录制 GIF", "Record GIF")) { recording(true) }
-                    .disabled(marked)
                 separator
                 item("pin.fill", L10n.tr("钉在桌面", "Pin to desktop") + "  ⌘P") { perform(.pin) }
                 item("OCR", L10n.tr("识别文字", "Recognize text")) { perform(.ocr) }
@@ -84,21 +142,15 @@ struct SelectionToolbar: View {
         Divider().frame(width: 10, height: 19)
     }
 
-    private func recording(_ gif: Bool) {
-        guard document.strokes.isEmpty, document.pending == nil else { return }
-        ScreenRecorder.shared.gif = gif
-        document.editingColor = false
-        document.moving = true
-        document.recording = true
-    }
-
     private func item(_ icon: String, _ title: String, selected: Bool = false, prominent: Bool = false,
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            if icon == "OCR" || icon == "GIF" {
+            if icon == "OCR" {
                 Text(verbatim: icon).font(.system(size: 9, weight: .bold, design: .rounded))
                     .padding(.horizontal, 2).padding(.vertical, 3)
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(lineWidth: 1.4))
+            } else if icon == MarkupTool.drop.icon {
+                DropMarkerIcon()
             } else if icon == "A" {
                 Text(verbatim: "A").font(.system(size: 19, weight: .medium))
             } else {
@@ -113,57 +165,41 @@ struct SelectionToolbar: View {
 
     private var attributes: some View {
         HStack(spacing: 9) {
-            if document.editingText {
-                Image(systemName: "text.cursor")
-                TextField(L10n.tr("输入标注文字", "Type annotation"), text: $document.draftText)
-                    .textFieldStyle(.roundedBorder).focused($typing)
-                    .onAppear { typing = true }
-                    .onSubmit { document.finishText() }
-                    .onExitCommand { cancelText() }
-                Button(L10n.tr("取消", "Cancel"), action: cancelText)
-                Button(L10n.tr("添加文字", "Add text"), action: document.finishText)
-                    .buttonStyle(.borderedProminent)
-            } else {
-                if !document.moving {
-                    if document.tool == .picker {
-                        swatch(document.color, selected: false)
-                        Button(action: copyHex) {
-                            Label(document.color.hex, systemImage: "doc.on.doc")
-                                .font(.system(.callout, design: .monospaced))
-                        }
-                        .help(L10n.tr("复制 HEX 色值", "Copy HEX"))
-                    } else if document.tool != .mosaic {
-                        ForEach(CaptureSwatch.presets) { shade in
-                            Button { document.setInk(shade) } label: {
-                                swatch(shade, selected: document.color == shade)
-                            }
-                            .buttonStyle(.plain).help(shade.hex)
-                            .accessibilityLabel(shade.hex)
-                            .accessibilityAddTraits(document.color == shade ? .isSelected : [])
-                        }
-                        if !CaptureSwatch.presets.contains(document.color) {
-                            swatch(document.color, selected: true).help(document.color.hex)
-                        }
-                        Button { document.editingColor.toggle() } label: {
-                            Circle().fill(AngularGradient(colors: [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .red], center: .center))
-                                .overlay(Image(systemName: "plus").font(.system(size: 11, weight: .black)).foregroundStyle(.white).shadow(radius: 2))
-                                .frame(width: 21, height: 21).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel(L10n.tr("自定义颜色", "Custom color"))
-                            .help(L10n.tr("自定义颜色或输入 HEX", "Choose a color or enter HEX"))
-                        separator
+            if !document.moving {
+                if document.tool.isShape { ShapeFillControl(document: document) }
+                if document.tool == .picker {
+                    swatch(document.color, selected: false)
+                    Button(action: copyHex) {
+                        Label(document.color.hex, systemImage: "doc.on.doc")
+                            .font(.system(.callout, design: .monospaced))
                     }
-                    if ![.redact, .highlight, .picker].contains(document.tool) {
-                        let title = document.tool == .mosaic ? L10n.tr("色块大小", "Pixel size") : L10n.tr("粗细", "Size")
-                        Text(title).foregroundStyle(.secondary).fixedSize()
-                        Slider(value: $document.weight, in: 1...12, step: 1)
-                            .controlSize(.small).frame(width: 96).accessibilityLabel(title)
-                        Text("\(Int(document.weight))").monospacedDigit().frame(width: 16)
+                    .help(L10n.tr("复制 HEX 色值", "Copy HEX"))
+                } else if !document.usesMosaic {
+                    ForEach(CaptureSwatch.presets) { shade in
+                        Button { document.setInk(shade) } label: {
+                            swatch(shade, selected: document.color == shade)
+                        }
+                        .buttonStyle(.plain).help(shade.hex)
+                        .accessibilityLabel(shade.hex)
+                        .accessibilityAddTraits(document.color == shade ? .isSelected : [])
                     }
+                    if !CaptureSwatch.presets.contains(document.color) {
+                        swatch(document.color, selected: true).help(document.color.hex)
+                    }
+                    Button { document.editingColor.toggle() } label: {
+                        Circle().fill(AngularGradient(colors: [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .red], center: .center))
+                            .overlay(Image(systemName: "plus").font(.system(size: 11, weight: .black)).foregroundStyle(.white).shadow(radius: 2))
+                            .frame(width: 21, height: 21).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel(L10n.tr("自定义颜色", "Custom color"))
+                        .help(L10n.tr("自定义颜色或输入 HEX", "Choose a color or enter HEX"))
+                    separator
                 }
-                Spacer(minLength: 0)
-                let hint = document.message.isEmpty ? document.tool.hint : document.message
-                Text(hint).foregroundStyle(.secondary).lineLimit(2).help(hint)
+                if document.showsSize { MarkupSizeControl(document: document) }
             }
+            Spacer(minLength: 0)
+            let hint = document.warning.isEmpty ? document.toolHint : document.warning
+            Text(hint).foregroundStyle(document.warning.isEmpty ? Color.secondary : .orange)
+                .lineLimit(2).help(hint)
         }
         .font(.callout)
     }
@@ -178,11 +214,6 @@ struct SelectionToolbar: View {
                 }
             }
             .frame(width: 20, height: 20).contentShape(Rectangle())
-    }
-
-    private func cancelText() {
-        document.pending = nil
-        document.draftText = ""
     }
 
     private func copyHex() {

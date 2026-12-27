@@ -80,17 +80,18 @@ struct SkillInstall: Sendable {
     }
 
     static func preview(_ source: SkillSource, index: SkillIndex, expected: String? = nil) async throws -> Self {
+        let plan = try await SkillCheckout.plan(source, index: index)
         let checkout = try SkillCheckout()
-        let (folder, exact) = try await checkout.fetch(source, index: index)
+        try await checkout.fetch(plan, index: index)
+        let folder = checkout.root
         try Task.checkCancellation()
         guard let manifest = SkillManifest(directory: folder),
               expected == nil || manifest.name == expected,
               isValidName(manifest.name) else {
             throw SkillFailure(L10n.tr("SKILL.md 中的名称缺失、不安全或与推荐项不符。", "Missing, unsafe or unexpected name in SKILL.md."))
         }
-        let tree = try await index.tree(for: exact)
-        return try Self(source: exact, checkout: checkout, manifest: manifest,
-                        files: SkillUpdater.snapshot(folder), revision: tree.sha)
+        return try Self(source: plan.source, checkout: checkout, manifest: manifest,
+                        files: SkillUpdater.snapshot(folder), revision: plan.revision)
     }
 
     private static func isValidName(_ name: String) -> Bool {
@@ -113,10 +114,7 @@ struct SkillInstall: Sendable {
               Self.isValidName(manifest.name),
               parent.path == parent.resolvingSymlinksInPath().path,
               !fm.fileExists(atPath: destination.path),
-              !SkillLibrary.load().contains(where: {
-                  $0.directory.deletingLastPathComponent().path == parent.path &&
-                      $0.name.caseInsensitiveCompare(manifest.name) == .orderedSame
-              }) else { throw conflict }
+              !SkillLibrary.contains(name: manifest.name, in: parent) else { throw conflict }
         try fm.createDirectory(at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         guard SkillLibrary.mayReplace(destination) else { throw conflict }
         let stage = parent.appendingPathComponent(".macsai-" + UUID().uuidString)

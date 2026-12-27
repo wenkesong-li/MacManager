@@ -4,12 +4,14 @@ import SwiftUI
 struct ShortcutSettingsLink: View {
     @Environment(AppState.self) private var state
     var showTitle = false
+    var source: SidebarItem?
 
     var body: some View {
         let title = L10n.tr("快捷键设置", "Shortcut settings")
         Button {
-            state.shortcutSource = state.selectedSidebarItem
-            state.selectedSidebarItem = .settings
+            state.shortcutSource = source ?? state.selectedSidebarItem
+            if source != nil { ManagerStatus.shared.open(.settings) }
+            else { state.selectedSidebarItem = .settings }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "keyboard").font(.system(size: 15))
@@ -30,48 +32,47 @@ struct ShortcutSettingsView: View {
     @State private var configuredOnly = false
     private let center = ShortcutCenter.shared
 
-    private var groups: [(title: String, actions: [DesktopShortcut])] {
-        var result: [(String, [DesktopShortcut])] = []
-        if let source {
-            let actions: [DesktopShortcut] = switch source {
-            case .fileBrowser: []
-            case .awake: [.awake]
-            case .captures: [.recordRegion, .recordWindow, .recordScreen, .pauseRecord, .stopRecord, .capture, .screen, .window, .annotate, .direct, .ocr, .pin, .pinBoard, .editBoard, .pickColor, .palette]
-            case .clips: [.clips, .skip]
-            case .archives: [.compress, .extract]
-            case .menuBar: DesktopShortcut.actions.filter { !$0.localOnly }
-            default: []
-            }
-            result.append((source.title, actions + [.page(source)]))
-        } else {
-            result.append((L10n.tr("快捷操作", "Quick actions"), DesktopShortcut.actions))
-            for section in SidebarSection.allCases {
-                let pages = section.items + (section == .main ? [.settings] : [])
-                let group = section == .main ? L10n.tr("主页面", "Main pages") : section.title
-                result.append((L10n.tr("打开页面 · ", "Open page · ") + group, pages.map { .page($0) }))
-            }
-        }
+    @State private var category: ShortcutCategory?
+    @State private var collapsed: Set<ShortcutCategory> = []
+
+    private var categories: [ShortcutGroup] {
+        guard let source else { return ShortcutCategory.groups(for: DesktopShortcut.all) }
+        let actions = DesktopShortcut.actions.filter { ShortcutCategory($0).applies(to: source) }
+        return ShortcutCategory.groups(for: actions + [.page(source)])
+    }
+
+    private func filtered(_ groups: [ShortcutGroup]) -> [ShortcutGroup] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return result.compactMap { title, items in
-            let matches = items.filter { action in
+        return groups.compactMap { group in
+            if let category, category != group.category { return nil }
+            let matches = group.actions.filter { action in
                 let preference = center.preference(action)
                 if configuredOnly && !preference.enabled { return false }
-                if term.isEmpty || title.localizedCaseInsensitiveContains(term) { return true }
+                if term.isEmpty || group.category.title.localizedCaseInsensitiveContains(term) { return true }
                 if case .page(let page) = action, page.searchAliases.localizedCaseInsensitiveContains(term) { return true }
                 return action.title.localizedCaseInsensitiveContains(term)
                     || action.id.localizedCaseInsensitiveContains(term)
                     || preference.binding?.display.localizedCaseInsensitiveContains(term) == true
             }
-            return matches.isEmpty ? nil : (title, matches)
+            return matches.isEmpty ? nil : ShortcutGroup(category: group.category, actions: matches)
         }
     }
 
+    private func resetFilters() {
+        query = ""
+        configuredOnly = false
+        category = nil
+        collapsed.removeAll()
+    }
+
     var body: some View {
-        let list = groups
+        let options = categories
+        let list = filtered(options)
+        let allCollapsed = list.allSatisfy { collapsed.contains($0.category) }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 9) {
                 if source != nil {
-                    Button { source = nil; query = ""; configuredOnly = false } label: {
+                    Button { source = nil; resetFilters() } label: {
                         Label(L10n.tr("全部快捷键", "All shortcuts"), systemImage: "chevron.left")
                     }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                 }
@@ -85,14 +86,33 @@ struct ShortcutSettingsView: View {
                 Toggle(L10n.tr("仅看已启用", "Enabled only"), isOn: $configuredOnly)
                     .toggleStyle(.switch).controlSize(.small).fixedSize()
             }
+            HStack {
+                Picker(L10n.tr("功能分类", "Category"), selection: $category) {
+                    Text(L10n.tr("全部分类", "All categories")).tag(ShortcutCategory?.none)
+                    ForEach(options) { group in
+                        Label(group.category.title, systemImage: group.category.icon).tag(Optional(group.category))
+                    }
+                }
+                .frame(maxWidth: 245)
+                Spacer()
+                if list.count > 1 {
+                    Button(allCollapsed ? L10n.tr("全部展开", "Expand all") : L10n.tr("全部折叠", "Collapse all")) {
+                        if allCollapsed { collapsed.subtract(list.map(\.id)) }
+                        else { collapsed.formUnion(list.map(\.id)) }
+                    }
+                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                }
+            }
             Text(L10n.tr("点击键位后按组合键，Esc 取消，删除键清空。全局快捷键在后台也有效。", "Click a key field and press a combination. Esc cancels, Delete clears. Global shortcuts also work in the background."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16).toolSurface()
+        .onChange(of: query) { collapsed.removeAll() }
+        .onChange(of: category) { collapsed.removeAll() }
+        .onChange(of: configuredOnly) { collapsed.removeAll() }
         .onChange(of: state.shortcutSource, initial: true) { _, value in
             if let value {
-                query = ""
-                configuredOnly = false
+                resetFilters()
                 source = value
                 state.shortcutSource = nil
             }
@@ -102,14 +122,13 @@ struct ShortcutSettingsView: View {
                 Text(L10n.tr("未找到匹配的快捷键", "No matching shortcuts"))
                     .frame(maxWidth: .infinity).padding(32).foregroundStyle(.secondary)
             }
-            ForEach(list, id: \.title) { group in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(group.title).font(.headline).accessibilityAddTraits(.isHeader)
-                    ForEach(group.actions) { action in
-                        Divider()
-                        ShortcutRow(action: action)
-                    }
-                }
+            ForEach(list) { group in
+                ShortcutGroupView(group: group, expanded: Binding(
+                    get: { !collapsed.contains(group.category) },
+                    set: { expanded in
+                        if expanded { collapsed.remove(group.category) }
+                        else { collapsed.insert(group.category) }
+                    }))
                 .padding(16).toolSurface()
             }
         }

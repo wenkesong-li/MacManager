@@ -284,11 +284,13 @@ final class FinderActionStore {
     private let files = FileManager.default
     private let active: URL
     private let inactive: URL
+    private let publishMenu: Bool
     private(set) var enabled: Set<FinderAction> = []
     private(set) var existing: [FinderService] = []
     var error = ""
 
     init(library: URL = .libraryDirectory) {
+        publishMenu = library == .libraryDirectory
         active = library.appendingPathComponent("Services")
         inactive = library.appendingPathComponent("Application Support/Mac Manager/Disabled Services")
     }
@@ -319,6 +321,7 @@ final class FinderActionStore {
             existing = (on.filter { managedAction($0) == nil }.map { FinderService(url: $0, enabled: true) }
                 + off.map { FinderService(url: $0, enabled: false) })
                 .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            if publishMenu { try FinderMenuBridge.publish(self) }
         } catch { self.error = error.localizedDescription }
     }
 
@@ -356,8 +359,10 @@ final class FinderActionStore {
         try files.moveItem(at: stage, to: target)
     }
 
-    func addTemplate(_ template: FinderTextTemplate) {
-        change { try installTemplate(template) }
+    func addTemplate(_ template: FinderTextTemplate) throws {
+        try installTemplate(template)
+        NSUpdateDynamicServices()
+        refresh()
     }
 
     func installTemplate(_ template: FinderTextTemplate) throws {
