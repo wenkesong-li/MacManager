@@ -49,10 +49,10 @@ final class MenuBarLauncherTests: XCTestCase {
 
     func testBundleIdentifierIsTheConstant() {
         // The Service Management identifier must equal the constant the
-        // build script writes into MacCleanMenu.app's Info.plist
-        // (`com.macclean.menu`). If these ever diverge, register() fails
+        // build script writes into MacManagerMenu.app's Info.plist
+        // (`com.wenkesongli.MacManager.menu`). If these ever diverge, register() fails
         // silently with `.notFound`. Catch the drift here.
-        XCTAssertEqual(MCConstants.menuBundleIdentifier, "com.macclean.menu")
+        XCTAssertEqual(MCConstants.menuBundleIdentifier, "com.wenkesongli.MacManager.menu")
     }
 
     // Regression coverage for issue #58 — "Crash On macOS 26.5.1".
@@ -75,7 +75,7 @@ final class MenuBarLauncherTests: XCTestCase {
         defer { launcher.lastError = nil }   // don't pollute the shared singleton
 
         let bogus = URL(fileURLWithPath:
-            "/private/var/empty/MacCleanMenu-\(UUID().uuidString).app")
+            "/private/var/empty/MacManagerMenu-\(UUID().uuidString).app")
         await launcher.openHelper(at: bogus)
 
         // Reaching this line at all proves we survived the off-main hop.

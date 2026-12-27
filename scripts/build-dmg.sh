@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build, sign, notarize, and package Mac Sai as a DMG.
+# Build, sign, notarize, and package Mac Manager as a DMG.
 #
 # Usage:
 #   ./scripts/build-dmg.sh                    # Build with ad-hoc signing only
@@ -27,8 +27,8 @@
 
 set -euo pipefail
 
-APP_NAME="Mac Sai"
-BUNDLE_ID="com.macclean.app"
+APP_NAME="Mac Manager"
+BUNDLE_ID="com.wenkesongli.MacManager"
 VERSION="${VERSION:-$(cat VERSION 2>/dev/null | tr -d '[:space:]' || echo '1.0.0')}"
 BUILD_NUMBER="${BUILD_NUMBER:-${VERSION%%-*}}"
 if [[ ! "$BUILD_NUMBER" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
@@ -46,9 +46,9 @@ fi
 # a 1.10.0 wrapper during dev-install testing — binary and Info.plist drift).
 DMG_DIR=".build/dmg"
 if [[ -n "${DMG_STAGING_ROOT:-}" ]]; then
-    DMG_DIR=$(mktemp -d "${DMG_STAGING_ROOT%/}/macsai-staging.XXXXXX")
+    DMG_DIR=$(mktemp -d "${DMG_STAGING_ROOT%/}/macmanager-staging.XXXXXX")
 fi
-DMG_NAME="MacSai-${VERSION}.dmg"
+DMG_NAME="MacManager-${VERSION}.dmg"
 
 # Detect signing capability
 APP_ONLY=false
@@ -66,7 +66,7 @@ if [[ "${1:-}" == "--notarize" ]]; then
     fi
     if [[ -z "${NOTARY_PROFILE:-}" ]]; then
         echo "ERROR: --notarize requires NOTARY_PROFILE env var"
-        echo "Set it up first: xcrun notarytool store-credentials 'MacClean' --apple-id YOU@example.com --team-id TEAMID"
+        echo "Set it up first: xcrun notarytool store-credentials 'MacManager' --apple-id YOU@example.com --team-id TEAMID"
         exit 1
     fi
     SIGNING_IDENTITY="$APPLE_DEVELOPER_ID"
@@ -91,7 +91,7 @@ stapler_with_retry() {
     return 1
 }
 
-echo "=== Building Mac Sai v${VERSION} ==="
+echo "=== Building Mac Manager v${VERSION} ==="
 echo "Signing identity: $SIGNING_IDENTITY"
 echo "Notarize: $NOTARIZE"
 echo ""
@@ -100,9 +100,9 @@ echo ""
 BUILD_ARCHS="${BUILD_ARCHS:---arch arm64 --arch x86_64}"
 echo "[1/7] Building release binaries (${BUILD_ARCHS})..."
 # Bash 3.2 treats an empty array as unset under nounset; expand it only when set.
-swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacClean
-swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacCleanMenu
-BUILD_DIR=$(swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacClean --show-bin-path)
+swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManager
+swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManagerMenu
+BUILD_DIR=$(swift build ${SWIFT_BUILD_OPTIONS[@]+"${SWIFT_BUILD_OPTIONS[@]}"} -c release ${BUILD_ARCHS} --product MacManager --show-bin-path)
 echo "  → Binaries: ${BUILD_DIR}"
 
 # Step 2: Create .app bundle
@@ -112,7 +112,9 @@ rm -rf "${DMG_DIR}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS"
 mkdir -p "${APP_BUNDLE}/Contents/Resources"
 
-cp "${BUILD_DIR}/MacClean" "${APP_BUNDLE}/Contents/MacOS/"
+cp "${BUILD_DIR}/MacManager" "${APP_BUNDLE}/Contents/MacOS/"
+cp LICENSE "${APP_BUNDLE}/Contents/Resources/LICENSE"
+cp assets/mark.svg "${APP_BUNDLE}/Contents/Resources/mark.svg"
 
 cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -138,7 +140,7 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
         <string>fa</string>
     </array>
     <key>CFBundleExecutable</key>
-    <string>MacClean</string>
+    <string>MacManager</string>
     <key>CFBundleIdentifier</key>
     <string>${BUNDLE_ID}</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -165,14 +167,20 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
     <false/>
     <key>LSMultipleInstancesProhibited</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>用于在优化工具中查看和管理登录项。Allow System Events to show and manage login items in Optimization.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>Capture a region, window or screen when you request a screenshot.</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>Show screenshots from the screenshot folder you selected.</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
             <key>CFBundleURLName</key>
-            <string>com.macclean.deeplink</string>
+            <string>com.wenkesongli.MacManager.deeplink</string>
             <key>CFBundleURLSchemes</key>
             <array>
-                <string>macclean</string>
+                <string>macmanager</string>
             </array>
         </dict>
     </array>
@@ -201,12 +209,13 @@ fi
 # (Contents/Library/LoginItems/<helper>.app), and the helper's bundle id
 # is what gets passed to register(). LSUIElement=true keeps it off the
 # Dock; it lives in the menu bar only.
-echo "[2.5/7] Bundling MacCleanMenu widget..."
-MENU_APP="${APP_BUNDLE}/Contents/Library/LoginItems/MacCleanMenu.app"
+echo "[2.5/7] Bundling MacManagerMenu widget..."
+MENU_APP="${APP_BUNDLE}/Contents/Library/LoginItems/MacManagerMenu.app"
 mkdir -p "${MENU_APP}/Contents/MacOS"
 mkdir -p "${MENU_APP}/Contents/Resources"
 
-cp "${BUILD_DIR}/MacCleanMenu" "${MENU_APP}/Contents/MacOS/"
+cp "${BUILD_DIR}/MacManagerMenu" "${MENU_APP}/Contents/MacOS/"
+cp assets/mark.svg "${MENU_APP}/Contents/Resources/mark.svg"
 
 cat > "${MENU_APP}/Contents/Info.plist" << MENU_PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -232,15 +241,15 @@ cat > "${MENU_APP}/Contents/Info.plist" << MENU_PLIST
         <string>fa</string>
     </array>
     <key>CFBundleExecutable</key>
-    <string>MacCleanMenu</string>
+    <string>MacManagerMenu</string>
     <key>CFBundleIdentifier</key>
-    <string>com.macclean.menu</string>
+    <string>com.wenkesongli.MacManager.menu</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Mac Sai Menu</string>
+    <string>Mac Manager Menu</string>
     <key>CFBundleDisplayName</key>
-    <string>Mac Sai Menu</string>
+    <string>Mac Manager Menu</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -327,7 +336,7 @@ fi
 # app (Homebrew/DMG installs put a fresh copy in /Applications) verifies
 # OFFLINE. Previously only the DMG was stapled and the app relied on an online
 # Gatekeeper check on first launch; when that check didn't complete, macOS
-# showed "Apple could not verify Mac Sai..." and blocked it. Stapling the app
+# showed "Apple could not verify Mac Manager..." and blocked it. Stapling the app
 # removes that online dependency. This is a separate submission from the DMG
 # below, but it is the only way to ship a DMG that contains a stapled app.
 if [[ "$NOTARIZE" == "true" ]]; then

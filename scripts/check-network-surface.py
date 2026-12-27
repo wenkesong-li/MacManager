@@ -25,8 +25,8 @@ SPARKLE_COMPONENTS = {
 MACHO_MAGIC = {bytes.fromhex(value) for value in (
     "cffaedfe", "feedfacf", "cefaedfe", "feedface", "cafebabe", "bebafeca", "cafebabf", "bfbafeca")}
 APP_URLS = {
-    "https://api.github.com/repos/iliyami/MacSai/releases/latest",
-    "https://formulae.brew.sh/api/cask/mac-sai.json",
+    "https://api.github.com/repos/wenkesong-li/MacManager/releases/latest",
+    "https://formulae.brew.sh/api/cask/mac-manager.json",
     # User-initiated app checks. Match casks locally, look up App Store receipts by bundle ID.
     "https://formulae.brew.sh/api/cask.json", "https://itunes.apple.com/lookup",
     "https://mb-api.abuse.ch/api/v1/",
@@ -36,11 +36,11 @@ APP_URLS = {
     # These are user-initiated browser links, not background fetches.
     "https://auth.abuse.ch/", "https://buymeacoffee.com/iliyami",
     "https://buymeacoffee.com/iliyami/membership",
-    "https://github.com/iliyami/MacSai", "https://github.com/iliyami/MacSai/releases",
-    "https://github.com/iliyami/MacSai/issues/new/choose",
+    "https://github.com/wenkesong-li/MacManager", "https://github.com/wenkesong-li/MacManager/releases",
+    "https://github.com/wenkesong-li/MacManager/issues/new",
     # Local browser/settings routes and the menu helper's own deep link.
     "arc://extensions", "brave://extensions", "edge://extensions",
-    "macappstore://showUpdatesPage", "macclean://module/",
+    "macappstore://showUpdatesPage", "macmanager://module/",
 }
 SPARKLE_URLS = {
     # An XML namespace identifier and diagnostics documentation, not endpoints.
@@ -115,8 +115,8 @@ def binaries_for(target):
     if target is None:
         # Packaging supplies an explicit bundle. Never let stale staging in a
         # restored .build cache replace the current SwiftPM audit target.
-        candidates = [ROOT / '.build/debug/MacClean', ROOT / '.build/release/MacClean',
-                      Path('/Applications/Mac Sai.app')]
+        candidates = [ROOT / '.build/debug/MacManager', ROOT / '.build/release/MacManager',
+                      Path('/Applications/Mac Manager.app')]
         target = next((candidate for candidate in candidates if candidate.exists()), None)
     require(target is not None and target.exists(), "No app or SwiftPM executable found; pass an explicit path")
     bundle = target if target.name.endswith(".app") else next(
@@ -127,8 +127,8 @@ def binaries_for(target):
         binaries = framework_binaries(framework)
         covered = {path for path, _ in binaries}
         expected_app_paths = {
-            "Contents/MacOS/MacClean",
-            "Contents/Library/LoginItems/MacCleanMenu.app/Contents/MacOS/MacCleanMenu",
+            "Contents/MacOS/MacManager",
+            "Contents/Library/LoginItems/MacManagerMenu.app/Contents/MacOS/MacManagerMenu",
         }
         found_app_paths = set()
         for path in bundle.rglob("*"):
@@ -141,8 +141,8 @@ def binaries_for(target):
             binaries.append((path, "app"))
         require(found_app_paths == expected_app_paths, f"Missing app executables: {sorted(expected_app_paths - found_app_paths)}")
         return binaries
-    require(target.name == "MacClean" and is_macho(target), "Expected MacClean Mach-O executable or .app bundle")
-    menu = target.with_name("MacCleanMenu")
+    require(target.name == "MacManager" and is_macho(target), "Expected MacManager Mach-O executable or .app bundle")
+    menu = target.with_name("MacManagerMenu")
     require(is_macho(menu), "Missing SwiftPM menu helper; build all products before checking")
     return [(target, "app"), (menu, "app")] + framework_binaries(PINNED_FRAMEWORK)
 

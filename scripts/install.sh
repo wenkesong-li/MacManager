@@ -1,11 +1,11 @@
 #!/bin/bash
-# One-line installer for Mac Sai.
-# Usage: curl -fsSL https://raw.githubusercontent.com/iliyami/MacSai/main/scripts/install.sh | bash
+# One-line installer for Mac Manager.
+# Usage: curl -fsSL https://raw.githubusercontent.com/wenkesong-li/MacManager/main/scripts/install.sh | bash
 
 set -euo pipefail
 
-REPO="iliyami/MacSai"
-APP_NAME="Mac Sai.app"
+REPO="wenkesong-li/MacManager"
+APP_NAME="Mac Manager.app"
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"
 
 cyan() { printf "\033[36m%s\033[0m\n" "$1"; }
@@ -15,7 +15,7 @@ red() { printf "\033[31m%s\033[0m\n" "$1"; }
 # Check macOS version
 OS_VERSION=$(sw_vers -productVersion | cut -d. -f1)
 if [ "$OS_VERSION" -lt 14 ]; then
-    red "Mac Sai requires macOS 14 (Sonoma) or later. You have $(sw_vers -productVersion)."
+    red "Mac Manager requires macOS 14 (Sonoma) or later. You have $(sw_vers -productVersion)."
     exit 1
 fi
 
@@ -29,11 +29,11 @@ if [ -z "$DMG_URL" ]; then
     exit 1
 fi
 
-cyan "Downloading Mac Sai $VERSION..."
+cyan "Downloading Mac Manager $VERSION..."
 TMP=$(mktemp -d)
-DMG_PATH="$TMP/macclean.dmg"
+DMG_PATH="$TMP/macmanager.dmg"
 # Mount at a known path: `-quiet` prints nothing to parse, and the volume
-# name ("Mac Sai") contains a space.
+# name ("Mac Manager") contains a space.
 MOUNT="$TMP/mount"
 cleanup() {
     hdiutil detach -quiet "$MOUNT" 2>/dev/null || true
@@ -49,6 +49,10 @@ if ! hdiutil attach -nobrowse -noautoopen -quiet -mountpoint "$MOUNT" "$DMG_PATH
     exit 1
 fi
 
+if [ ! -x "$MOUNT/$APP_NAME/Contents/MacOS/MacManager" ] || ! codesign --verify --deep --strict "$MOUNT/$APP_NAME"; then
+    red "Missing or invalid Mac Manager application."
+    exit 1
+fi
 cyan "Installing to $INSTALL_DIR..."
 if [ -d "$INSTALL_DIR/$APP_NAME" ]; then
     rm -rf "$INSTALL_DIR/$APP_NAME"
@@ -59,10 +63,10 @@ cyan "Cleaning up..."
 cleanup
 trap - EXIT
 
-# Mac Sai is notarized by Apple, so no quarantine workaround is needed.
+# Leave signature and quarantine checks to macOS.
 
 green ""
-green "✓ Mac Sai $VERSION installed to $INSTALL_DIR/$APP_NAME"
+green "✓ Mac Manager $VERSION installed to $INSTALL_DIR/$APP_NAME"
 green ""
 echo "Launch with: open \"$INSTALL_DIR/$APP_NAME\""
 echo ""

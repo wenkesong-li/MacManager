@@ -53,8 +53,10 @@ struct MacCleanMenuApp: App {
     /// macOS automatically tints it to match the current menu bar appearance
     /// (dark in light mode, light in dark mode).
     private static let labelIcon: NSImage = {
-        let img = NSImage(systemSymbolName: "sparkles",
-                          accessibilityDescription: "Mac Sai")!
+        let img = Bundle.main.url(forResource: "mark", withExtension: "svg")
+            .flatMap { NSImage(contentsOf: $0) }
+            ?? NSImage(systemSymbolName: "macwindow", accessibilityDescription: MCConstants.appName)!
+        img.size = NSSize(width: 18, height: 18)
         img.isTemplate = true
         return img
     }()
@@ -135,6 +137,7 @@ struct MenuContentView: View {
 
             VStack(spacing: 12) {
                 header
+                quickTools
                 if let stats {
                     statGrid(stats)
                     networkCard(stats)
@@ -156,7 +159,7 @@ struct MenuContentView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(nsImage: VacuumAsset.image)
+            Image(nsImage: NSApp.applicationIconImage)
                 .resizable().interpolation(.high)
                 .frame(width: 30, height: 30)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -170,6 +173,30 @@ struct MenuContentView: View {
             }
             Spacer()
         }
+    }
+
+    private var quickTools: some View {
+        HStack(spacing: 6) {
+            quickLink("menu-bar", "menubar.rectangle", L10n.tr("菜单栏", "Menu Bar"))
+            quickLink("captures", "camera.viewfinder", L10n.tr("截图", "Screens"))
+            quickLink("clips", "doc.on.clipboard", L10n.tr("剪贴板", "Clipboard"))
+            quickLink("archives", "archivebox", L10n.tr("压缩", "Archives"))
+            quickLink("finder-actions", "cursorarrow.click.2", L10n.tr("右键", "Finder"))
+        }
+    }
+
+    private func quickLink(_ id: String, _ symbol: String, _ title: String) -> some View {
+        Button { TipAction.open(moduleID: id) } label: {
+            VStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 15)).frame(height: 18)
+                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 8)
+            .foregroundStyle(MenuPalette.textPrimary)
+            .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: Stat grid (rings)

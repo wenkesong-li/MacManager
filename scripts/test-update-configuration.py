@@ -84,9 +84,9 @@ class BuildScriptTests(unittest.TestCase):
                 options = ["--build-system", build_system] if build_system else []
                 prefix = ["build", *options, "-c", "release", "--arch", "arm64", "--product"]
                 self.assertEqual(calls, [
-                    [*prefix, "MacClean"],
-                    [*prefix, "MacCleanMenu"],
-                    [*prefix, "MacClean", "--show-bin-path"],
+                    [*prefix, "MacManager"],
+                    [*prefix, "MacManagerMenu"],
+                    [*prefix, "MacManager", "--show-bin-path"],
                 ])
 
 

@@ -4,7 +4,7 @@ import Observation
 import Sparkle
 
 /// Sparkle owns release notes, signature validation, download, replacement and
-/// relaunch. This adapter owns Mac Sai preferences and its operation lifecycle.
+/// relaunch. This adapter owns Mac Manager preferences and its operation lifecycle.
 @MainActor
 @Observable
 final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
@@ -127,7 +127,7 @@ final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
         // Avoid a scheduled alert during file operations. Manual checks can
         // still show notes; the install gate below postpones replacement.
         if updateCheck != .updates, AppOperationActivity.shared.isBusy {
-            throw NSError(domain: "com.macclean.update", code: 1, userInfo: [
+            throw NSError(domain: "com.wenkesongli.MacManager.update", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: L10n.tr(
                     "清理完成后将检查更新。", "Updates will be checked after cleanup finishes.",
                     "Проверка обновлений будет выполнена после завершения очистки.")

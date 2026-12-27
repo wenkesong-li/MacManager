@@ -349,12 +349,14 @@ enum SkillUpdater {
     static func lastBackup(for directory: URL) -> URL? {
         guard let path = UserDefaults.standard.string(forKey: "skillBackup:" + directory.path) else { return nil }
         let url = URL(fileURLWithPath: path).standardizedFileURL
-        guard url.path.hasPrefix(backups.path + "/"), fm.fileExists(atPath: url.path) else { return nil }
+        let legacy = SkillLibrary.home.appendingPathComponent("Library/Application Support/Mac Sai/Skill Backups")
+        guard [backups, legacy].contains(where: { url.path.hasPrefix($0.path + "/") }),
+              fm.fileExists(atPath: url.path) else { return nil }
         return url
     }
 
     static var backups: URL {
-        SkillLibrary.home.appendingPathComponent("Library/Application Support/Mac Sai/Skill Backups")
+        SkillLibrary.home.appendingPathComponent("Library/Application Support/Mac Manager/Skill Backups")
     }
 
     // Stage on the destination volume and exchange both directories atomically.

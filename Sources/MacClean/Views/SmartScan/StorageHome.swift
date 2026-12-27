@@ -2,7 +2,7 @@ import SwiftUI
 import MacCleanKit
 
 enum HomeTools {
-    static let defaults = [SidebarItem.spaceLens, .projectJunk, .diskHogs, .cleanHistory]
+    static let defaults = [SidebarItem.menuBar, .captures, .clips, .archives, .finderActions, .skills, .spaceLens, .projectJunk, .diskHogs, .cleanHistory]
         .map(\.deepLinkID).joined(separator: ",")
 
     static func items(_ value: String) -> [SidebarItem] {
@@ -36,6 +36,7 @@ struct StorageHome: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 25) {
                 HStack {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 46, height: 46)
                     Text(SidebarItem.smartScan.title).font(.largeTitle.bold())
                     Spacer()
                     Button { refresh += 1 } label: { Image(systemName: "arrow.clockwise") }

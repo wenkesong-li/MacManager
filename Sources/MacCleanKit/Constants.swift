@@ -1,10 +1,10 @@
 import Foundation
 
 public enum MCConstants {
-    public static let appName = "Mac Sai"
-    public static let bundleIdentifier = "com.macclean.app"
-    public static let helperBundleIdentifier = "com.macclean.helper"
-    public static let menuBundleIdentifier = "com.macclean.menu"
+    public static let appName = "Mac Manager"
+    public static let bundleIdentifier = "com.wenkesongli.MacManager"
+    public static let helperBundleIdentifier = "com.wenkesongli.MacManager.helper"
+    public static let menuBundleIdentifier = "com.wenkesongli.MacManager.menu"
 
     /// Apple Developer Team ID. The XPC code-signing requirements pin this so
     /// only our real Developer-ID-signed binaries can talk to the root helper.
@@ -222,7 +222,7 @@ public enum MCConstants {
 
     // English, Chinese, Russian, German (in common modern and legacy forms), and Base
     // are never offered for deletion. These include the interface languages
-    // Mac Sai supports plus the base resources many apps require.
+    // Mac Manager supports plus the base resources many apps require.
     public static let preservedLanguages: Set<String> = [
         "en.lproj", "English.lproj", "Base.lproj", "en_US.lproj", "en_GB.lproj",
         "zh.lproj", "zh-Hans.lproj", "zh-Hant.lproj", "zh_CN.lproj", "zh_TW.lproj",
@@ -243,27 +243,27 @@ public enum MCConstants {
 
     // MARK: - Log File Path
 
-    public static let operationLogDir = userLogs.appending(path: "MacClean")
+    public static let operationLogDir = userLogs.appending(path: "MacManager")
     public static let operationLogFile = operationLogDir.appending(path: "operations.log")
     /// JSON history of Trash-first cleans for one-click Restore (#223).
     public static let cleanHistoryFile = operationLogDir.appending(path: "clean-history.json")
 
     // MARK: - Project links
 
-    public static let repoURL = URL(string: "https://github.com/iliyami/MacSai")!
-    public static let issuesURL = URL(string: "https://github.com/iliyami/MacSai/issues/new/choose")!
-    public static let releasesURL = URL(string: "https://github.com/iliyami/MacSai/releases")!
+    public static let repoURL = URL(string: "https://github.com/wenkesong-li/MacManager")!
+    public static let issuesURL = URL(string: "https://github.com/wenkesong-li/MacManager/issues/new")!
+    public static let releasesURL = URL(string: "https://github.com/wenkesong-li/MacManager/releases")!
     /// Opened in the browser from the post-clean support card and Settings.
     /// Never fetched by the app, so it is not part of the network surface.
     public static let supportURL = URL(string: "https://buymeacoffee.com/iliyami")!
     /// Opened from the Supporters row in Settings. Never fetched either.
     public static let membershipURL = URL(string: "https://buymeacoffee.com/iliyami/membership")!
-    public static let latestReleaseAPI = URL(string: "https://api.github.com/repos/iliyami/MacSai/releases/latest")!
+    public static let latestReleaseAPI = URL(string: "https://api.github.com/repos/wenkesong-li/MacManager/releases/latest")!
     /// Homebrew's public API for the official cask. Its `version` reflects what
-    /// `brew upgrade --cask mac-sai` can actually install right now (autobump
+    /// `brew upgrade --cask mac-manager` can actually install right now (autobump
     /// lags GitHub releases by a few days), so Homebrew installs check this
     /// instead of the GitHub release to keep the update prompt in sync.
-    public static let homebrewCaskAPI = URL(string: "https://formulae.brew.sh/api/cask/mac-sai.json")!
+    public static let homebrewCaskAPI = URL(string: "https://formulae.brew.sh/api/cask/mac-manager.json")!
 
     // MARK: - App version
     //
@@ -273,5 +273,5 @@ public enum MCConstants {
     // plugin was tried (commit history) but doesn't work under multi-arch
     // `swift build --arch arm64 --arch x86_64` because xcbuild doesn't
     // execute plugins.
-    public static let appVersion = "1.33.2"
+    public static let appVersion = "1.34.0"
 }

@@ -85,7 +85,7 @@ def release_snapshot(github, repository, tag):
             "Requested tag is no longer the latest stable release; select the current release and rerun")
     notes = release.get("body")
     require(isinstance(notes, str) and notes.strip(), "Curated release notes must not be empty")
-    filename = f"MacSai-{tag[1:]}.dmg"
+    filename = f"MacManager-{tag[1:]}.dmg"
     archives = [asset for asset in release.get("assets", []) if asset.get("name") == filename]
     require(len(archives) == 1, f"Expected exactly one already uploaded archive: {filename}")
     archive = archives[0]
@@ -120,7 +120,7 @@ def generate_feed(directory, prefix):
 
 def verify_archive_configuration(archive_path, version, environment, runner=subprocess.run):
     """Check the published app's sealed configuration without modifying its DMG."""
-    mount = Path(tempfile.mkdtemp(prefix="macsai-published-archive-")).resolve()
+    mount = Path(tempfile.mkdtemp(prefix="macmanager-published-archive-")).resolve()
     attached = False
     try:
         try:
@@ -137,16 +137,16 @@ def verify_archive_configuration(archive_path, version, environment, runner=subp
                   if isinstance(entity, dict) and isinstance(entity.get("mount-point"), str)]
         require(points == [mount], "Archive must mount exactly one volume at the requested location")
         apps = [entry for entry in mount.iterdir() if entry.suffix.lower() == ".app"]
-        app = mount / "Mac Sai.app"
+        app = mount / "Mac Manager.app"
         require(apps == [app] and app.is_dir() and not app.is_symlink(),
-                "Published archive must contain exactly one top-level Mac Sai.app, not an app symlink")
+                "Published archive must contain exactly one top-level Mac Manager.app, not an app symlink")
         info_path = app / "Contents/Info.plist"
         require(info_path.is_file() and not info_path.is_symlink()
                 and info_path.resolve().is_relative_to(app.resolve()),
                 "Published app Info.plist must remain inside its mounted app bundle")
         info = plistlib.loads(info_path.read_bytes())
         require(isinstance(info, dict), "Published app Info.plist must be a dictionary")
-        require(info.get("CFBundleIdentifier") == "com.macclean.app", "Unexpected published app identity")
+        require(info.get("CFBundleIdentifier") == "com.wenkesongli.MacManager", "Unexpected published app identity")
         require(info.get("CFBundleShortVersionString") == version,
                 "Published app version differs from the selected release tag")
         require(info.get("SUFeedURL") == environment["SPARKLE_FEED_URL"],
@@ -183,7 +183,7 @@ def publish(repository, tag, environment, github=None, generator=generate_feed,
     github = github or GitHub(repository)
     snapshot = release_snapshot(github, repository, tag)
     prefix = f"https://github.com/{repository}/releases/download/{tag}/"
-    with tempfile.TemporaryDirectory(prefix="macsai-publish-feed-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="macmanager-publish-feed-") as temporary:
         directory = Path(temporary)
         archive = snapshot["archive"]
         archive_path = directory / archive["name"]

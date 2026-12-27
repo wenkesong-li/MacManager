@@ -57,9 +57,8 @@ struct SupportCard: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.primary)
                     Text(L10n.tr(
-                        "没有订阅，没有广告，没有追踪。Mac Sai 是我和几位志愿者在业余时间做的。如果它帮你省下了买清理软件的钱，请我喝杯咖啡，让它对所有人继续免费。",
-                        "No subscription, no ads, no tracking. I build Mac Sai on nights and weekends with a few volunteers. If it saved you from paying for a cleaner, a coffee keeps it free for everyone.",
-                        "Без подписки, рекламы и слежки. Я делаю Mac Sai по вечерам и выходным вместе с несколькими добровольцами. Если он избавил вас от платной программы для очистки, чашка кофе поможет ему оставаться бесплатным для всех."
+                        "Mac Manager 基于开源项目 Mac Sai 开发。你可以请上游作者喝杯咖啡，支持原项目。",
+                        "Mac Manager builds on Mac Sai. You can support the original project by buying its author a coffee."
                     ))
                     .font(.system(size: 12.5))
                     .foregroundStyle(.primary.opacity(0.68))

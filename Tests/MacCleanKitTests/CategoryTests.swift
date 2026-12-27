@@ -115,7 +115,7 @@ final class CategoryTests: XCTestCase {
         XCTAssertTrue(target.matchesByNameRules(unrelatedLog))
         // Match a complete directory component, not a name prefix.
         XCTAssertFalse(target.isExcludedPath(
-            MCConstants.userLogs.appending(path: "MacClean-other/operations.log")
+            MCConstants.userLogs.appending(path: "MacManager-other/operations.log")
         ))
     }
 

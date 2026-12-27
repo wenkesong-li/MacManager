@@ -44,13 +44,29 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
 
     case skills = "Skill 管理"
 
+    case menuBar = "菜单栏与程序坞"
+    case captures = "截图管理"
+    case clips = "剪贴板管理"
+    case archives = "压缩与解压"
+    case finderActions = "右键管理"
+
     // Footer (pinned below the list, not rendered in any section)
     case settings = "设置"
 
     public var id: String { rawValue }
-    public var title: String { self == .skills ? L10n.tr("Skill 管理", "Skills") : L10n.tr(rawValue) }
+    public var title: String {
+        switch self {
+        case .skills: L10n.tr(rawValue, "Skills")
+        case .menuBar: L10n.tr(rawValue, "Menu Bar & Dock")
+        case .captures: L10n.tr(rawValue, "Screenshots")
+        case .clips: L10n.tr(rawValue, "Clipboard")
+        case .archives: L10n.tr(rawValue, "Archives")
+        case .finderActions: L10n.tr(rawValue, "Finder Actions")
+        default: L10n.tr(rawValue)
+        }
+    }
 
-    /// Stable slug used in `macclean://module/<id>` deep links.
+    /// Stable slug used in `macmanager://module/<id>` deep links.
     public var deepLinkID: String {
         switch self {
         case .smartScan: "smart-scan"
@@ -76,6 +92,11 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         case .cleanHistory: "clean-history"
         case .unusedApps: "unused-apps"
         case .skills: "skills"
+        case .menuBar: "menu-bar"
+        case .captures: "captures"
+        case .clips: "clips"
+        case .archives: "archives"
+        case .finderActions: "finder-actions"
         case .settings: "settings"
         }
     }
@@ -83,6 +104,17 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
     public init?(deepLinkID: String) {
         guard let match = Self.allCases.first(where: { $0.deepLinkID == deepLinkID }) else { return nil }
         self = match
+    }
+
+    var searchAliases: String {
+        switch self {
+        case .menuBar: "任务栏管理 菜单栏管理 Dock 状态栏 快捷键 taskbar shortcuts"
+        case .clips: "剪切板 复制 粘贴 clipboard paste"
+        case .captures: "屏幕快照 截屏 screenshot"
+        case .archives: "压缩 解压 zip rar tar 7z"
+        case .finderActions: "访达 上下文菜单 快速操作 服务 finder right click context menu"
+        default: ""
+        }
     }
 
     public var icon: String {
@@ -110,6 +142,11 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         case .cleanHistory: "arrow.uturn.backward.circle"
         case .unusedApps: "app.badge.checkmark"
         case .skills: "sparkles.rectangle.stack.fill"
+        case .menuBar: "menubar.rectangle"
+        case .captures: "camera.viewfinder"
+        case .clips: "doc.on.clipboard"
+        case .archives: "archivebox.fill"
+        case .finderActions: "cursorarrow.click.2"
         case .settings: "gearshape"
         }
     }
@@ -122,6 +159,10 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         case .optimization, .maintenance: .performance
         case .uninstaller, .unusedApps, .extensions, .updater, .skills: .applications
         case .spaceLens, .largeOldFiles, .duplicates, .shredder: .files
+        case .menuBar: .performance
+        case .captures: .applications
+        case .clips, .finderActions: .files
+        case .archives: .cleanup
         case .settings: .settings
         }
     }
@@ -134,6 +175,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
         case .optimization, .maintenance: .performance
         case .uninstaller, .unusedApps, .extensions, .updater: .applications
         case .spaceLens, .largeOldFiles, .duplicates, .shredder: .files
+        case .menuBar, .captures, .clips, .archives, .finderActions: .utilities
         case .settings: .main
         }
     }
@@ -154,6 +196,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable {
 
 public enum SidebarSection: String, CaseIterable, Identifiable {
     case main = ""
+    case utilities = "效率工具"
     case cleanup = "清理"
     case protection = "防护"
     case performance = "性能"
@@ -161,7 +204,7 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
     case files = "文件"
 
     public var id: String { rawValue }
-    public var title: String { L10n.tr(rawValue) }
+    public var title: String { self == .utilities ? L10n.tr(rawValue, "Utilities") : L10n.tr(rawValue) }
 
     public var items: [SidebarItem] {
         // .settings is pinned to the footer; it never renders inside a section.
@@ -171,13 +214,15 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
 
 public struct SidebarView: View {
     @State private var query = ""
+    @AppStorage(AppearanceManager.defaultsKey) private var appearanceRaw = AppearanceMode.dark.rawValue
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("homeTools") private var homeTools = HomeTools.defaults
 
     private var matches: [SidebarItem] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return SidebarItem.allCases.filter { item in
             item != .settings && (term.isEmpty ||
-                [item.title, item.rawValue, item.deepLinkID.replacingOccurrences(of: "-", with: " "), item.section.title]
+                [item.title, item.rawValue, item.searchAliases, item.deepLinkID.replacingOccurrences(of: "-", with: " "), item.section.title]
                     .contains { $0.localizedCaseInsensitiveContains(term) })
         }
     }
@@ -275,37 +320,51 @@ public struct SidebarView: View {
         .listRowSeparator(.hidden)
     }
 
-    /// Pinned footer: opens the in-app Settings page. Replaced the old
-    /// Menu Bar Widget toggle row; that toggle now lives inside Settings.
+    private func setAppearance(_ mode: AppearanceMode) {
+        appearanceRaw = mode.rawValue
+        AppearanceManager.apply(mode)
+    }
+
     private var settingsFooter: some View {
-        Button {
-            selection = .settings
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 13))
-                    .foregroundStyle(selection == .settings ? Color.accentColor : Color.secondary)
-                Text(L10n.tr("设置", "Settings", "Настройки"))
-                    .font(.system(size: 13, weight: .medium))
-                Spacer()
-                // Version lives here (not in the title bar); kept in sync
-                // with VERSION by CI via check-version-sync.sh.
-                Text("v\(SelfUpdateController.shared.installedVersion)")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+        let target: AppearanceMode = colorScheme == .dark ? .light : .dark
+        let hint = L10n.tr("切换至" + target.label + "，右键选择跟随系统", "Switch to " + target.label + ". Right-click for System.")
+        return HStack(spacing: 4) {
+            Button { selection = .settings } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "gearshape")
+                        .foregroundStyle(selection == .settings ? Color.accentColor : Color.secondary)
+                    Text(L10n.tr("设置", "Settings", "Настройки")).font(.system(size: 13, weight: .medium))
+                    Spacer(minLength: 0)
+                    Text("v\(SelfUpdateController.shared.installedVersion)")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .padding(.horizontal, 9).frame(height: 33)
+                .background(selection == .settings ? Color.primary.opacity(0.09) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Button { setAppearance(target) } label: {
+                Image(systemName: target == .light ? "sun.max.fill" : "moon.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(target == .light ? Color.orange : Color.indigo)
+                    .frame(width: 30, height: 30)
+                    .background(.primary.opacity(0.065), in: Circle())
+                    .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain).help(hint).accessibilityLabel(hint)
+            .contextMenu {
+                ForEach(AppearanceMode.allCases) { mode in
+                    Button { setAppearance(mode) } label: {
+                        if appearanceRaw == mode.rawValue {
+                            Label(mode.label, systemImage: "checkmark")
+                        } else { Text(mode.label) }
+                    }
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(selection == .settings ? Color.primary.opacity(0.10) : Color.clear)
-        )
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .accessibilityLabel(L10n.tr("设置", "Settings", "Настройки"))
     }
 
     private func sidebarRow(_ item: SidebarItem) -> some View {

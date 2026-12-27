@@ -5,7 +5,7 @@ import MacCleanKit
 
 /// In-app Settings page rendered in the detail pane. Opened from the
 /// pinned sidebar footer, the Cmd-comma "Settings…" menu item, or
-/// macclean://module/settings. Replaced the separate Settings window
+/// macmanager://module/settings. Replaced the separate Settings window
 /// (spec: docs/superpowers/specs/2026-06-05-settings-page-design.md).
 struct SettingsPageView: View {
     enum UpdateUIState: Equatable {
@@ -16,7 +16,7 @@ struct SettingsPageView: View {
         case failed(message: String)
     }
 
-    @AppStorage("showMenuBarWidget") private var showMenuBarWidget = true
+    @AppStorage("showMenuBarWidget") private var showMenuBarWidget = false
     @AppStorage(MenuBarMetric.defaultsKey, store: SharedAppState.defaults) private var menuBarMetricRaw = MenuBarMetric.diskFree.rawValue
     @AppStorage("launchAtLogin") private var launchAtLogin = false
     @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
@@ -48,7 +48,7 @@ struct SettingsPageView: View {
     }
 
     private enum Pane: CaseIterable {
-        case general, interface, cleanup, protection, about
+        case general, interface, cleanup, protection, permissions, about
 
         var label: String {
             switch self {
@@ -56,57 +56,94 @@ struct SettingsPageView: View {
             case .interface: L10n.tr("界面", "Interface", "Интерфейс")
             case .cleanup: L10n.tr("清理", "Cleanup", "Очистка")
             case .protection: L10n.tr("防护", "Protection", "Защита")
-            case .about: L10n.tr("关于与更新", "About & updates", "О программе и обновления")
+            case .permissions: L10n.tr("权限检查", "Permissions", "Доступ")
+            case .about: L10n.tr("关于与更新", "About & updates", "О программе")
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .general: "slider.horizontal.3"
+            case .interface: "paintpalette.fill"
+            case .cleanup: "sparkles"
+            case .protection: "shield.fill"
+            case .permissions: "lock.open.fill"
+            case .about: "info.circle.fill"
+            }
+        }
+
+        var subtitle: String {
+            switch self {
+            case .general: L10n.tr("设置启动方式、菜单栏和系统提醒", "Manage startup, menu bar and health alerts", "Запуск, строка меню и уведомления")
+            case .interface: L10n.tr("选择外观和界面语言", "Choose an appearance and language", "Оформление и язык приложения")
+            case .cleanup: L10n.tr("指定清理时要保留的文件夹和语言", "Choose folders and languages to keep", "Папки и языки, сохраняемые при очистке")
+            case .protection: L10n.tr("查看和更新恶意软件特征库", "Review and update malware signatures", "Просмотр и обновление баз сигнатур")
+            case .permissions: L10n.tr("查看各项功能需要的系统权限", "Review system permissions for each tool", "Системные разрешения инструментов")
+            case .about: L10n.tr("检查版本更新，查看发行说明和项目资料", "Check for updates, release notes and project links", "Обновления, история версий и ссылки")
             }
         }
     }
 
     @State private var pane: Pane = .general
-
-    private var panePicker: some View {
-        Picker(SidebarItem.settings.title, selection: $pane) {
-            ForEach(Pane.allCases, id: \.self) { section in
-                Text(section.label).tag(section)
-            }
-        }
-        .labelsHidden()
-    }
+    private let accent = Color(red: 0.32, green: 0.30, blue: 0.82)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ToolHeader(item: .settings, subtitle: "\(MCConstants.appName)  \(selfUpdater.installedVersion)")
-                .padding(.horizontal, 24)
-                .padding(.vertical, 16)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                ToolHeader(item: .settings, subtitle: pane.subtitle)
+                Button { pane = .about } label: {
+                    HStack(spacing: 6) {
+                        Image(nsImage: NSApplication.shared.applicationIconImage)
+                            .resizable().frame(width: 24, height: 24)
+                        Text("v" + selfUpdater.installedVersion)
+                            .font(.callout.weight(.medium)).monospacedDigit()
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 36)
+                    .toolSurface()
+                    .contentShape(Rectangle())
+                }
+                .fixedSize()
+                .buttonStyle(.plain)
+                .help(Pane.about.label)
+            }
 
             ViewThatFits(in: .horizontal) {
-                panePicker.pickerStyle(.segmented).fixedSize(horizontal: true, vertical: false)
-                panePicker.pickerStyle(.menu)
+                navigation(compact: false)
+                navigation(compact: true)
             }
-            .padding(.horizontal, 24)
+            .padding(5)
+            .toolSurface()
 
-            Form {
-                switch pane {
-                case .general:
-                    generalSection
-                    alertsSection
-                case .interface:
-                    appearanceSection
-                    interfaceLanguageSection
-                case .cleanup:
-                    excludedFoldersSection
-                    languageSection
-                case .protection:
-                    malwareDatabasesSection
-                case .about:
-                    headerSection
-                    aboutSection
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    switch pane {
+                    case .general:
+                        generalSection
+                        alertsSection
+                    case .interface:
+                        appearanceSection
+                        interfaceLanguageSection
+                    case .cleanup:
+                        excludedFoldersSection
+                        languageSection
+                    case .protection:
+                        malwareDatabasesSection
+                    case .permissions:
+                        PermissionCheckView()
+                    case .about:
+                        headerSection
+                        aboutSection
+                    }
                 }
+                .padding(.bottom, 24)
             }
             .id(pane)
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
         }
-        .frame(maxWidth: 820)
+        .padding(.horizontal, 24)
+        .padding(.top, 20)
+        .frame(maxWidth: 930)
         .frame(maxWidth: .infinity)
         .onAppear {
             launchAtLogin = loginLauncher.refreshStatus()
@@ -124,10 +161,130 @@ struct SettingsPageView: View {
         }
     }
 
+    private func navigation(compact: Bool) -> some View {
+        let layout = compact ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))
+        return HStack(spacing: 3) {
+            ForEach(Pane.allCases, id: \.self) { section in
+                let selected = section == pane
+                Button { pane = section } label: {
+                    layout {
+                        Image(systemName: section.symbol)
+                            .font(.system(size: 14, weight: .medium))
+                            .accessibilityHidden(true)
+                        Text(section.label)
+                            .font(compact ? .callout.weight(.medium) : .body.weight(.medium))
+                            .lineLimit(compact ? 2 : 1)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: !compact, vertical: true)
+                    }
+                    .padding(.horizontal, compact ? 2 : 9)
+                    .frame(maxWidth: .infinity, minHeight: compact ? 58 : 36)
+                    .foregroundStyle(selected ? Color.white : Color.primary)
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(accent.gradient)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+
+    private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.title3.bold())
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .toolSurface()
+    }
+
+    private func rowLabel(_ symbol: String, _ tint: Color, _ title: String, _ detail: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.body.weight(.medium))
+                if !detail.isEmpty {
+                    Text(detail).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+    }
+
+    private func switchRow(
+        _ symbol: String, _ tint: Color, _ title: String, _ detail: String = "",
+        isOn: Binding<Bool>, busy: Bool = false
+    ) -> some View {
+        Button { isOn.wrappedValue.toggle() } label: {
+            HStack(spacing: 12) {
+                rowLabel(symbol, tint, title, detail)
+                if busy { ProgressView().controlSize(.small) }
+                Toggle("", isOn: .constant(isOn.wrappedValue))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(accent)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(title, isOn: isOn).toggleStyle(.switch).accessibilityHint(Text(detail))
+        }
+        .disabled(busy)
+    }
+
+    private func menuRow<Choice: Hashable>(
+        _ symbol: String, _ tint: Color, _ title: String, _ detail: String,
+        selection: Binding<Choice>, choices: [Choice], label: @escaping (Choice) -> String
+    ) -> some View {
+        Menu {
+            Picker(title, selection: selection) {
+                ForEach(choices, id: \.self) { choice in
+                    Text(label(choice)).tag(choice)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 12) {
+                rowLabel(symbol, tint, title, detail)
+                HStack(spacing: 8) {
+                    Text(label(selection.wrappedValue)).font(.body.weight(.medium))
+                    Image(systemName: "chevron.up.chevron.down").font(.caption.bold())
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 34)
+                .background(.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 10))
+                .fixedSize()
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(Text(label(selection.wrappedValue)))
+        .accessibilityHint(Text(detail))
+    }
+
     // MARK: - Header (version + update check)
 
     private var headerSection: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Image(nsImage: NSApplication.shared.applicationIconImage)
                     .resizable().frame(width: 56, height: 56)
@@ -135,29 +292,35 @@ struct SettingsPageView: View {
                     Text(MCConstants.appName)
                         .font(.title2.weight(.semibold))
                     Text(L10n.tr("版本", "Version", "Версия") + " " + selfUpdater.installedVersion)
-                        .font(.caption)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 updateControl
             }
+            if !selfUpdater.usesInAppUpdates, case .failed(let message) = updateState {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
             if !selfUpdater.usesInAppUpdates, case .available(let version, let url) = updateState {
                 updateAvailableRow(version: version, url: url)
             }
+            Divider()
             if selfUpdater.usesInAppUpdates {
-                Toggle(L10n.tr("自动检查更新", "Automatically check for updates", "Автоматически проверять обновления"),
+                switchRow("arrow.triangle.2.circlepath", .indigo, L10n.tr("自动检查更新", "Automatically check for updates", "Автоматически проверять обновления"),
                        isOn: Binding(get: { selfUpdater.automaticChecks }, set: { selfUpdater.setAutomaticChecks($0) }))
-                Toggle(L10n.tr("自动下载并安装更新", "Automatically download and install updates", "Автоматически загружать и устанавливать обновления"),
+                Divider().padding(.leading, 42)
+                switchRow("arrow.down.circle.fill", .blue, L10n.tr("自动下载并安装更新", "Automatically download and install updates", "Автоматически загружать и устанавливать обновления"),
                        isOn: Binding(get: { selfUpdater.automaticDownloads }, set: { selfUpdater.setAutomaticDownloads($0) }))
                     .disabled(!selfUpdater.automaticChecks)
                 Text(L10n.tr("更新会在退出时安装，也可以选择立即重启应用。", "Updates install when you quit, or you can choose to restart the app now.", "Обновления устанавливаются при выходе. Можно также выбрать немедленный перезапуск приложения."))
-                    .font(.caption).foregroundStyle(.secondary)
-                if let channel = Bundle.main.object(forInfoDictionaryKey: "MacSaiUpdateChannelName") as? String {
+                    .font(.callout).foregroundStyle(.secondary)
+                if let channel = Bundle.main.object(forInfoDictionaryKey: "MacManagerUpdateChannelName") as? String {
                     Text(L10n.tr("更新频道：", "Update channel: ", "Канал обновлений: ") + channel)
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.secondary)
                 }
                 if let message = selfUpdater.lastError {
-                    Text(message).font(.caption).foregroundStyle(.secondary)
+                    Text(message).font(.callout).foregroundStyle(.secondary)
                 }
                 if selfUpdater.canRetryInstallation {
                     Button(L10n.tr("重试安装", "Retry Installation", "Повторить установку")) {
@@ -166,22 +329,25 @@ struct SettingsPageView: View {
                     .buttonStyle(ToolActionStyle(.primary))
                 }
             } else {
-                Toggle(L10n.tr("自动检查更新", "Automatically check for updates", "Автоматически проверять обновления"),
+                switchRow("arrow.triangle.2.circlepath", .indigo, L10n.tr("自动检查更新", "Automatically check for updates", "Автоматически проверять обновления"),
                        isOn: $automaticUpdateChecks)
                 if !selfUpdater.isHomebrew {
                     Text(L10n.tr("此版本尚未配置应用内安装。", "In-app installation is not configured in this build.", "В этой сборке установка обновлений внутри приложения ещё не настроена."))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
             if let checked = selfUpdater.lastCheckDate, selfUpdater.usesInAppUpdates {
                 Text(L10n.tr("上次检查：", "Last checked: ", "Последняя проверка: ") + checked.formatted())
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             } else if lastUpdateCheckTimestamp > 0 {
                 Text(L10n.tr("上次检查：", "Last checked: ", "Последняя проверка: ") + lastCheckedDescription)
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .toolSurface()
     }
 
     private var lastCheckedDescription: String {
@@ -214,13 +380,9 @@ struct SettingsPageView: View {
                 }
             case .available:
                 EmptyView()   // detail rendered by updateAvailableRow
-            case .failed(let message):
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Button(L10n.tr("重试", "Retry", "Повторить")) { startUpdateCheck() }
-                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
-                }
+            case .failed:
+                Button(L10n.tr("重试", "Retry", "Повторить")) { startUpdateCheck() }
+                    .buttonStyle(ToolActionStyle(.secondary))
             }
         }
     }
@@ -242,7 +404,7 @@ struct SettingsPageView: View {
                 } label: {
                     Label(L10n.tr("复制", "Copy", "Скопировать"), systemImage: "doc.on.doc")
                 }
-                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .buttonStyle(ToolActionStyle(.secondary))
             }
         } else {
             HStack {
@@ -254,7 +416,7 @@ struct SettingsPageView: View {
         }
     }
 
-    static let brewUpgradeCommand = "brew upgrade --cask mac-sai"
+    static let brewUpgradeCommand = "brew upgrade --cask mac-manager"
 
     @MainActor
     private func startUpdateCheck() {
@@ -287,207 +449,179 @@ struct SettingsPageView: View {
     }
 
     private var generalSection: some View {
-        Section(L10n.tr("通用", "General", "Основные")) {
-            // Toggle flips instantly; the SMAppService round-trip runs in the
-            // background with a spinner (no main-thread block, no lag).
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.tr("登录时启动", "Launch at login", "Запускать при входе"))
-                    Text(L10n.tr("登录 macOS 时自动打开 \(MCConstants.appName)。你也可以在“系统设置 → 通用 → 登录项”中管理。", "Open \(MCConstants.appName) automatically when you sign in to macOS. You can also manage this in System Settings → General → Login Items.", "Автоматически открывать \(MCConstants.appName) при входе в macOS. Управлять этим также можно в разделе «Системные настройки» → «Основные» → «Объекты входа и расширения»."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if loginLauncher.isBusy {
-                    ProgressView().controlSize(.small)
-                }
-                Toggle(L10n.tr("登录时启动", "Launch at login", "Запускать при входе"), isOn: launchAtLoginBinding)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .disabled(loginLauncher.isBusy)
-            }
-            .animation(.easeInOut(duration: 0.18), value: loginLauncher.isBusy)
+        card(L10n.tr("启动与菜单栏", "Startup & menu bar", "Запуск и строка меню")) {
+            switchRow("power", .blue, L10n.tr("登录时启动", "Launch at login", "Запускать при входе"),
+                      L10n.tr("登录 macOS 时自动打开 \(MCConstants.appName)。", "Open \(MCConstants.appName) when you sign in to macOS.", "Открывать \(MCConstants.appName) при входе в macOS."),
+                      isOn: launchAtLoginBinding, busy: loginLauncher.isBusy)
             if loginLauncher.status == .requiresApproval {
                 Label(L10n.tr("需要在“系统设置 → 通用 → 登录项”中批准", "Needs approval in System Settings → General → Login Items", "Требуется разрешение в разделе «Системные настройки» → «Основные» → «Объекты входа и расширения»"),
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-                    .font(.caption)
             }
             if let err = loginLauncher.lastError {
                 Label(err.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-                    .font(.caption)
             }
-
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.tr("在菜单栏显示 \(MCConstants.appName)", "Show \(MCConstants.appName) in the menu bar", "Показывать \(MCConstants.appName) в строке меню"))
-                    Text(L10n.tr("在屏幕顶部实时显示 CPU、内存、磁盘、电池和网络状态。点击可展开浮窗。", "Live CPU, memory, disk, battery, and network at the top of your screen. Click to expand the popover.", "Показывает в верхней части экрана данные о CPU, памяти, диске, батарее и сети в реальном времени. Нажмите, чтобы раскрыть панель."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if launcher.isBusy {
-                    ProgressView().controlSize(.small)
-                }
-                Toggle(L10n.tr("在菜单栏显示 \(MCConstants.appName)", "Show \(MCConstants.appName) in the menu bar", "Показывать \(MCConstants.appName) в строке меню"), isOn: $showMenuBarWidget)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .disabled(launcher.isBusy)
-            }
-            .animation(.easeInOut(duration: 0.18), value: launcher.isBusy)
-            .onChange(of: showMenuBarWidget) { _, newValue in
-                Task { await launcher.setEnabled(newValue) }
-            }
-            widgetStatusRow
-            Picker(selection: $menuBarMetricRaw) {
-                ForEach(MenuBarMetric.allCases) { metric in
-                    Text(metric.localizedName).tag(metric.rawValue)
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.tr("菜单栏显示", "Menu bar display"))
-                    Text(L10n.tr(
-                        "选择应用图标旁显示的紧凑数值。GPU 或电池温度不可用时显示 --。",
-                        "Choose the compact value shown next to the app icon. Unavailable GPU or battery sensors appear as --."
-                    ))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-            }
-            .pickerStyle(.menu)
-            .disabled(!showMenuBarWidget)
+            Divider().padding(.leading, 42)
+            switchRow("menubar.rectangle", .indigo, L10n.tr("在菜单栏显示 \(MCConstants.appName)", "Show \(MCConstants.appName) in the menu bar", "Показывать \(MCConstants.appName) в строке меню"),
+                      L10n.tr("点击菜单栏图标，查看 CPU、内存、磁盘、电池和网络状态。", "Click the icon for live CPU, memory, disk, battery and network stats.", "Нажмите значок, чтобы увидеть данные о CPU, памяти, диске, батарее и сети."),
+                      isOn: $showMenuBarWidget, busy: launcher.isBusy)
+            if showMenuBarWidget { widgetStatusRow.padding(.leading, 42) }
             if let err = launcher.lastError {
                 Label(err.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-                    .font(.caption)
             }
+            Divider().padding(.leading, 42)
+            menuRow("chart.bar.fill", .teal, L10n.tr("菜单栏显示", "Menu bar display"),
+                    L10n.tr("选择图标旁显示的数值。GPU 或电池温度不可用时显示 --。", "Choose a value next to the icon. Unavailable sensors appear as --."),
+                    selection: $menuBarMetricRaw, choices: MenuBarMetric.allCases.map(\.rawValue)) {
+                MenuBarMetric.resolve($0).localizedName
+            }
+            .disabled(!showMenuBarWidget)
         }
     }
 
-    // MARK: - Alerts
-
     private var alertsSection: some View {
-        Section(HealthAlertStrings.sectionTitle) {
-            Toggle(isOn: $memoryPressureAlert) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(HealthAlertStrings.memoryPressureToggle)
-                    Text(HealthAlertStrings.memoryPressureCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+        card(HealthAlertStrings.sectionTitle) {
+            switchRow("memorychip.fill", .orange, HealthAlertStrings.memoryPressureToggle,
+                      HealthAlertStrings.memoryPressureCaption, isOn: $memoryPressureAlert)
+                .disabled(!showMenuBarWidget)
+            Divider().padding(.leading, 42)
+            menuRow("internaldrive.fill", .purple, HealthAlertStrings.swapPicker, HealthAlertStrings.swapCaption,
+                    selection: $swapAlertThresholdGB, choices: HealthAlertSettings.swapThresholdChoices) {
+                $0 == 0 ? HealthAlertStrings.swapOff : FileSizeFormatter.format(HealthAlertSettings.bytes(forGB: $0))
             }
-            .toggleStyle(.switch)
-            Picker(selection: $swapAlertThresholdGB) {
-                ForEach(HealthAlertSettings.swapThresholdChoices, id: \.self) { gigabytes in
-                    Text(gigabytes == 0 ? HealthAlertStrings.swapOff : FileSizeFormatter.format(HealthAlertSettings.bytes(forGB: gigabytes)))
-                        .tag(gigabytes)
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(HealthAlertStrings.swapPicker)
-                    Text(HealthAlertStrings.swapCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .pickerStyle(.menu)
+            .disabled(!showMenuBarWidget)
             if !showMenuBarWidget {
                 Label(HealthAlertStrings.widgetRequired, systemImage: "info.circle")
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             }
         }
-        .disabled(!showMenuBarWidget)
     }
 
-    // MARK: - Interface Language
-
-    private var interfaceLanguageHelp: String {
-        L10n.tr("切换后会立即应用到主界面和菜单栏小组件。", "Changes apply immediately to the main window and menu-bar widget.", "Язык сразу меняется в главном окне и виджете в строке меню.")
-    }
+    // MARK: - Interface
 
     private var interfaceLanguageSection: some View {
-        Section(L10n.tr("界面语言", "Interface Language", "Язык интерфейса")) {
-            Picker(L10n.tr("语言", "Language", "Язык"), selection: $appLanguageRaw) {
-                ForEach(AppLanguage.allCases) { language in
-                    Text(language.pickerLabel).tag(language.rawValue)
-                }
+        card(L10n.tr("界面语言", "Interface language", "Язык интерфейса")) {
+            menuRow("globe", .blue, L10n.tr("语言", "Language", "Язык"),
+                    L10n.tr("切换后会立即应用到主界面和菜单栏小组件。", "Changes apply immediately to the main window and menu-bar widget.", "Язык сразу меняется в главном окне и виджете в строке меню."),
+                    selection: $appLanguageRaw, choices: AppLanguage.allCases.map(\.rawValue)) {
+                (AppLanguage(rawValue: $0) ?? .fallback).pickerLabel
             }
-            .pickerStyle(.menu)
-            .accessibilityLabel(Text(L10n.tr("语言", "Language", "Язык")))
-            .accessibilityHint(Text(interfaceLanguageHelp))
-            .help(interfaceLanguageHelp)
             .onChange(of: appLanguageRaw) { _, newValue in
                 AppLanguage.current = AppLanguage(rawValue: newValue) ?? .fallback
                 selectable = LanguagePreferences.selectableLanguages()
             }
-
-            Text(interfaceLanguageHelp)
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
-    // MARK: - Appearance
-
     private var appearanceSection: some View {
-        Section(L10n.tr("外观", "Appearance", "Оформление")) {
-            Picker(L10n.tr("主题", "Theme", "Тема"), selection: $appearanceRaw) {
+        card(L10n.tr("外观", "Appearance", "Оформление")) {
+            HStack(spacing: 12) {
                 ForEach(AppearanceMode.allCases) { mode in
-                    Label(mode.label, systemImage: mode == .system ? "circle.lefthalf.filled" :
-                          (mode == .dark ? "moon.fill" : "sun.max.fill"))
-                        .tag(mode.rawValue)
+                    appearanceChoice(mode)
                 }
             }
-            .pickerStyle(.segmented)
             .onChange(of: appearanceRaw) { _, newValue in
                 AppearanceManager.apply(AppearanceMode(rawValue: newValue) ?? .system)
             }
-
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.tr("移除背景颜色", "Remove background colors", "Убрать цветной фон"))
-                    Text(L10n.tr("将模块渐变背景替换为中性的深色背景，以提升可读性。", "Replace module gradient backgrounds with a neutral dark color for better readability.", "Заменяет градиентный фон модулей нейтральным тёмным цветом для лучшей читаемости."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Toggle(L10n.tr("移除背景颜色", "Remove background colors", "Убрать цветной фон"), isOn: $removeBackgroundColors)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-            }
+            Divider()
+            switchRow("paintbrush.fill", .purple,
+                      L10n.tr("移除背景颜色", "Remove background colors", "Убрать цветной фон"),
+                      L10n.tr("使用中性背景，减少渐变色对阅读的干扰。", "Use neutral backgrounds for better readability.", "Заменяет градиенты нейтральным фоном для удобства чтения."),
+                      isOn: $removeBackgroundColors)
         }
+    }
+
+    private func appearanceChoice(_ mode: AppearanceMode) -> some View {
+        let selected = appearanceRaw == mode.rawValue
+        let light = Color(red: 0.87, green: 0.91, blue: 1)
+        let dark = Color(red: 0.15, green: 0.16, blue: 0.27)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return Button { appearanceRaw = mode.rawValue } label: {
+            VStack(spacing: 8) {
+                HStack(spacing: 0) {
+                    (mode == .dark ? dark : light)
+                    (mode == .light ? light : dark)
+                }
+                .overlay {
+                    HStack(spacing: 10) {
+                        VStack(spacing: 9) {
+                            HStack(spacing: 4) {
+                                Circle().fill(.red)
+                                Circle().fill(.orange)
+                                Circle().fill(.green)
+                            }.frame(width: 26, height: 6)
+                            Capsule().fill(accent.opacity(0.7)).frame(width: 30, height: 6)
+                        }
+                        .padding(8)
+                        .frame(maxHeight: .infinity)
+                        .background(.white.opacity(0.25))
+                        VStack(alignment: .leading, spacing: 7) {
+                            Capsule().fill(.indigo).frame(width: 32, height: 6)
+                            Capsule().fill(.gray.opacity(0.44)).frame(height: 5)
+                        }
+                        .padding(.trailing, 10)
+                    }
+                }
+                .frame(height: 58)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                HStack(spacing: 6) {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selected ? Color.indigo : .secondary)
+                    Text(mode.label).font(.body.weight(.medium))
+                }
+                .frame(minHeight: 22)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity)
+            .background(selected ? accent.opacity(0.10) : .primary.opacity(0.04), in: shape)
+            .overlay { shape.strokeBorder(selected ? Color.indigo : .primary.opacity(0.08), lineWidth: selected ? 2 : 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(mode.label))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: - Language Cleanup (carried over from the old Settings window)
 
     private var languageSection: some View {
-        Section(L10n.tr("语言清理", "Language Cleanup", "Очистка языковых файлов")) {
+        card(L10n.tr("语言清理", "Language Cleanup", "Очистка языковых файлов")) {
             Text(L10n.tr(
-                "Base 资源、Mac Sai 的界面语言以及你的 Mac 在“语言与地区”中设置的语言会始终保留。已勾选的语言会保留；未勾选的语言文件可由“系统垃圾”移除。",
-                "Base resources, Mac Sai's interface languages, and the languages in your Mac's Language & Region settings are always kept. Checked languages are preserved; unchecked language files can be removed by System Junk.",
-                "Базовые ресурсы, языки интерфейса Mac Sai и языки из настроек «Язык и регион» вашего Mac сохраняются всегда. Отмеченные языки сохраняются; файлы неотмеченных языков можно удалить в разделе «Системный мусор»."
+                "Base 资源、Mac Manager 的界面语言以及你的 Mac 在“语言与地区”中设置的语言会始终保留。已勾选的语言会保留；未勾选的语言文件可由“系统垃圾”移除。",
+                "Base resources, Mac Manager's interface languages, and the languages in your Mac's Language & Region settings are always kept. Checked languages are preserved; unchecked language files can be removed by System Junk.",
+                "Базовые ресурсы, языки интерфейса Mac Manager и языки из настроек «Язык и регион» вашего Mac сохраняются всегда. Отмеченные языки сохраняются; файлы неотмеченных языков можно удалить в разделе «Системный мусор»."
             ))
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
 
             if selectable.isEmpty {
                 Text(L10n.tr("正在检测已安装语言…", "Detecting installed languages…", "Поиск установленных языков…"))
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                TextField(L10n.tr("搜索语言", "Search languages", "Поиск языков"), text: $languageSearch)
-                    .textFieldStyle(.roundedBorder)
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField(L10n.tr("搜索语言", "Search languages", "Поиск языков"), text: $languageSearch)
+                        .textFieldStyle(.plain)
+                    if !languageSearch.isEmpty {
+                        Button { languageSearch = "" } label: { Image(systemName: "xmark") }
+                            .buttonStyle(ToolIconStyle())
+                            .accessibilityLabel(Text(L10n.tr("清除搜索", "Clear search", "Очистить поиск")))
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
 
                 if filteredLanguages.isEmpty {
                     Text(L10n.tr("没有语言匹配“\(languageSearch)”。", "No languages match “\(languageSearch)”.", "Языки по запросу «\(languageSearch)» не найдены."))
-                        .font(.caption)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
-                }
-                // A fixed-height box keeps the long list of languages navigable.
-                DirectionalScrollView {
-                    LazyVStack(spacing: 0) {
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 10)], spacing: 6) {
                         ForEach(filteredLanguages, id: \.name) { lang in
                             // One toggle covers every folder variant of the
                             // language (e.g. "fr.lproj" + legacy "French.lproj").
@@ -500,12 +634,9 @@ struct SettingsPageView: View {
                                 }
                             ))
                             .toggleStyle(ToolRowToggleStyle())
-                            .padding(.trailing, 6)
-                            Divider().opacity(0.5)
                         }
                     }
                 }
-                .frame(height: 250)
             }
         }
     }
@@ -513,46 +644,59 @@ struct SettingsPageView: View {
     // MARK: - Excluded Folders (issue #141)
 
     private var excludedFoldersSection: some View {
-        Section(L10n.tr("排除文件夹", "Excluded Folders", "Исключённые папки")) {
+        card(L10n.tr("排除文件夹", "Excluded Folders", "Исключённые папки")) {
             Text(L10n.tr(
                 "这些文件夹及其子项不会出现在清理扫描结果中，也无法被 \(MCConstants.appName) 删除（包括粉碎器）。仅限主目录或 /Volumes 下的路径。",
                 "These folders and their contents are hidden from cleanup scans and cannot be deleted by \(MCConstants.appName) (including Shredder). Only paths under your home folder or /Volumes.",
                 "Эти папки и их содержимое не показываются в сканах очистки и не могут быть удалены \(MCConstants.appName) (включая Шредер). Только пути в домашней папке или /Volumes."
             ))
-            .font(.caption)
+            .font(.callout)
             .foregroundStyle(.secondary)
 
             if excludedFolders.isEmpty {
                 Text(L10n.tr("尚未排除任何文件夹。", "No folders excluded yet.", "Пока нет исключённых папок."))
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(excludedFolders, id: \.self) { path in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(path)
-                            .font(.system(.body, design: .monospaced))
-                            .lineLimit(2)
-                            .textSelection(.enabled)
-                        Spacer(minLength: 8)
+                    Divider()
+                    HStack(spacing: 12) {
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "folder.fill").font(.title2).foregroundStyle(.blue)
+                                Text(path)
+                                    .font(.system(.body, design: .monospaced))
+                                    .lineLimit(2)
+                                    .truncationMode(.middle)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(path)
+                        .accessibilityHint(Text(L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder")))
                         Button(L10n.tr("移除", "Remove", "Удалить"), role: .destructive) {
                             FolderExclusionPreferences.remove(path)
                             excludedFolders = FolderExclusionPreferences.paths
                             exclusionError = nil
                         }
-                        .buttonStyle(ToolActionStyle(.destructive, compact: true))
+                        .buttonStyle(ToolActionStyle(.destructive))
                     }
                 }
             }
 
-            Button(L10n.tr("添加文件夹…", "Add Folder…", "Добавить папку…")) {
-                addExcludedFolder()
+            Button(action: addExcludedFolder) {
+                Label(L10n.tr("添加文件夹…", "Add Folder…", "Добавить папку…"), systemImage: "folder.badge.plus")
             }
-            .buttonStyle(ToolActionStyle(.secondary))
+            .buttonStyle(ToolActionStyle(.primary))
 
             if let exclusionError {
                 Label(exclusionError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-                    .font(.caption)
+                    .font(.callout)
             }
         }
     }
@@ -609,21 +753,11 @@ struct SettingsPageView: View {
     // MARK: - Malware Databases
 
     private var malwareDatabasesSection: some View {
-        Section(MalwareStrings.settingsSection) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Apple XProtect")
-                Text(malwareSignatures.map(MalwareStrings.xprotectRow) ?? MalwareStrings.updating)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("MalwareBazaar (abuse.ch)")
-                Text(MalwareStrings.bazaarExplanation)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        card(MalwareStrings.settingsSection) {
+            rowLabel("checkmark.shield.fill", .green, "Apple XProtect",
+                     malwareSignatures.map(MalwareStrings.xprotectRow) ?? MalwareStrings.updating)
+            Divider().padding(.leading, 42)
+            rowLabel("shield.lefthalf.filled", .indigo, "MalwareBazaar (abuse.ch)", MalwareStrings.bazaarExplanation)
 
             if bazaarHasKey {
                 HStack {
@@ -633,13 +767,16 @@ struct SettingsPageView: View {
                     if bazaarUpdating { ProgressView().controlSize(.small) }
                     Spacer()
                     Button(MalwareStrings.removeKey, role: .destructive) { removeMalwareBazaarKey() }
-                        .buttonStyle(ToolActionStyle(.destructive, compact: true))
+                        .buttonStyle(ToolActionStyle(.destructive))
                         .disabled(bazaarUpdating)
                 }
             } else {
                 HStack {
                     SecureField(MalwareStrings.authKeyPlaceholder, text: $bazaarKeyDraft)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                     Button(MalwareStrings.saveKey) {
                         if MalwareBazaarKeychain().save(bazaarKeyDraft) {
                             bazaarKeyDraft = ""
@@ -654,12 +791,12 @@ struct SettingsPageView: View {
                 }
                 if let signup = MalwareBazaarFeed.authKeySignupURL {
                     Button(MalwareStrings.getKey) { NSWorkspace.shared.open(signup) }
-                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                        .buttonStyle(ToolActionStyle(.secondary))
                 }
             }
 
             Text(bazaarStatusLine)
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -709,19 +846,23 @@ struct SettingsPageView: View {
     // MARK: - About
 
     private var aboutSection: some View {
-        Section(L10n.tr("关于", "About", "О программе")) {
+        card(L10n.tr("关于", "About", "О программе")) {
             aboutRow(icon: "chevron.left.forwardslash.chevron.right", tint: .orange,
                      title: L10n.tr("源代码", "Source code", "Исходный код"), caption: L10n.tr("在 GitHub 上浏览代码库", "Browse the codebase on GitHub", "Открыть репозиторий на GitHub"),
                      url: MCConstants.repoURL)
+            Divider().padding(.leading, 42)
             aboutRow(icon: "exclamationmark.bubble", tint: .blue,
                      title: L10n.tr("报告问题", "Report an issue", "Сообщить о проблеме"), caption: L10n.tr("提交错误报告和功能请求", "Bug reports and feature requests", "Отчёты об ошибках и предложения"),
                      url: MCConstants.issuesURL)
+            Divider().padding(.leading, 42)
             aboutRow(icon: "tag", tint: .green,
                      title: L10n.tr("发行说明", "Release notes", "Примечания к выпуску"), caption: L10n.tr("更新日志和历史版本", "Changelog and previous versions", "История изменений и предыдущие версии"),
                      url: MCConstants.releasesURL)
+            Divider().padding(.leading, 42)
             aboutRow(icon: "cup.and.saucer.fill", tint: .yellow,
-                     title: L10n.tr("支持 Mac Sai", "Support Mac Sai", "Поддержать Mac Sai"), caption: SupporterStrings.supportCaption,
+                     title: L10n.tr("支持上游项目 Mac Sai", "Support the upstream Mac Sai project"), caption: SupporterStrings.supportCaption,
                      url: MCConstants.supportURL)
+            Divider().padding(.leading, 42)
             aboutRow(icon: "heart.fill", tint: .pink,
                      title: SupporterStrings.title, caption: SupporterStrings.caption(for: Supporters.names),
                      url: MCConstants.membershipURL)
@@ -733,18 +874,7 @@ struct SettingsPageView: View {
             NSWorkspace.shared.open(url)
         } label: {
             HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(tint.opacity(0.18)).frame(width: 32, height: 32)
-                    Image(systemName: icon)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(tint)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                    Text(caption).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
+                rowLabel(icon, tint, title, caption)
                 Image(systemName: "arrow.up.right")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
@@ -770,7 +900,7 @@ struct SettingsPageView: View {
                 .font(.system(.body, design: .monospacedUnlessRightToLeft))
             Spacer()
         }
-        .font(.caption)
+        .font(.callout)
     }
 
     private var statusGlyph: String {
@@ -793,9 +923,12 @@ struct SettingsPageView: View {
 
     private var statusText: String {
         switch launcher.statusSnapshot {
-        case .enabled: return L10n.tr("运行中")
+        case .enabled: return L10n.tr("已注册", "Registered")
         case .notRegistered: return L10n.tr("未注册", "not registered", "не зарегистрирован")
-        case .notFound: return L10n.tr("未在应用包中找到辅助组件", "helper not found in bundle", "вспомогательный компонент не найден в пакете приложения")
+        case .notFound:
+            return launcher.helperAppURL() == nil
+                ? L10n.tr("未在应用包中找到辅助组件", "Helper missing from app bundle")
+                : L10n.tr("尚未注册，请将应用放入“应用程序”后重试", "Not registered. Move the app to Applications and try again.")
         case .requiresApproval: return L10n.tr("需要在“系统设置 → 登录项”中批准", "needs approval in System Settings → Login Items", "требуется разрешение в разделе «Системные настройки» → «Основные» → «Объекты входа и расширения»")
         @unknown default: return L10n.tr("未知")
         }

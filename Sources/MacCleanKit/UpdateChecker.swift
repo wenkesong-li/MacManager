@@ -56,12 +56,12 @@ public enum UpdateChecker {
 
     /// Caskroom locations for Apple Silicon and Intel Homebrew prefixes.
     public static let defaultCaskroomPaths = [
-        "/opt/homebrew/Caskroom/mac-sai",
-        "/usr/local/Caskroom/mac-sai",
+        "/opt/homebrew/Caskroom/mac-manager",
+        "/usr/local/Caskroom/mac-manager",
     ]
 
     /// True when the app was installed via the Homebrew cask. The Settings
-    /// UI then shows `brew upgrade --cask mac-sai` instead of a DMG link,
+    /// UI then shows `brew upgrade --cask mac-manager` instead of a DMG link,
     /// so brew's receipt and the installed app never drift.
     public static func isHomebrewInstall(
         caskroomPaths: [String] = defaultCaskroomPaths,
@@ -103,7 +103,13 @@ public enum UpdateChecker {
             isHomebrew ? "application/json" : "application/vnd.github+json",
             forHTTPHeaderField: "Accept")
         do {
-            let (data, _) = try await session.data(for: request)
+            let (data, response) = try await session.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                if !isHomebrew && http.statusCode == 404 {
+                    return .failed(message: L10n.tr("Mac Manager 暂无可用的公开发布版本。", "Mac Manager has no public release available yet."))
+                }
+                return .failed(message: L10n.tr("无法检查更新（HTTP \(http.statusCode)）。", "Update check failed (HTTP \(http.statusCode))."))
+            }
             let version: String
             let url: URL
             if isHomebrew {

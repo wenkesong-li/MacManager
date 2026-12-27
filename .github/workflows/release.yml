@@ -141,7 +141,7 @@ jobs:
         run: |
           KEY_PATH="$RUNNER_TEMP/asc_key.p8"
           echo -n "$ASC_KEY_P8_BASE64" | base64 --decode -o "$KEY_PATH"
-          xcrun notarytool store-credentials "MacSai" \
+          xcrun notarytool store-credentials "MacManager" \
             --key "$KEY_PATH" \
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
@@ -151,7 +151,7 @@ jobs:
       - name: Build, sign & notarize DMG
         env:
           APPLE_DEVELOPER_ID: ${{ secrets.APPLE_DEVELOPER_ID }}
-          NOTARY_PROFILE: MacSai
+          NOTARY_PROFILE: MacManager
           BUILD_NUMBER: ${{ github.run_number }}
           SPARKLE_FEED_URL: ${{ vars.SPARKLE_FEED_URL }}
           SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
@@ -160,7 +160,7 @@ jobs:
           # (the beta tag's version, which differs from the committed VERSION).
           export VERSION="${{ steps.version.outputs.version }}"
           bash scripts/build-dmg.sh --notarize
-          ls -la .build/MacSai-${VERSION}.dmg
+          ls -la .build/MacManager-${VERSION}.dmg
           # build-dmg.sh already staples and validates the DMG (with retries).
 
       - name: Clean up signing keychain
@@ -211,7 +211,7 @@ jobs:
         run: |
           VERSION="${{ steps.version.outputs.version }}"
           TAG="${{ steps.version.outputs.tag }}"
-          ASSETS=(".build/MacSai-${VERSION}.dmg")
+          ASSETS=(".build/MacManager-${VERSION}.dmg")
           CARRIED_FEED="${{ steps.carried_feed.outputs.path }}"
           if [ "${{ steps.version.outputs.prerelease }}" = "false" ] && [ -n "$CARRIED_FEED" ]; then
             ASSETS+=("$CARRIED_FEED")
@@ -220,15 +220,15 @@ jobs:
           if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then
             gh release create "$TAG" \
               "${ASSETS[@]}" \
-              --title "Mac Sai $TAG (beta)" \
+              --title "Mac Manager $TAG (beta)" \
               --prerelease \
               --notes "$(cat <<EOF
-          ## Mac Sai $TAG (beta)
+          ## Mac Manager $TAG (beta)
 
           This is a **pre-release for testing**, not the latest stable release. It is intentionally **not** published to Homebrew and is excluded from in-app update checks, so other users are unaffected.
 
           ### Install
-          Download **MacSai-${VERSION}.dmg**, open it, and drag Mac Sai to your Applications folder. Quit any running copy of Mac Sai first.
+          Download **MacManager-${VERSION}.dmg**, open it, and drag Mac Manager to your Applications folder. Quit any running copy of Mac Manager first.
 
           ### Requirements
           - macOS 14 (Sonoma) or later
@@ -244,24 +244,15 @@ jobs:
             PREV_TAG="$(git tag --sort=-creatordate | grep -vx "$TAG" | grep -v -e '-' | head -1 || true)"
             gh release create "$TAG" \
               "${ASSETS[@]}" \
-              --title "Mac Sai $TAG" \
+              --title "Mac Manager $TAG" \
               --generate-notes \
               ${PREV_TAG:+--notes-start-tag "$PREV_TAG"} \
               --notes "$(cat <<EOF
-          ## Mac Sai $TAG
+          ## Mac Manager $TAG
 
           ### Download (fastest)
 
-          Download **MacSai-${VERSION}.dmg** below, open it, and drag Mac Sai to your Applications folder. Updating? Quit Mac Sai first and replace the old copy.
-
-          ### Homebrew
-
-          \`\`\`
-          brew install --cask mac-sai      # new install
-          brew upgrade --cask mac-sai      # already installed with Homebrew
-          \`\`\`
-
-          Homebrew picks up new releases automatically, usually within a day or two. Until then it still serves the previous version, so if \`brew\` doesn't offer ${VERSION} yet, use the DMG above. If you installed from the DMG, keep updating with the DMG: \`brew install\` refuses to replace an app it didn't install.
+          Download **MacManager-${VERSION}.dmg** below, open it, and drag Mac Manager to your Applications folder. Updating? Quit Mac Manager first and replace the old copy.
 
           ### Requirements
           - macOS 14 (Sonoma) or later
@@ -282,14 +273,14 @@ jobs:
           echo "Until that required step succeeds, the new latest release serves the previous release's signed appcast (if one existed), so clients report no update. Do not rerun Release to edit the feed." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Update Homebrew cask in tap repo
-        if: steps.version.outputs.prerelease != 'true'
+        if: steps.version.outputs.prerelease != 'true' && vars.PUBLISH_HOMEBREW_TAP == 'true'
         run: |
           REPO_OWNER="${{ github.repository_owner }}"
-          TAP="${REPO_OWNER}/homebrew-macsai"
-          CASK_PATH="Casks/mac-sai.rb"
+          TAP="${REPO_OWNER}/homebrew-macmanager"
+          CASK_PATH="Casks/mac-manager.rb"
           VERSION="${{ steps.version.outputs.version }}"
 
-          SHA256=$(shasum -a 256 ".build/MacSai-${VERSION}.dmg" | awk '{print $1}')
+          SHA256=$(shasum -a 256 ".build/MacManager-${VERSION}.dmg" | awk '{print $1}')
           echo "DMG SHA256: $SHA256"
 
           if ! gh repo view "${TAP}" &>/dev/null; then
@@ -297,16 +288,16 @@ jobs:
             exit 1
           fi
 
-          # Local Casks/mac-sai.rb is the template; sed in the new version
+          # Local Casks/mac-manager.rb is the template; sed in the new version
           # and SHA, then push the result to the tap (not back to this repo —
           # that's the race condition the previous workflow had).
-          sed -i '' "s/version \".*\"/version \"${VERSION}\"/" Casks/mac-sai.rb
-          sed -i '' "s/sha256 \".*\"/sha256 \"${SHA256}\"/" Casks/mac-sai.rb
+          sed -i '' "s/version \".*\"/version \"${VERSION}\"/" Casks/mac-manager.rb
+          sed -i '' "s/sha256 \".*\"/sha256 \"${SHA256}\"/" Casks/mac-manager.rb
           echo "Cask preview:"
-          head -5 Casks/mac-sai.rb
+          head -5 Casks/mac-manager.rb
 
           EXISTING_SHA=$(gh api "repos/${TAP}/contents/${CASK_PATH}" --jq '.sha' 2>/dev/null || echo "")
-          NEW_CONTENT=$(base64 -i Casks/mac-sai.rb)
+          NEW_CONTENT=$(base64 -i Casks/mac-manager.rb)
 
           EXISTING_CONTENT=""
           if [ -n "$EXISTING_SHA" ]; then
@@ -320,7 +311,7 @@ jobs:
           ARGS=(
             "repos/${TAP}/contents/${CASK_PATH}"
             -X PUT
-            -f "message=Update Mac Sai cask to v${VERSION}"
+            -f "message=Update Mac Manager cask to v${VERSION}"
             -f "content=${NEW_CONTENT}"
             -f "committer[name]=github-actions[bot]"
             -f "committer[email]=github-actions[bot]@users.noreply.github.com"

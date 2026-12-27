@@ -62,8 +62,8 @@ class NetworkSurfaceTests(unittest.TestCase):
         info.parent.mkdir(parents=True)
         info.write_bytes(plistlib.dumps({}))
         framework = bundle / "Contents/Frameworks/Sparkle.framework"
-        files = [bundle / "Contents/MacOS/MacClean",
-                 bundle / "Contents/Library/LoginItems/MacCleanMenu.app/Contents/MacOS/MacCleanMenu"]
+        files = [bundle / "Contents/MacOS/MacManager",
+                 bundle / "Contents/Library/LoginItems/MacManagerMenu.app/Contents/MacOS/MacManagerMenu"]
         files += [framework / relative for relative in SURFACE.SPARKLE_COMPONENTS]
         for path in files:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -93,7 +93,7 @@ class NetworkSurfaceTests(unittest.TestCase):
     def testHiddenFrameworkCannotMasqueradeAsTheMainExecutable(self):
         with tempfile.TemporaryDirectory() as directory:
             bundle, _ = self.bundle_fixture(Path(directory))
-            hidden = bundle / "Contents/Resources/Unknown.framework/MacClean"
+            hidden = bundle / "Contents/Resources/Unknown.framework/MacManager"
             hidden.parent.mkdir(parents=True)
             hidden.write_bytes(bytes.fromhex("cffaedfe"))
             with self.assertRaisesRegex(ValueError, "Unreviewed shipped Mach-O"):
@@ -103,18 +103,18 @@ class NetworkSurfaceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             bundle, framework = self.bundle_fixture(root)
-            staging = root / ".build/dmg/Mac Sai.app"
+            staging = root / ".build/dmg/Mac Manager.app"
             staging.parent.mkdir(parents=True)
             bundle.rename(staging)
             framework = staging / "Contents/Frameworks/Sparkle.framework"
-            executable = root / ".build/debug/MacClean"
+            executable = root / ".build/debug/MacManager"
             executable.parent.mkdir(parents=True)
             executable.write_bytes(bytes.fromhex("cffaedfe"))
-            executable.with_name("MacCleanMenu").write_bytes(bytes.fromhex("cffaedfe"))
+            executable.with_name("MacManagerMenu").write_bytes(bytes.fromhex("cffaedfe"))
             with patch.object(SURFACE, "ROOT", root), patch.object(SURFACE, "PINNED_FRAMEWORK", framework):
                 binaries = SURFACE.binaries_for(None)
             self.assertEqual(binaries[0], (executable, "app"))
-            self.assertEqual(binaries[1], (executable.with_name("MacCleanMenu"), "app"))
+            self.assertEqual(binaries[1], (executable.with_name("MacManagerMenu"), "app"))
 
 
 if __name__ == "__main__":

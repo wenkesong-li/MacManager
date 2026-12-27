@@ -64,7 +64,7 @@ struct SystemJunkView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(L10n.tr("扫描未完成：部分文件夹无法读取", "Scan incomplete: some folders could not be read", "Сканирование неполное: некоторые папки недоступны"), systemImage: "exclamationmark.triangle")
                 .font(.headline)
-            Text(L10n.tr("受保护的文件夹（包括剪贴板归档）需要完全磁盘访问权限。请为此 Mac Sai 副本授权，重新启动应用并再次扫描。", "Protected folders, including clipboard archives, require Full Disk Access. Grant it to this copy of Mac Sai, restart the app, and scan again.", "Для защищённых папок, включая архивы буфера обмена, нужен полный доступ к диску. Предоставьте его этой копии Mac Sai, перезапустите приложение и повторите сканирование."))
+            Text(L10n.tr("受保护的文件夹（包括剪贴板归档）需要完全磁盘访问权限。请为此 Mac Manager 副本授权，重新启动应用并再次扫描。", "Protected folders, including clipboard archives, require Full Disk Access. Grant it to this copy of Mac Manager, restart the app, and scan again.", "Для защищённых папок, включая архивы буфера обмена, нужен полный доступ к диску. Предоставьте его этой копии Mac Manager, перезапустите приложение и повторите сканирование."))
                 .font(.caption)
             Text(viewModel.permissionDeniedPaths.map { $0.path(percentEncoded: false) }.joined(separator: "\n"))
                 .font(.caption.monospaced())
@@ -246,7 +246,7 @@ struct SystemJunkView: View {
                         .foregroundStyle(.primary.opacity(0.5))
                         .padding(.top, 2)
                 }
-                Text(L10n.tr("完整日志：~/Library/Logs/MacClean/operations.log", "Full log: ~/Library/Logs/MacClean/operations.log", "Полный журнал: ~/Library/Logs/MacClean/operations.log"))
+                Text(L10n.tr("完整日志：~/Library/Logs/MacManager/operations.log", "Full log: ~/Library/Logs/MacManager/operations.log", "Полный журнал: ~/Library/Logs/MacManager/operations.log"))
                     .font(.system(size: 11, design: .monospacedUnlessRightToLeft))
                     .foregroundStyle(.primary.opacity(0.45))
                     .padding(.top, 4)

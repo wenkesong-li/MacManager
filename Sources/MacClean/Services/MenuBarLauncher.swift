@@ -6,7 +6,7 @@ import MacCleanKit
 /// Registers / unregisters the menu bar widget as a login item via
 /// `SMAppService.loginItem(identifier:)`. The identifier is the bundle id
 /// of the helper app embedded at
-/// `Mac Sai.app/Contents/Library/LoginItems/MacCleanMenu.app/`. macOS
+/// `Mac Manager.app/Contents/Library/LoginItems/MacManagerMenu.app/`. macOS
 /// looks at that exact path to find the helper, so the bundling in
 /// `scripts/build-dmg.sh` must match.
 ///
@@ -93,7 +93,7 @@ public final class MenuBarLauncher {
     /// crash cannot spam backgroundtaskmanagementd.
     public func ensureHelperRunningIfPreferred() async {
         guard !applicationUpdateInProgress else { return }
-        let enabled = UserDefaults.standard.object(forKey: MenuBarKeepAlive.preferenceKey) as? Bool ?? true
+        let enabled = UserDefaults.standard.object(forKey: MenuBarKeepAlive.preferenceKey) as? Bool ?? false
         await reconcileHelper(
             preferenceEnabled: enabled,
             afterRegister: false,
@@ -183,16 +183,16 @@ public final class MenuBarLauncher {
         }
     }
 
-    /// Path to the bundled `MacCleanMenu.app` helper. Returns `nil`
+    /// Path to the bundled `MacManagerMenu.app` helper. Returns `nil`
     /// when running under `swift run` (no .app wrapper around us),
-    /// which is fine — dev workflow is `swift run MacCleanMenu`
+    /// which is fine — dev workflow is `swift run MacManagerMenu`
     /// directly.
     public func helperAppURL() -> URL? {
         let helper = Bundle.main.bundleURL
             .appending(path: "Contents")
             .appending(path: "Library")
             .appending(path: "LoginItems")
-            .appending(path: "MacCleanMenu.app")
+            .appending(path: "MacManagerMenu.app")
         guard FileManager.default.fileExists(atPath: helper.path) else { return nil }
         return helper
     }

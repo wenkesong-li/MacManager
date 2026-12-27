@@ -3,13 +3,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "MacClean",
+    name: "MacManager",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "MacClean", targets: ["MacClean"]),
-        .executable(name: "MacCleanMenu", targets: ["MacCleanMenu"]),
+        .executable(name: "MacManager", targets: ["MacClean"]),
+        .executable(name: "MacManagerMenu", targets: ["MacCleanMenu"]),
         .library(name: "MacCleanKit", targets: ["MacCleanKit"]),
     ],
     dependencies: [
@@ -17,10 +17,17 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
     ],
     targets: [
+        .target(
+            name: "CManagerArchive",
+            path: "Sources/CManagerArchive",
+            publicHeadersPath: "include",
+            linkerSettings: [.linkedLibrary("archive")]
+        ),
         .executableTarget(
             name: "MacClean",
             dependencies: [
                 "MacCleanKit",
+                "CManagerArchive",
                 .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
