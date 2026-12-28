@@ -230,6 +230,13 @@ struct CaptureGallery: View {
                             .accessibilityLabel(L10n.tr("复制录屏文件", "Copy recording file"))
                             .help(L10n.tr("复制录屏文件", "Copy recording file"))
                             .disabled(manager.busy)
+                    } else if #available(macOS 15, *) {
+                        Button { manager.recognize(file, translate: true) } label: {
+                            Image(systemName: DesktopShortcut.translate.icon)
+                        }.buttonStyle(ToolIconStyle())
+                            .accessibilityLabel(L10n.tr("翻译图片文字", "Translate image text"))
+                            .help(L10n.tr("翻译图片文字", "Translate image text"))
+                            .disabled(manager.busy)
                     }
                     Button { NSWorkspace.shared.activateFileViewerSelecting([file.url]) } label: {
                         Image(systemName: "folder")
@@ -257,6 +264,11 @@ struct CaptureGallery: View {
                 Button(L10n.tr("提取配色", "Extract palette")) { manager.palette(file) }.disabled(manager.busy)
                 Button(L10n.tr("贴到桌面", "Pin to screen")) { manager.pin(file) }.disabled(manager.busy)
                 Button(L10n.tr("识别文字", "Recognize text")) { manager.recognize(file) }.disabled(manager.busy)
+                if #available(macOS 15, *) {
+                    Button(L10n.tr("翻译图片文字", "Translate image text")) {
+                        manager.recognize(file, translate: true)
+                    }.disabled(manager.busy)
+                }
                 Button(L10n.tr("复制图片", "Copy image")) { manager.copyImage(file) }.disabled(manager.busy)
             }
             Button(L10n.tr("在访达中显示", "Reveal in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
@@ -312,26 +324,32 @@ private struct CapturePreview: View {
             }
             CaptureImage(file: file, pixels: 2048)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).toolSurface()
-            HStack {
-                Text(FileSizeFormatter.format(file.bytes)).foregroundStyle(.secondary)
-                Spacer()
+            HStack(spacing: 6) {
+                Text(FileSizeFormatter.format(file.bytes)).foregroundStyle(.secondary).font(.callout)
+                Spacer(minLength: 0)
                 if manager.busy { ProgressView().controlSize(.small) }
                 Button { dismiss(); manager.edit(file) } label: {
                     Label(L10n.tr("标注", "Annotate"), systemImage: "pencil.tip")
-                }.buttonStyle(ToolActionStyle(.secondary)).disabled(manager.busy)
+                }.disabled(manager.busy)
                 Button { manager.recognize(file) } label: {
                     Label(L10n.tr("识别文字", "Grab text"), systemImage: "text.viewfinder")
-                }.buttonStyle(ToolActionStyle(.secondary)).disabled(manager.busy)
+                }.disabled(manager.busy)
+                if #available(macOS 15, *) {
+                    Button { manager.recognize(file, translate: true) } label: {
+                        Label(L10n.tr("翻译", "Translate"), systemImage: DesktopShortcut.translate.icon)
+                    }.disabled(manager.busy)
+                }
                 Button { manager.pin(file) } label: {
                     Label(L10n.tr("贴图", "Pin"), systemImage: "pin.fill")
-                }.buttonStyle(ToolActionStyle(.secondary)).disabled(manager.busy)
+                }.disabled(manager.busy)
                 Button { NSWorkspace.shared.activateFileViewerSelecting([file.url]) } label: {
                     Label(L10n.tr("在访达中显示", "Reveal in Finder"), systemImage: "folder")
-                }.buttonStyle(ToolActionStyle(.secondary))
+                }.labelStyle(.iconOnly).help(L10n.tr("在访达中显示", "Reveal in Finder"))
                 Button { manager.copyImage(file) } label: {
                     Label(L10n.tr("复制图片", "Copy image"), systemImage: "doc.on.doc")
-                }.buttonStyle(ToolActionStyle(.primary)).disabled(manager.busy)
+                }.buttonStyle(ToolActionStyle(.primary, compact: true)).disabled(manager.busy)
             }
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
             if !manager.notice.isEmpty { Text(manager.notice).font(.callout).foregroundStyle(.secondary) }
         }
         .padding(20).frame(width: 710, height: 472)

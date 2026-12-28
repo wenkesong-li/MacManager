@@ -4,14 +4,21 @@ import MacCleanKit
 import SwiftUI
 
 enum DesktopShortcut: Hashable, Identifiable, Sendable {
-    case main, clips, skip, capture, screen, window, captureApp, ocr, pin, menu, theme
+    case main, clips, skip, capture, screen, window, captureApp, ocr, translate, pin, menu, theme
     case annotate, direct, palette, pickColor, pinBoard, editBoard
     case recordRegion, recordWindow, recordScreen, pauseRecord, stopRecord, shelf, focusMenu, awake
     case compress, extract, scan, clean, page(SidebarItem)
 
-    static let actions: [Self] = [.capture, .screen, .window, .captureApp, .annotate, .direct, .ocr, .pin, .pinBoard, .editBoard, .pickColor, .palette, .clips, .skip, .menu,
-                                  .recordRegion, .recordWindow, .recordScreen, .pauseRecord, .stopRecord, .shelf, .focusMenu, .awake,
-                                  .compress, .extract, .main, .theme, .scan, .clean]
+    static let textActions: [Self] = {
+        if #available(macOS 15, *) { return [.ocr, .translate] }
+        return [.ocr]
+    }()
+
+    static let actions: [Self] = [.capture, .screen, .window, .captureApp, .annotate, .direct] + textActions + [
+        .pin, .pinBoard, .editBoard, .pickColor, .palette, .clips, .skip, .menu,
+        .recordRegion, .recordWindow, .recordScreen, .pauseRecord, .stopRecord, .shelf, .focusMenu, .awake,
+        .compress, .extract, .main, .theme, .scan, .clean
+    ]
     static let all = actions + SidebarItem.allCases.map(Self.page)
 
     var id: String {
@@ -32,6 +39,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         case .window: "window"
         case .captureApp: "capture-app"
         case .ocr: "ocr"
+        case .translate: "translate"
         case .annotate: "annotate"
         case .direct: "direct"
         case .palette: "palette"
@@ -67,6 +75,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         case .window: L10n.tr("窗口截图", "Capture window")
         case .captureApp: L10n.tr("截取本应用窗口", "Capture Mac Manager window")
         case .ocr: L10n.tr("框选文字", "Recognize text")
+        case .translate: L10n.tr("框选翻译", "Translate selection")
         case .annotate: L10n.tr("区域截图并标注", "Capture and annotate")
         case .direct: L10n.tr("直接区域截图", "Quick selection")
         case .palette: L10n.tr("框选提取配色", "Extract palette")
@@ -102,6 +111,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         case .window: "macwindow.on.rectangle"
         case .captureApp: "macwindow"
         case .ocr: "text.viewfinder"
+        case .translate: "translate"
         case .annotate: "pencil.tip"
         case .direct: "bolt"
         case .palette: "swatchpalette"
@@ -238,7 +248,7 @@ final class ShortcutCenter {
     // the application handler runs. Route only our registered capture keys
     // through the local tracking loop until this menu closes.
     private static let menuActions: [DesktopShortcut] = [
-        .capture, .screen, .window, .annotate, .direct, .ocr, .pin, .palette,
+        .capture, .screen, .window, .annotate, .direct, .ocr, .translate, .pin, .palette,
         .captureApp, .pickColor, .recordRegion, .recordScreen, .recordWindow, .pauseRecord, .stopRecord
     ]
 
@@ -411,7 +421,7 @@ final class ShortcutCenter {
     private func perform(_ action: DesktopShortcut) {
         guard registered.contains(action), recording == nil else { return }
         switch action {
-        case .capture, .screen, .window, .annotate, .direct, .ocr, .pin, .palette:
+        case .capture, .screen, .window, .annotate, .direct, .ocr, .translate, .pin, .palette:
             break // Freeze the menu in the screenshot before ending tracking.
         default:
             trackingMenu?.cancelTrackingWithoutAnimation()
@@ -439,6 +449,7 @@ final class ShortcutCenter {
         case .captureApp: CaptureManager.shared.captureAppWindow()
         case .capture: CaptureManager.shared.capture(.region, fromShortcut: true)
         case .ocr: CaptureManager.shared.recognize(fromShortcut: true)
+        case .translate: CaptureManager.shared.recognize(translate: true, fromShortcut: true)
         case .annotate: CaptureManager.shared.capture(.region, edit: true, fromShortcut: true)
         case .direct: CaptureManager.shared.capture(.region, edit: false, fromShortcut: true)
         case .palette: CaptureManager.shared.palette(fromShortcut: true)

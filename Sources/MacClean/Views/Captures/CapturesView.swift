@@ -134,12 +134,24 @@ struct CapturesView: View {
         }.padding(10).toolSurface()
     }
 
-    private var captureTools: some View {
+    private var quickTools: some View {
         HStack(spacing: 6) {
             captureButton(.ocr, L10n.tr("识字", "OCR")) { manager.recognize() }
+            if #available(macOS 15, *) {
+                captureButton(.translate, L10n.tr("翻译", "Translate")) { manager.recognize(translate: true) }
+            }
             captureButton(.pin, L10n.tr("钉图", "Pin")) { manager.pin() }
             captureButton(.pickColor, L10n.tr("取色", "Pick")) { CaptureColors.shared.pick() }
             captureButton(.palette, L10n.tr("配色", "Palette")) { manager.palette() }
+        }
+    }
+
+    private var captureTools: some View {
+        HStack(spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                quickTools
+                quickTools.labelStyle(.iconOnly)
+            }
             Spacer(minLength: 0)
             if showingProgress { ProgressView().controlSize(.small) }
             Menu {
@@ -169,7 +181,7 @@ struct CapturesView: View {
             .menuStyle(.button)
             .buttonStyle(ToolActionStyle(.secondary, compact: true))
             .fixedSize()
-            .help(L10n.tr("同时用于截图、贴图和文字框选。", "Applies to screenshots, pins and text selections."))
+            .help(L10n.tr("所有框选操作均使用此延时。", "This delay applies to all capture selections."))
         }
         .disabled(showingProgress || CaptureColors.shared.sampling).allowsHitTesting(!manager.busy)
     }
@@ -177,6 +189,7 @@ struct CapturesView: View {
     private func captureButton(_ action: DesktopShortcut, _ title: String, _ perform: @escaping () -> Void) -> some View {
         Button(action: perform) { Label(title, systemImage: action.icon).lineLimit(1) }
             .buttonStyle(ToolActionStyle(.secondary, compact: true))
+            .accessibilityLabel(action.title)
             .help(shortcuts.hint(action, label: action.title))
     }
 

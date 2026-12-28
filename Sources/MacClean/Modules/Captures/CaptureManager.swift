@@ -267,7 +267,7 @@ final class CaptureManager {
                 notify(L10n.tr("截图已保存", "Screenshot saved"))
             case .pin: CapturePins.shared.show(image)
             case .palette: CaptureColors.shared.show(CaptureSwatch.palette(image))
-            case .ocr: CaptureTextResult.shared.show(image)
+            case .ocr, .translate: CaptureTextResult.shared.show(image, translate: action == .translate)
             }
         } catch {
             // Keep edits available for another output method on a write failure.
@@ -322,10 +322,12 @@ final class CaptureManager {
         process(file, fromShortcut: fromShortcut) { image in CapturePins.shared.show(image) }
     }
 
-    func recognize(_ file: CaptureFile? = nil, fromShortcut: Bool = false) {
+    func recognize(_ file: CaptureFile? = nil, translate: Bool = false, fromShortcut: Bool = false) {
         guard !busy else { return }
         Task(priority: .utility) { await CaptureOCR.shared.prepare() }
-        process(file, fromShortcut: fromShortcut) { image in CaptureTextResult.shared.show(image) }
+        process(file, fromShortcut: fromShortcut) { image in
+            CaptureTextResult.shared.show(image, translate: translate)
+        }
     }
 
     private typealias ImageAction = @MainActor (CGImage) -> Void

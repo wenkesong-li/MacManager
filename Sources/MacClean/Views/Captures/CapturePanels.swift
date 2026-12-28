@@ -137,24 +137,36 @@ final class CaptureTextResult: NSObject, NSWindowDelegate {
     static let shared = CaptureTextResult()
     private var results: [NSPanel] = []
 
-    func show(_ image: CGImage) {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 548, height: 380),
+    func show(_ image: CGImage, translate: Bool = false) {
+        let translating = translate && DesktopShortcut.textActions.contains(.translate)
+        let screen = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.visibleFrame
+        let size = NSSize(width: min(translating ? 756 : 548, (screen?.width ?? 800) - 20),
+                          height: min(translating ? 420 : 380, (screen?.height ?? 600) - 64))
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
                             styleMask: [.nonactivatingPanel, .titled, .closable, .resizable],
                             backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
         panel.isRestorable = false
         panel.identifier = CaptureManager.overlayID
-        panel.title = L10n.tr("识别文字", "Recognized text")
+        panel.title = translating ? L10n.tr("截图翻译", "Screenshot translation") : L10n.tr("识别文字", "Recognized text")
         panel.delegate = self
         panel.hidesOnDeactivate = false
         panel.level = .floating
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
-        panel.contentView = NSHostingView(rootView: TranscriptEditor(image: image) { [weak panel] in panel?.close() })
-        panel.setContentSize(NSSize(width: 548, height: 380))
-        if let bounds = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.visibleFrame {
+        panel.contentView = NSHostingView(rootView: TranscriptEditor(image: image, translating: translating, expand: { [weak panel] in
+            guard let panel, let area = panel.screen?.visibleFrame ?? screen else { return }
+            panel.title = L10n.tr("截图翻译", "Screenshot translation")
+            let width = min(max(756, panel.frame.width), area.width - 20)
+            var frame = panel.frame
+            frame.origin.x = max(area.minX, min(area.maxX - width, frame.midX - width / 2))
+            frame.size.width = width
+            panel.setFrame(frame, display: true)
+        }, close: { [weak panel] in panel?.close() }))
+        panel.setContentSize(size)
+        if let bounds = screen {
             let offset = CGFloat(results.count % 5) * 18
-            panel.setFrameOrigin(NSPoint(x: bounds.midX - panel.frame.width / 2 + offset,
-                                         y: bounds.midY - panel.frame.height / 2 - offset))
+            panel.setFrameOrigin(NSPoint(x: min(bounds.maxX - panel.frame.width, bounds.midX - panel.frame.width / 2 + offset),
+                                         y: max(bounds.minY, bounds.midY - panel.frame.height / 2 - offset)))
         }
         results.append(panel)
         panel.makeKeyAndOrderFront(nil)
@@ -169,7 +181,10 @@ final class CaptureTextResult: NSObject, NSWindowDelegate {
 
 private struct TranscriptEditor: View {
     let image: CGImage
+    @State var translating: Bool
+    let expand: () -> Void
     let close: () -> Void
+    @State private var translation = ""
     @State private var mode = TextEngine.quick
     @State private var results: [TextEngine: Transcript] = [:]
     @State private var recognitionError: String?
@@ -182,10 +197,21 @@ private struct TranscriptEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Label(L10n.tr("本机识别", "On-device OCR"), systemImage: "text.viewfinder")
+                Label(translating ? L10n.tr("本机翻译", "On-device translation") : L10n.tr("本机识别", "On-device OCR"),
+                      systemImage: translating ? DesktopShortcut.translate.icon : "text.viewfinder")
                     .font(.headline)
                 Spacer()
                 if #available(macOS 15, *) {
+                    if !translating {
+                        Button {
+                            expand()
+                            translating = true
+                        } label: {
+                            Label(L10n.tr("翻译", "Translate"), systemImage: DesktopShortcut.translate.icon)
+                        }
+                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
                     Picker(L10n.tr("识别引擎", "OCR engine"), selection: $mode) {
                         Text(L10n.tr("快速", "Quick")).tag(TextEngine.quick)
                         Text(L10n.tr("系统", "System")).tag(TextEngine.system)
@@ -195,19 +221,11 @@ private struct TranscriptEditor: View {
                                   "Quick uses PaddleOCR when possible. Switch to Vision to compare. Edits are kept separately."))
                 }
             }
-            TextEditor(text: Binding(get: { text }, set: { results[mode]?.text = $0 }))
-                .font(.body)
-                .disabled(busy || recognitionError != nil)
-                .scrollContentBackground(.hidden)
-                .padding(11).toolSurface()
-                .overlay {
-                    if busy {
-                        ProgressView(L10n.tr("正在本机识别文字…", "Recognizing text on this Mac…"))
-                    } else if text.isEmpty {
-                        Text(recognitionError ?? L10n.tr("没有识别到文字", "No text detected"))
-                            .foregroundStyle(.secondary).padding().allowsHitTesting(false)
-                    }
-                }
+            if #available(macOS 15, *), translating {
+                CaptureTranslationPane(text: text, waiting: busy, translation: $translation, original: original)
+            } else {
+                original
+            }
             HStack(spacing: 8) {
                 if failed {
                     Text(L10n.tr("复制失败", "Unable to copy")).foregroundStyle(.red)
@@ -222,18 +240,20 @@ private struct TranscriptEditor: View {
                 Spacer()
                 Button(L10n.tr("关闭", "Close"), action: close)
                     .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
-                Button {
-                    let board = NSPasteboard.general
-                    board.clearContents()
-                    if board.setString(text, forType: .string) { close() } else { failed = true }
-                } label: {
-                    Label(L10n.tr("复制全文", "Copy all"), systemImage: "doc.on.doc")
+                if translating {
+                    Button(L10n.tr("复制原文", "Copy original")) { copy(text) }
+                        .buttonStyle(ToolActionStyle(.secondary)).disabled(text.isEmpty)
+                }
+                Button { copy(translating ? translation : text) } label: {
+                    Label(translating ? L10n.tr("复制译文", "Copy translation") : L10n.tr("复制全文", "Copy all"),
+                          systemImage: "doc.on.doc")
                 }
                 .buttonStyle(ToolActionStyle(.primary))
-                .keyboardShortcut("c", modifiers: [.command, .shift]).disabled(text.isEmpty)
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .disabled(translating ? translation.isEmpty : text.isEmpty)
             }
         }
-        .padding(17).frame(minWidth: 390, minHeight: 235)
+        .padding(17).frame(minWidth: translating ? 516 : 424, minHeight: translating ? 312 : 235)
         .task(id: mode) {
             let requested = mode
             recognitionError = nil
@@ -251,5 +271,28 @@ private struct TranscriptEditor: View {
                 recognitionError = error.localizedDescription
             }
         }
+    }
+
+    private func copy(_ value: String) {
+        guard !value.isEmpty else { return }
+        let board = NSPasteboard.general
+        board.clearContents()
+        if board.setString(value, forType: .string) { close() } else { failed = true }
+    }
+
+    private var original: some View {
+        TextEditor(text: Binding(get: { text }, set: { results[mode]?.text = $0 }))
+            .font(.body)
+            .disabled(busy || recognitionError != nil)
+            .scrollContentBackground(.hidden)
+            .padding(11).toolSurface()
+            .overlay {
+                if busy {
+                    ProgressView(L10n.tr("正在本机识别文字…", "Recognizing text on this Mac…"))
+                } else if text.isEmpty {
+                    Text(recognitionError ?? L10n.tr("没有识别到文字", "No text detected"))
+                        .foregroundStyle(.secondary).padding().allowsHitTesting(false)
+                }
+            }
     }
 }

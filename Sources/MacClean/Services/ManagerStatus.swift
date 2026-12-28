@@ -198,7 +198,9 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
         if let url = recorder.lastSaved, FileManager.default.fileExists(atPath: url.path) {
             add(menu, L10n.tr("显示上次录屏", "Reveal last recording"), "folder", "show-recording")
         }
-        add(menu, L10n.tr("框选文字", "Recognize text"), "text.viewfinder", "ocr", shortcut: .ocr)
+        for action in DesktopShortcut.textActions {
+            add(menu, action.title, action.icon, action.id, shortcut: action)
+        }
         add(menu, L10n.tr("截图贴到桌面", "Pin a screenshot"), "pin", "pin", shortcut: .pin)
         for action in [DesktopShortcut.pickColor, .palette, .editBoard, .pinBoard] {
             add(menu, action.title, action.icon, action.id, shortcut: action)
@@ -256,6 +258,7 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
             case "window": CaptureManager.shared.capture(.window)
             case "capture-app": CaptureManager.shared.captureAppWindow()
             case "ocr": CaptureManager.shared.recognize()
+            case "translate": CaptureManager.shared.recognize(translate: true)
             case "color": CaptureColors.shared.pick()
             case "palette": CaptureManager.shared.palette()
             case "edit-board": CaptureManager.shared.editClipboard()

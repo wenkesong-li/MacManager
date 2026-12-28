@@ -233,6 +233,12 @@ struct MarkupEditor: View {
                 document.finishText()
                 CaptureTextResult.shared.show(document.image)
             }
+            if #available(macOS 15, *) {
+                editButton(DesktopShortcut.translate.icon, L10n.tr("翻译图片文字", "Translate image text")) {
+                    document.finishText()
+                    CaptureTextResult.shared.show(document.image, translate: true)
+                }
+            }
             Button(action: pin) { Label(L10n.tr("钉图", "Pin"), systemImage: "pin.fill") }
                 .help(L10n.tr("钉在桌面", "Pin to desktop") + " ⌘P")
             if manager.directory != nil {

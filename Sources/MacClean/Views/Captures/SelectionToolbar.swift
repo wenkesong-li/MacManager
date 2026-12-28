@@ -68,13 +68,14 @@ struct CaptureModeBar: View {
 }
 
 struct SelectionToolbar: View {
-    enum Action { case record, pin, palette, ocr, copy, save, done, cancel, move }
+    enum Action { case record, pin, palette, ocr, translate, copy, save, done, cancel, move }
 
     @Bindable var document: MarkupDocument
     let perform: (Action) -> Void
     @Environment(\.colorScheme) private var scheme
 
-    static let barWidth: CGFloat = 776
+    private static let offersTranslation = DesktopShortcut.textActions.contains(.translate)
+    static let barWidth: CGFloat = 776 + (offersTranslation ? SelectionItemStyle.slotWidth : 0)
     static func barHeight(_ doc: MarkupDocument) -> CGFloat {
         if doc.recording { return 86 }
         if doc.editingColor { return 184 }
@@ -119,6 +120,9 @@ struct SelectionToolbar: View {
                 separator
                 item("pin.fill", L10n.tr("钉在桌面", "Pin to desktop") + "  ⌘P") { perform(.pin) }
                 item("OCR", L10n.tr("识别文字", "Recognize text")) { perform(.ocr) }
+                if Self.offersTranslation {
+                    item(DesktopShortcut.translate.icon, L10n.tr("翻译选区文字", "Translate selected text")) { perform(.translate) }
+                }
                 separator
                 item("xmark", L10n.tr("取消截图", "Cancel screenshot") + "  Esc") { perform(.cancel) }
                 item("square.and.arrow.down", L10n.tr("另存为 PNG", "Save as PNG") + "  ⌘S") { perform(.save) }
@@ -225,6 +229,7 @@ struct SelectionToolbar: View {
 }
 
 private struct SelectionItemStyle: ButtonStyle {
+    static let slotWidth: CGFloat = 32
     let selected: Bool
     let prominent: Bool
     @Environment(\.isEnabled) private var enabled
@@ -241,7 +246,7 @@ private struct SelectionItemStyle: ButtonStyle {
             .background(Color.primary.opacity(engaged ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 8))
             .opacity(enabled ? (configuration.isPressed ? 0.6 : 1) : 0.28)
             .scaleEffect(engaged && prominent ? 1.06 : 1)
-            .frame(width: 32, height: 32)
+            .frame(width: Self.slotWidth, height: 32)
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.1), value: engaged)

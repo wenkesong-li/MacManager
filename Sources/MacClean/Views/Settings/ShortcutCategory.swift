@@ -18,7 +18,7 @@ enum ShortcutCategory: Hashable, Identifiable, Sendable {
         case .capture, .screen, .window, .captureApp, .direct: self = .screenshot
         case .recordRegion, .recordWindow, .recordScreen, .pauseRecord, .stopRecord: self = .recording
         case .annotate, .editBoard, .pin, .pinBoard: self = .markup
-        case .ocr, .pickColor, .palette: self = .recognition
+        case .ocr, .translate, .pickColor, .palette: self = .recognition
         case .clips, .skip: self = .clips
         case .menu, .shelf, .focusMenu: self = .menu
         case .awake: self = .awake
@@ -34,7 +34,10 @@ enum ShortcutCategory: Hashable, Identifiable, Sendable {
         case .screenshot: L10n.tr("截图", "Screenshots")
         case .recording: L10n.tr("录屏", "Recording")
         case .markup: L10n.tr("图片标注与贴图", "Markup & pinning")
-        case .recognition: L10n.tr("文字识别与取色", "OCR & colors")
+        case .recognition:
+            DesktopShortcut.textActions.contains(.translate)
+                ? L10n.tr("识别、翻译与取色", "OCR, translation & colors")
+                : L10n.tr("文字识别与取色", "OCR & colors")
         case .clips: L10n.tr("剪贴板", "Clipboard")
         case .menu: L10n.tr("菜单栏", "Menu bar")
         case .awake: SidebarItem.awake.title
