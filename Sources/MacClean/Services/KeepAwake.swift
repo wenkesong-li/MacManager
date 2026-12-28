@@ -128,6 +128,7 @@ final class KeepAwake: NSObject {
         refreshPower()
         lastPower = connected
         listening = true
+        SleepPolicy.shared.start()
         updateIndicator()
         if activateAtLaunch { autoStart(duration: launchMinutes) }
         else if activateOnPower && connected { autoStart() }
@@ -231,10 +232,20 @@ final class KeepAwake: NSObject {
         acquire()
     }
 
+    @ObservationIgnored private var screenOffRequested = false
+
+    /// Suspend only the display assertion. Keep the original deadline and
+    /// the user's open-lid display preference, including across a quick wake.
+    func allowScreenOffTemporarily(_ enabled: Bool) {
+        guard screenOffRequested != enabled else { return }
+        screenOffRequested = enabled
+        if active && display { acquire() }
+    }
+
     private func acquire() {
         if let end, end <= .now { stop(); return }
         var next: IOPMAssertionID = 0
-        let kind = display ? kIOPMAssertionTypePreventUserIdleDisplaySleep : kIOPMAssertionTypePreventUserIdleSystemSleep
+        let kind = display && !screenOffRequested ? kIOPMAssertionTypePreventUserIdleDisplaySleep : kIOPMAssertionTypePreventUserIdleSystemSleep
         let result = IOPMAssertionCreateWithName(kind as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
                                                  "Mac Manager - Keep Awake" as CFString, &next)
         guard result == kIOReturnSuccess else {
@@ -276,6 +287,7 @@ final class KeepAwake: NSObject {
         timer = nil
         if let lease { IOPMAssertionRelease(lease) }
         lease = nil
+        screenOffRequested = false
         sessionMinutes = nil
         started = nil
         end = nil

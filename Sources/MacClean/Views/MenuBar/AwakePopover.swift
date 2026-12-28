@@ -90,6 +90,8 @@ struct AwakePopover: View {
                 }
             }
             Divider()
+            LidControl(compact: true)
+            Divider()
             disclosure(L10n.tr("设置", "Settings"), expanded: $showSettings)
             if showSettings {
                 settings
@@ -205,7 +207,6 @@ struct AwakePopover: View {
                 "Stop at \(awake.preferredCutoff)% battery"),
                    Binding(get: { awake.cutoff > 0 }, set: { awake.cutoff = $0 ? awake.preferredCutoff : 0 }))
                 .disabled(awake.plugOnly)
-            LidControl(compact: true).padding(.top, 4)
         }
     }
 

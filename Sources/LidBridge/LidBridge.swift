@@ -7,9 +7,14 @@ import Security
     func perform(_ action: Int, reply: @escaping (Int) -> Void)
 }
 
-public enum LidAction: Int, Sendable { case status = 1, start, renew, stop }
+public enum LidAction: Int, Sendable {
+    // Append only. A previous helper must reject the new requests.
+    case status = 1, start, renew, stop
+    case protectionSupport, allowSleep, startProtected
+}
 public enum LidAnswer: Int, Sendable {
     case ready = 1, running, busy, unsafe, failed, restoring, disconnected
+    case supported, corrected, renewedAfterCorrection, conflict
 }
 
 public enum LidBridge {

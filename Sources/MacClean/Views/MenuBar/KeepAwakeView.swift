@@ -20,6 +20,8 @@ struct KeepAwakeView: View {
             ScrollView {
                 VStack(spacing: 13) {
                     session
+                    LidControl(compact: false).padding(16).toolSurface()
+                    AwakeServicesView()
                     duration
                     power
                     automation
@@ -140,7 +142,7 @@ struct KeepAwakeView: View {
                 if let percent = awake.battery { Text("\(percent)%").monospacedDigit() }
             }
             Divider()
-            option("display", L10n.tr("允许屏幕休眠，后台任务继续运行", "Allow display sleep while tasks continue"),
+            option("display", L10n.tr("开盖时允许屏幕休眠，后台任务继续运行", "Allow display sleep while working with the lid open"),
                    Binding(get: { !awake.display }, set: { awake.display = !$0 }))
             option("powerplug", L10n.tr("仅连接电源时保持唤醒", "Only keep awake on AC power"), $awake.plugOnly)
             HStack {
@@ -151,8 +153,6 @@ struct KeepAwakeView: View {
                     ForEach([10, 15, 20, 30, 40, 50], id: \.self) { Text("\($0)%").tag($0) }
                 }.labelsHidden().frame(width: 96).disabled(awake.plugOnly)
             }
-            Divider()
-            LidControl(compact: false)
         }.padding(16).toolSurface()
     }
 

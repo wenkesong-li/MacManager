@@ -290,9 +290,14 @@ final class LocalDeveloperServices {
         revision &+= 1
     }
 
+    /// A status badge only needs the live child, not a scan of launch files.
+    func isManaging(_ item: DeveloperRuntime) -> Bool {
+        children[item.root.path]?.isRunning == true
+    }
+
     func status(for item: DeveloperRuntime) -> Status {
         let root = item.root.path
-        let managed = children[root]?.isRunning == true
+        let managed = isManaging(item)
         let busy = changing.contains(item.name) || shuttingDown
         let reason: String?
         if let plan = Plan(item) {

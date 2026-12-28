@@ -136,7 +136,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         case .aiBuilds: "AI缓存与构建 AI编译 AI 编译 AI构建 AI 构建 缓存清理 构建产物 编译产物 旧版本 旧包 Codex Claude Cursor DerivedData SwiftPM build artifacts"
         case .menuBar: "任务栏管理 菜单栏管理 聚合浮窗 图标搜索 Dock 状态栏 快捷键 taskbar shortcuts"
         case .clips: "剪切板 复制 粘贴 clipboard paste"
-        case .awake: "防睡眠 常亮 防休眠 咖啡因 caffeine caffeinated keep awake"
+        case .awake: "合盖 盒盖 息屏 锁屏 后台运行 防睡眠 常亮 防休眠 咖啡因 lid sleep caffeine caffeinated keep awake"
         case .captures: "屏幕快照 截屏 截图管理 屏幕录制 GIF 录屏 screenshot recording"
         case .archives: "压缩 解压 zip rar tar 7z"
         case .fileBrowser: "访达 文件管理 双栏 四栏 标签页 finder qspace file browser"

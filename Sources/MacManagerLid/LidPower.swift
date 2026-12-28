@@ -118,6 +118,19 @@ enum LidPower {
         return true
     }
 
+    // A guarded correction outside a lease can only ENABLE normal sleep.
+    // It must never take over an existing lease or legacy rollback.
+    static func allowSleep() -> Bool {
+        guard geteuid() == 0, absent(marker), absent(legacy),
+              property("AppleClamshellState") != nil, confirmed(true) else { return false }
+        return pmset(.restore) != nil && settle(false)
+    }
+
+    static func reassertLease() -> Bool {
+        guard geteuid() == 0, owned, absent(legacy), safePower, confirmed(false) else { return false }
+        return pmset(.enable) != nil && settle(true) && safePower
+    }
+
     static func restore() -> Bool {
         guard geteuid() == 0 else { return false }
         if absent(marker) { return true }
