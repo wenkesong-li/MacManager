@@ -6,7 +6,7 @@ import Observation
 /// applications or request a service change. The control center owns approval.
 @MainActor
 @Observable
-final class DeveloperStatusItem: NSObject, NSMenuDelegate {
+final class DeveloperStatusItem: NSObject {
     static let shared = DeveloperStatusItem()
     private static let key = "developerStatusItemEnabled"
 
@@ -20,10 +20,13 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
 
     var showApps = false
     @ObservationIgnored private var item: NSStatusItem?
-    private enum Command {
-        case show, chooseApps, refresh, hide
+    @ObservationIgnored private var popover: StatusPopoverPanel?
+    var visiblePopover: NSPanel? { popover?.isVisible == true ? popover : nil }
+
+    enum Command {
+        case show, chooseApps, refresh, hide, quit
         case app(DeveloperLaunchers.App)
-        case console(String)
+        case console(String), reveal(String)
         case service(String, DeveloperControl.Action)
     }
 
@@ -31,7 +34,7 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
 
     func start() {
         guard enabled else {
-            if let menu = item?.menu { ShortcutCenter.shared.endTracking(menu) }
+            popover?.orderOut(nil)
             if let item { NSStatusBar.system.removeStatusItem(item) }
             item = nil
             return
@@ -42,31 +45,77 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
         entry.autosaveName = "MacManager.DeveloperControl"
         entry.isVisible = true
         let title = SidebarItem.devControl.title
-        entry.button?.image = NSImage(systemSymbolName: SidebarItem.diskHogs.icon, accessibilityDescription: title)
-        entry.button?.toolTip = title
-        entry.button?.setAccessibilityLabel(title)
-        let menu = NSMenu()
-        menu.delegate = self
-        menu.autoenablesItems = false
-        entry.menu = menu
+        guard let button = entry.button else { return }
+        let icon = NSImage(systemSymbolName: "square.stack.3d.up.fill", accessibilityDescription: title)
+        button.image = icon?.withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
+        button.toolTip = title
+        button.setAccessibilityLabel(title)
+        button.target = self
+        button.action = #selector(clicked)
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         DeveloperControl.shared.refresh()
     }
 
-    func menuWillOpen(_ menu: NSMenu) { ShortcutCenter.shared.beginTracking(menu) }
-    func menuDidClose(_ menu: NSMenu) { ShortcutCenter.shared.endTracking(menu) }
-
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        let control = DeveloperControl.shared
-        let launchers = DeveloperLaunchers.shared
-        let scanning = control.scanning || launchers.scanning
-        add(menu, L10n.tr("打开环境控制", "Open Environment Control"), "macwindow", .show)
-        add(menu, scanning ? L10n.tr("正在刷新…", "Refreshing…") : L10n.tr("刷新应用和服务", "Refresh apps and services"),
-            "arrow.clockwise", .refresh, enabled: !scanning && !control.busy)
-        if let message = launchers.message ?? control.message, !message.isEmpty {
-            note(menu, message)
+    @objc private func clicked() {
+        let event = NSApp.currentEvent
+        guard event?.modifierFlags.contains(.command) != true else { return }
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            popover?.orderOut(nil)
+            showOptions(includeApps: true)
+        } else if visiblePopover != nil {
+            popover?.orderOut(nil)
+        } else {
+            DeveloperControl.shared.refresh()
+            present(at: NSEvent.mouseLocation)
         }
+    }
 
+    private func present(at point: CGPoint) {
+        guard enabled, popover == nil else { return }
+        popover = StatusPopoverPanel.present(width: DeveloperPopover.width, at: point) {
+            DeveloperPopover(maxHeight: $0)
+        }
+        popover?.onDismiss = { [weak self] in self?.popover = nil }
+    }
+
+    private func present(_ menu: NSMenu) {
+        menu.autoenablesItems = false
+        ShortcutCenter.shared.beginTracking(menu)
+        defer { ShortcutCenter.shared.endTracking(menu) }
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    func showOptions(includeApps: Bool = false) {
+        let menu = NSMenu()
+        let control = DeveloperControl.shared
+        if includeApps {
+            add(menu, L10n.tr("打开环境控制", "Open Environment Control"), "macwindow", .show)
+            add(menu, L10n.tr("刷新应用和服务", "Refresh apps and services"), "arrow.clockwise", .refresh,
+                enabled: !control.scanning && !control.busy)
+            addApps(to: group(menu, L10n.tr("启动应用", "Launch app"), "square.grid.2x2"))
+        }
+        if !control.runtimes.isEmpty {
+            menu.addItem(.sectionHeader(title: L10n.tr("服务控制", "Service controls")))
+            for runtime in control.runtimes {
+                let state = control.control(for: runtime)
+                let submenu = group(menu, runtime.name + "  ·  " + state.status, state.running ? "play.circle.fill" : "stop.circle")
+                addActions(for: runtime, state: state, to: submenu)
+            }
+            menu.addItem(.separator())
+        }
+        add(menu, L10n.tr("隐藏环境控制图标", "Hide Environment Control icon"), "eye.slash", .hide)
+        add(menu, L10n.tr("退出 Mac Manager…", "Quit Mac Manager…"), "power", .quit)
+        present(menu)
+    }
+
+    func showLaunchers() {
+        let menu = NSMenu()
+        addApps(to: menu)
+        present(menu)
+    }
+
+    private func addApps(to menu: NSMenu) {
+        let launchers = DeveloperLaunchers.shared
         let available = launchers.apps.filter(\.available)
         let saved = UserDefaults.standard.stringArray(forKey: "developerPinnedApps") ?? []
         var pinned = Set<String>()
@@ -82,33 +131,30 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
             let submenu = group(menu, title, "square.grid.2x2")
             for app in more { addApp(app, to: submenu) }
         }
+    }
 
-        menu.addItem(.sectionHeader(title: L10n.tr("开发服务", "Services")))
-        for runtime in control.runtimes {
-            let state = control.control(for: runtime)
-            let name = [runtime.name, runtime.version].compactMap { $0 }.joined(separator: " ")
-            let submenu = group(menu, name + "  ·  " + state.status, state.running ? "play.circle.fill" : "stop.circle")
-            note(submenu, (runtime.root.path as NSString).abbreviatingWithTildeInPath, path: runtime.root.path)
-            if let reason = state.reason { note(submenu, reason) }
-            let unlocked = !scanning && !control.busy
-            func action(_ action: DeveloperControl.Action, icon: String) {
-                add(submenu, action.title, icon, .service(runtime.id, action), enabled: unlocked && state.allows(action))
-            }
-            if LocalDeveloperServices.shared.consoleURL(for: runtime) != nil {
-                add(submenu, L10n.tr("打开控制台", "Open console"), "globe", .console(runtime.id), enabled: unlocked)
-            }
-            action(.start, icon: "play")
-            action(.stop, icon: "stop")
-            action(.restart, icon: "arrow.clockwise")
-            submenu.addItem(.separator())
-            action(state.autoStart ? .disableLogin : .enableLogin, icon: "power")
-            add(submenu, L10n.tr("打开环境控制", "Open Environment Control"), "macwindow", .show)
-        }
-        if control.runtimes.isEmpty {
-            note(menu, scanning ? L10n.tr("正在扫描服务…", "Scanning services…") : L10n.tr("未发现开发服务", "No services found"))
+    func showActions(for runtime: DeveloperRuntime) {
+        let menu = NSMenu()
+        addActions(for: runtime, state: DeveloperControl.shared.control(for: runtime), to: menu)
+        present(menu)
+    }
+
+    private func addActions(for runtime: DeveloperRuntime, state: DeveloperControl.State, to menu: NSMenu) {
+        let control = DeveloperControl.shared
+        let unlocked = !control.scanning && !control.busy && !ManagedUpgradeCenter.shared.busy
+        note(menu, [runtime.name, runtime.version, state.status].compactMap { $0 }.joined(separator: "  "))
+        if let reason = state.reason { note(menu, reason) }
+        add(menu, L10n.tr("显示安装目录", "Reveal installation"), "folder", .reveal(runtime.id)).toolTip = runtime.root.path
+        if LocalDeveloperServices.shared.consoleURL(for: runtime) != nil {
+            add(menu, L10n.tr("打开控制台", "Open console"), "globe", .console(runtime.id), enabled: unlocked)
         }
         menu.addItem(.separator())
-        add(menu, L10n.tr("隐藏环境控制图标", "Hide Environment Control icon"), "eye.slash", .hide)
+        func action(_ action: DeveloperControl.Action, icon: String) {
+            add(menu, action.title, icon, .service(runtime.id, action), enabled: unlocked && state.allows(action))
+        }
+        action(state.running ? .stop : .start, icon: state.running ? "stop" : "play")
+        action(.restart, icon: "arrow.clockwise")
+        action(state.autoStart ? .disableLogin : .enableLogin, icon: "power")
     }
 
     private func addApp(_ app: DeveloperLaunchers.App, to menu: NSMenu) {
@@ -130,12 +176,12 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
         return sub
     }
 
-    private func note(_ menu: NSMenu, _ text: String, path: String? = nil) {
+    private func note(_ menu: NSMenu, _ text: String) {
         let line = text.components(separatedBy: .newlines).joined(separator: " ")
         let label = line.count > 44 ? String(line.prefix(44)) + "…" : line
         let row = NSMenuItem(title: label, action: nil, keyEquivalent: "")
         row.isEnabled = false
-        row.toolTip = path ?? text
+        row.toolTip = text
         menu.addItem(row)
     }
 
@@ -151,9 +197,15 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
 
     @objc private func selectCommand(_ sender: NSMenuItem) {
         guard sender.isEnabled, let command = sender.representedObject as? Command else { return }
+        perform(command)
+    }
+
+    func perform(_ command: Command) {
         // Let menu tracking end before opening a confirmation or another app.
         DispatchQueue.main.async {
             let control = DeveloperControl.shared
+            let anchor = self.visiblePopover.map { CGPoint(x: $0.frame.midX, y: $0.frame.maxY + 8) }
+            self.popover?.orderOut(nil)
             switch command {
             case .show: ManagerStatus.shared.open(.devControl)
             case .chooseApps:
@@ -162,6 +214,18 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
             case .refresh: control.refresh()
             case .hide: self.enabled = false
             case .app(let app): DeveloperLaunchers.shared.open(app)
+            case .quit:
+                let alert = NSAlert()
+                alert.messageText = L10n.tr("退出 Mac Manager？", "Quit Mac Manager?")
+                alert.informativeText = L10n.tr("托管的本地服务将停止，临时剪贴板历史也会清空。",
+                                                "Managed local services will stop and temporary clipboard history will be cleared.")
+                alert.addButton(withTitle: L10n.tr("取消", "Cancel")).keyEquivalent = "\u{1b}"
+                alert.addButton(withTitle: L10n.tr("退出", "Quit"))
+                NSApp.activate(ignoringOtherApps: true)
+                if alert.runModal() == .alertSecondButtonReturn { NSApp.terminate(nil) }
+            case .reveal(let id):
+                guard let runtime = control.runtimes.first(where: { $0.id == id }) else { return }
+                NSWorkspace.shared.activateFileViewerSelecting([runtime.root])
             case .console(let id):
                 guard let runtime = control.runtimes.first(where: { $0.id == id }),
                       let console = LocalDeveloperServices.shared.consoleURL(for: runtime) else { return }
@@ -170,6 +234,7 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
                 guard !control.busy, !control.scanning,
                       let current = control.runtimes.first(where: { $0.id == id }) else { return }
                 control.request(action, for: current)
+                if let anchor { self.present(at: anchor) }
             }
         }
     }

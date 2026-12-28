@@ -261,10 +261,13 @@ private struct DeveloperServiceLine: View {
         HStack(spacing: 10) {
             Button { details.toggle() } label: {
                 HStack(spacing: 11) {
-                    Image(systemName: tool ? "terminal" : "server.rack")
-                        .foregroundStyle(tool ? Color.indigo : .teal)
-                        .frame(width: 32, height: 32)
-                        .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
+                    if tool {
+                        Image(systemName: "terminal").foregroundStyle(.indigo)
+                            .frame(width: 32, height: 32)
+                            .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
+                    } else {
+                        DeveloperServiceIcon(name: item.name).frame(width: 32, height: 32)
+                    }
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 7) {
                             Text(item.name).fontWeight(.semibold)

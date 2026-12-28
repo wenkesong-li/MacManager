@@ -362,7 +362,7 @@ final class CaptureManager {
         let keep = keepWindows || !Self.hideWindows
         capturingVisibleWindows = keep && !visible.isEmpty
         let menu = fromShortcut ? ShortcutCenter.shared.trackingMenu : nil
-        let popover = fromShortcut && keep ? KeepAwake.shared.visiblePopover : nil
+        let popover = fromShortcut && keep ? (DeveloperStatusItem.shared.visiblePopover ?? KeepAwake.shared.visiblePopover) : nil
         let selection = CaptureSelection(menu: keep ? menu : nil, popover: popover)
         if !keep { menu?.cancelTrackingWithoutAnimation() }
         let windows = NSApp.windows.filter {
