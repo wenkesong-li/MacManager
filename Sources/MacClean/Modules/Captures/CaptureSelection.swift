@@ -14,8 +14,23 @@ final class CaptureSelection: NSObject {
     private var panels: [NSPanel] = []
     private var selection: CheckedContinuation<Result?, Never>?
 
-    func annotate(tool: MarkupTool?, recording: Bool = false) async throws -> (MarkupDocument, SelectionToolbar.Action, CaptureTarget) {
-        let content = try await CapturePermission.shared.content()
+    private weak var menu: NSMenu?
+    private weak var popover: NSPanel?
+
+    init(menu: NSMenu?, popover: NSPanel?) {
+        self.menu = menu
+        self.popover = popover
+        super.init()
+    }
+
+    func dismissStatusMenu() {
+        if let menu, ShortcutCenter.shared.trackingMenu === menu { menu.cancelTrackingWithoutAnimation() }
+        menu = nil
+        popover?.orderOut(nil)
+        popover = nil
+    }
+
+    private func freezeDisplays(_ content: SCShareableContent) async throws -> [CGDirectDisplayID: CGImage] {
         var frames = [CGDirectDisplayID: CGImage]()
         for screen in NSScreen.screens {
             guard let id = (screen.deviceDescription[.init("NSScreenNumber")] as? NSNumber)?.uint32Value,
@@ -26,6 +41,12 @@ final class CaptureSelection: NSObject {
         guard !frames.isEmpty else {
             throw CaptureError(L10n.tr("未找到可用显示器。", "No display available."))
         }
+        return frames
+    }
+
+    func annotate(tool: MarkupTool?, recording: Bool = false) async throws -> (MarkupDocument, SelectionToolbar.Action, CaptureTarget) {
+        let content = try await CapturePermission.shared.content()
+        let frames = try await freezeDisplays(content)
         if !recording { Task(priority: .utility) { await CaptureOCR.shared.prepare() } }
         guard case let .edited(doc, action, area) = await choose(content, frames: frames, tool: tool, recording: recording) else {
             throw CancellationError()
@@ -60,6 +81,30 @@ final class CaptureSelection: NSObject {
     }
 
     func image(_ mode: CaptureMode = .region) async throws -> CGImage {
+        // A live re-capture after selection would lose the menu and could
+        // expose unrelated content underneath it. Crop the frozen pixels.
+        if menu != nil || popover != nil {
+            defer { dismissStatusMenu() }
+            let content = try await CapturePermission.shared.content()
+            let frames = try await freezeDisplays(content)
+            if mode == .screen {
+                let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
+                let id = (screen?.deviceDescription[.init("NSScreenNumber")] as? NSNumber)?.uint32Value
+                guard let frame = frames[id ?? CGMainDisplayID()] else {
+                    throw CaptureError(L10n.tr("显示器已断开，请重新框选。", "Display disconnected. Select an area again."))
+                }
+                return frame
+            }
+            guard case let .region(area) = await choose(content, frames: frames, windowOnly: mode == .window, edit: false),
+                  let frame = frames[area.display], let rect = area.rect else { throw CancellationError() }
+            let size = CGDisplayBounds(area.display).size
+            let pixels = rect.applying(CGAffineTransform(scaleX: CGFloat(frame.width) / size.width,
+                                                        y: CGFloat(frame.height) / size.height))
+            guard let cropped = frame.cropping(to: pixels.integral) else {
+                throw CaptureError(L10n.tr("无法截取所选窗口区域。", "Could not capture this window area."))
+            }
+            return cropped
+        }
         if mode == .window {
             // Use the system picker when there is no reason to request broader
             // access. Our picker also exposes our own normal windows.
@@ -117,7 +162,8 @@ final class CaptureSelection: NSObject {
     }
 
     private func choose(_ content: SCShareableContent, frames: [CGDirectDisplayID: CGImage] = [:],
-                        tool: MarkupTool? = nil, recording: Bool = false, windowOnly: Bool = false) async -> Result? {
+                        tool: MarkupTool? = nil, recording: Bool = false, windowOnly: Bool = false,
+                        edit: Bool = true) async -> Result? {
         let center = NotificationCenter.default
         let workspace = NSWorkspace.shared.notificationCenter
         defer {
@@ -151,12 +197,16 @@ final class CaptureSelection: NSObject {
                 view.frozen = frame
                 view.windowOnly = windowOnly
                 view.recording = recording
-                view.candidates = CaptureTarget.windows(content, on: number.uint32Value)
+                view.candidates = CaptureTarget.windows(content, on: number.uint32Value,
+                                                        includeMenu: menu != nil, popover: popover)
                 panel.acceptsMouseMovedEvents = true
                 view.finish = { [weak self, weak panel] rect, window in
                     guard let self, let rect, let panel else { self?.cancel(); return }
-                    let target = CaptureTarget(display: number.uint32Value, rect: rect, window: window)
-                    guard let frame else {
+                    // Menu windows disappear when tracking ends. A subsequent
+                    // switch to video should record the area, not a stale ID.
+                    let target = CaptureTarget(display: number.uint32Value, rect: rect,
+                                               window: window?.isTransient == true ? nil : window)
+                    guard edit, let frame else {
                         self.finish(.region(target))
                         return
                     }
@@ -184,6 +234,7 @@ final class CaptureSelection: NSObject {
             guard let first = panels.first else { finish(nil); return }
             // Compute the initial highlight on every display before showing any mask.
             panels.forEach { $0.orderFrontRegardless() }
+            dismissStatusMenu()
             // The top row is maxY (exclusive) in screen coordinates, but
             // minY (inclusive) in the flipped selection view.
             let pointer = NSEvent.mouseLocation

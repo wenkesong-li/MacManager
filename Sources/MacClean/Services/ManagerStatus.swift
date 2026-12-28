@@ -82,6 +82,8 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
                 self.menuNeedsUpdate(menu)
                 button.highlight(true)
                 defer { button.highlight(false) }
+                ShortcutCenter.shared.beginTracking(menu)
+                defer { ShortcutCenter.shared.endTracking(menu) }
                 menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY : 0), in: button)
             }
             entry.onTrashAction = { [weak self] action in

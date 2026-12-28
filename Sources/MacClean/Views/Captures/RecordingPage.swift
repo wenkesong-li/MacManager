@@ -23,7 +23,7 @@ struct RecordingPage: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button { showOptions.toggle() } label: {
-                        Label(recorder.gif ? "GIF" : "MP4 · \(recorder.fps) fps", systemImage: "slider.horizontal.3")
+                        Label("\(recorder.format) · \(recorder.fps) fps", systemImage: "slider.horizontal.3")
                     }
                     .buttonStyle(ToolActionStyle(.secondary)).fixedSize()
                     .accessibilityLabel(L10n.tr("录制选项", "Recording options"))
@@ -110,16 +110,17 @@ struct RecordingPage: View {
             }
             Divider()
             if recorder.gif {
-                Label(L10n.tr("GIF 动图无声音，最长 60 秒，每秒 10 帧，长边最多 960 像素。", "Silent GIF · up to 60 seconds · 10 fps · up to 960 px."), systemImage: "info.circle")
-                    .font(.callout).foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    RecordingFrameRatePicker()
+                    Label(L10n.tr("静音 · 最长 60 秒 · 长边最多 960 像素", "Silent · up to 60 seconds · up to 960 px"), systemImage: "info.circle")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
             } else {
                 HStack(spacing: 12) {
                     Picker(L10n.tr("长边", "Max"), selection: $recorder.longestEdge) {
                         ForEach([1280, 1920, 3840], id: \.self) { Text("\(String($0)) px").tag($0) }
                     }.fixedSize()
-                    Picker(L10n.tr("帧率", "Rate"), selection: $recorder.fps) {
-                        ForEach([15, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
-                    }.fixedSize()
+                    RecordingFrameRatePicker()
                     Spacer(minLength: 0)
                     RecordingSoundPicker()
                 }

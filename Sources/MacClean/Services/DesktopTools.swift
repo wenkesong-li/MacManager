@@ -174,6 +174,8 @@ final class DesktopTools: NSObject {
         }
         menu.addItem(.separator())
         add(L10n.tr("菜单栏与程序坞…", "Menu Bar & Dock…"), "gearshape", #selector(manage))
+        ShortcutCenter.shared.beginTracking(menu)
+        defer { ShortcutCenter.shared.endTracking(menu) }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY), in: button)
     }
 

@@ -39,8 +39,21 @@ final class ScreenRecorder {
     var gif = UserDefaults.standard.bool(forKey: "recorder.gif") {
         didSet { UserDefaults.standard.set(gif, forKey: "recorder.gif") }
     }
-    var fps = [15, 30, 60].first { $0 == UserDefaults.standard.integer(forKey: "recorder.fps") } ?? 30 {
-        didSet { UserDefaults.standard.set(fps, forKey: "recorder.fps") }
+    static let movieRates = [15, 30, 60]
+    static let gifRates = [10, 15, 20, 25, 30]
+    private var gifFPS = gifRates.first { $0 == UserDefaults.standard.integer(forKey: "recorder.gifFPS") } ?? 30 {
+        didSet { UserDefaults.standard.set(gifFPS, forKey: "recorder.gifFPS") }
+    }
+    private var movieFPS = movieRates.first { $0 == UserDefaults.standard.integer(forKey: "recorder.fps") } ?? 30 {
+        didSet { UserDefaults.standard.set(movieFPS, forKey: "recorder.fps") }
+    }
+    var frameRates: [Int] { gif ? Self.gifRates : Self.movieRates }
+    var fps: Int {
+        get { gif ? gifFPS : movieFPS }
+        set {
+            guard phase == .idle, frameRates.contains(newValue) else { return }
+            if gif { gifFPS = newValue } else { movieFPS = newValue }
+        }
     }
     var longestEdge = [1280, 1920, 3840].first { $0 == UserDefaults.standard.integer(forKey: "recorder.resolution") } ?? 3840 {
         didSet { UserDefaults.standard.set(longestEdge, forKey: "recorder.resolution") }
@@ -109,6 +122,7 @@ final class ScreenRecorder {
     func stop() {
         if phase == .preparing { cancelledBeforeStart = true; return }
         guard active else { return }
+        encoder?.markStopped()
         phase = .finishing
         pendingStop?.resume()
         pendingStop = nil
@@ -174,7 +188,7 @@ final class ScreenRecorder {
         config.width = even(frame.width*scale)
         config.height = even(frame.height*scale)
         let output = CGSize(width: even(CGFloat(config.width)*region.width), height: even(CGFloat(config.height)*region.height))
-        config.minimumFrameInterval = CMTime(value: 1, timescale: Int32(gif ? 10 : fps))
+        config.minimumFrameInterval = CMTime(value: 1, timescale: Int32(fps))
         config.queueDepth = 5
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.showsCursor = cursor
@@ -231,7 +245,7 @@ final class ScreenRecorder {
         guard !cancelledBeforeStart else { throw CancellationError() }
         let work = location.appendingPathComponent(".record-\(token.uuidString).mp4")
         let animation = work.deletingPathExtension().appendingPathExtension("gif")
-        let writer = try RecordingWriter(url: work, size: size, crop: crop, fps: gif ? 10 : fps,
+        let writer = try RecordingWriter(url: work, size: size, crop: crop, fps: fps,
                                          channels: audio == .silent ? 0 : (audio == .system ? 2 : 1)) { [weak self] message in
             Task { @MainActor in
                 guard let self, self.session == token, self.phase != .finishing else { return }

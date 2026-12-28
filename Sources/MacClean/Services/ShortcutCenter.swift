@@ -177,6 +177,10 @@ final class ShortcutCenter {
     private(set) var registered: Set<DesktopShortcut> = []
     @ObservationIgnored private var keys: [DesktopShortcut: EventHotKeyRef] = [:]
     @ObservationIgnored private var handler: EventHandlerRef?
+    @ObservationIgnored private(set) weak var trackingMenu: NSMenu?
+    @ObservationIgnored private var menuObserver: CFRunLoopObserver?
+    @ObservationIgnored private var menuMonitor: Any?
+    @ObservationIgnored private var inspectingMenuEvent = false
     private var recording: DesktopShortcut?
     private var stopNeeded = false
     private let unavailable = L10n.tr("快捷键已被占用，请尝试其他组合。", "Shortcut unavailable. Try another combination.")
@@ -230,9 +234,78 @@ final class ShortcutCenter {
         if status == noErr { resume() }
     }
 
+    // While AppKit tracks a status menu, it can consume Carbon hotkeys before
+    // the application handler runs. Route only our registered capture keys
+    // through the local tracking loop until this menu closes.
+    private static let menuActions: [DesktopShortcut] = [
+        .capture, .screen, .window, .annotate, .direct, .ocr, .pin, .palette,
+        .captureApp, .pickColor, .recordRegion, .recordScreen, .recordWindow, .pauseRecord, .stopRecord
+    ]
+
+    func beginTracking(_ menu: NSMenu) {
+        guard menuObserver == nil, recording == nil,
+              Self.menuActions.contains(where: registered.contains) else { return }
+        trackingMenu = menu
+        for action in Self.menuActions {
+            if let key = keys.removeValue(forKey: action) { UnregisterEventHotKey(key) }
+        }
+
+        // Menu tracking normally bypasses NSApplication.sendEvent. Peek
+        // first so mouse movement and unmatched keys stay in their own queue.
+        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeSources.rawValue,
+                                                         true, 0) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                guard let self, self.trackingMenu != nil, !self.inspectingMenuEvent else { return }
+                self.inspectingMenuEvent = true
+                defer { self.inspectingMenuEvent = false }
+                guard let event = NSApp.nextEvent(matching: .any, until: .distantPast,
+                                                  inMode: .eventTracking, dequeue: false),
+                      let action = self.menuAction(event),
+                      let key = NSApp.nextEvent(matching: .keyDown, until: .distantPast,
+                                                inMode: .eventTracking, dequeue: true) else { return }
+                if !key.isARepeat { self.perform(action) }
+            }
+        }
+        menuObserver = observer
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, CFRunLoopMode(RunLoop.Mode.eventTracking.rawValue as CFString))
+        menuMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.trackingMenu != nil else { return event }
+            return self.handlePanelShortcut(event) ? nil : event
+        }
+    }
+
+    func endTracking(_ menu: NSMenu) {
+        guard trackingMenu === menu else { return }
+        trackingMenu = nil
+        if let menuObserver { CFRunLoopObserverInvalidate(menuObserver) }
+        menuObserver = nil
+        if let menuMonitor { NSEvent.removeMonitor(menuMonitor) }
+        menuMonitor = nil
+        for action in Self.menuActions where registered.contains(action) && keys[action] == nil {
+            guard let binding = active(action), install(action, binding: binding) else {
+                registered.remove(action)
+                problems[action] = unavailable
+                continue
+            }
+        }
+    }
+
+    private func menuAction(_ event: NSEvent) -> DesktopShortcut? {
+        guard event.type == .keyDown, recording == nil else { return nil }
+        let binding = ShortcutBinding(keyCode: UInt32(event.keyCode),
+                                      modifiers: ShortcutBinding.carbonModifiers(event.modifierFlags))
+        return Self.menuActions.first { registered.contains($0) && active($0) == binding }
+    }
+
+    func handlePanelShortcut(_ event: NSEvent) -> Bool {
+        guard let action = menuAction(event) else { return false }
+        if !event.isARepeat { perform(action) }
+        return true
+    }
+
     func record(_ action: DesktopShortcut, active: Bool) {
         if active {
-            if recording == nil { for key in Array(keys.keys) { unregister(key) } }
+            if recording == nil { for key in registered { unregister(key) } }
             recording = action
             problems[action] = nil
         } else if recording == action {
@@ -338,6 +411,12 @@ final class ShortcutCenter {
     private func perform(_ action: DesktopShortcut) {
         guard registered.contains(action), recording == nil else { return }
         switch action {
+        case .capture, .screen, .window, .annotate, .direct, .ocr, .pin, .palette:
+            break // Freeze the menu in the screenshot before ending tracking.
+        default:
+            trackingMenu?.cancelTrackingWithoutAnimation()
+        }
+        switch action {
         case .page(let item): ManagerStatus.shared.open(item)
         case .main: ManagerStatus.shared.open()
         case .clips: DesktopTools.shared.toggleClipboard()
@@ -362,11 +441,11 @@ final class ShortcutCenter {
         case .ocr: CaptureManager.shared.recognize(fromShortcut: true)
         case .annotate: CaptureManager.shared.capture(.region, edit: true, fromShortcut: true)
         case .direct: CaptureManager.shared.capture(.region, edit: false, fromShortcut: true)
-        case .palette: CaptureManager.shared.palette()
+        case .palette: CaptureManager.shared.palette(fromShortcut: true)
         case .pickColor: CaptureColors.shared.pick()
         case .editBoard: CaptureManager.shared.editClipboard()
         case .pinBoard: CaptureManager.shared.pinClipboard()
-        case .pin: CaptureManager.shared.pin()
+        case .pin: CaptureManager.shared.pin(fromShortcut: true)
         case .theme:
             let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let mode: AppearanceMode = dark ? .light : .dark

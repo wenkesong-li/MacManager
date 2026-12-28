@@ -160,12 +160,12 @@ final class CaptureManager {
 
     func capture(_ mode: CaptureMode, edit: Bool? = nil, tool: MarkupTool? = nil, fromShortcut: Bool = false) {
         let annotate = edit ?? (UserDefaults.standard.object(forKey: Self.editKey) as? Bool ?? true)
-        beginCapture(fromShortcut: fromShortcut) {
+        beginCapture(fromShortcut: fromShortcut) { selection in
             if mode == .region && annotate {
-                try await self.selectAndEdit(tool: tool, recording: false)
+                try await self.selectAndEdit(selection, tool: tool, recording: false)
                 return
             }
-            let image = try await CaptureSelection().image(mode)
+            let image = try await selection.image(mode)
             if annotate { CaptureEditor.shared.show(image) }
             else { try await self.output(image) }
         }
@@ -181,8 +181,8 @@ final class CaptureManager {
             return
         }
         let id = CGWindowID(window.windowNumber)
-        beginCapture(keepWindows: true) {
-            let image = try await CaptureSelection().appWindow(id)
+        beginCapture(keepWindows: true) { selection in
+            let image = try await selection.appWindow(id)
             CaptureEditor.shared.show(image)
         }
     }
@@ -192,18 +192,18 @@ final class CaptureManager {
         if Self.hideWindows || ManagerStatus.shared.captureWindows.isEmpty {
             ScreenRecorder.shared.showPage(true)
         }
-        beginCapture(forRecording: true) {
+        beginCapture(forRecording: true) { selection in
             if mode == .region {
-                try await self.selectAndEdit(tool: nil, recording: true)
+                try await self.selectAndEdit(selection, tool: nil, recording: true)
             } else {
-                let target = try await CaptureSelection().videoTarget(mode)
+                let target = try await selection.videoTarget(mode)
                 try await self.record(target)
             }
         }
     }
 
-    private func selectAndEdit(tool: MarkupTool?, recording: Bool) async throws {
-        let (document, action, target) = try await CaptureSelection().annotate(tool: tool, recording: recording)
+    private func selectAndEdit(_ selection: CaptureSelection, tool: MarkupTool?, recording: Bool) async throws {
+        let (document, action, target) = try await selection.annotate(tool: tool, recording: recording)
         if action == .record {
             do { try await record(target) }
             catch where CapturePermission.isCancelled(error) {
@@ -280,8 +280,8 @@ final class CaptureManager {
         process(file) { image in CaptureEditor.shared.show(image) }
     }
 
-    func palette(_ file: CaptureFile? = nil) {
-        process(file) { image in
+    func palette(_ file: CaptureFile? = nil, fromShortcut: Bool = false) {
+        process(file, fromShortcut: fromShortcut) { image in
             let colors = CaptureSwatch.palette(image)
             if !colors.isEmpty { CaptureColors.shared.show(colors) }
             else { self.notify(L10n.tr("没有找到可用的色彩。", "No visible colors found.")) }
@@ -318,8 +318,8 @@ final class CaptureManager {
         show(bitmap)
     }
 
-    func pin(_ file: CaptureFile? = nil) {
-        process(file) { image in CapturePins.shared.show(image) }
+    func pin(_ file: CaptureFile? = nil, fromShortcut: Bool = false) {
+        process(file, fromShortcut: fromShortcut) { image in CapturePins.shared.show(image) }
     }
 
     func recognize(_ file: CaptureFile? = nil, fromShortcut: Bool = false) {
@@ -333,8 +333,8 @@ final class CaptureManager {
     private func process(_ file: CaptureFile?, fromShortcut: Bool = false, action: @escaping ImageAction) {
         guard !busy else { return }
         guard let file else {
-            beginCapture(fromShortcut: fromShortcut) {
-                let image = try await CaptureSelection().image()
+            beginCapture(fromShortcut: fromShortcut) { selection in
+                let image = try await selection.image()
                 action(image)
             }
             return
@@ -352,7 +352,7 @@ final class CaptureManager {
     // Pins and editor panels are temporary overlays. Product windows stay
     // visible unless the user explicitly opts into hiding them.
     private func beginCapture(forRecording: Bool = false, fromShortcut: Bool = false, keepWindows: Bool = false,
-                              _ action: @escaping @MainActor () async throws -> Void) {
+                              _ action: @escaping @MainActor (CaptureSelection) async throws -> Void) {
         guard !busy, !CapturePermission.shared.checking else { return }
         busy = true
         notice = ""
@@ -361,8 +361,13 @@ final class CaptureManager {
         let visible = ManagerStatus.shared.captureWindows
         let keep = keepWindows || !Self.hideWindows
         capturingVisibleWindows = keep && !visible.isEmpty
+        let menu = fromShortcut ? ShortcutCenter.shared.trackingMenu : nil
+        let popover = fromShortcut && keep ? KeepAwake.shared.visiblePopover : nil
+        let selection = CaptureSelection(menu: keep ? menu : nil, popover: popover)
+        if !keep { menu?.cancelTrackingWithoutAnimation() }
         let windows = NSApp.windows.filter {
-            $0.isVisible && ($0.identifier == Self.overlayID || (!keep && !($0 is NSPanel) && $0.level == .normal))
+            $0.isVisible && $0 !== popover &&
+                ($0.identifier == Self.overlayID || (!keep && !($0 is NSPanel) && $0.level == .normal))
         }
         let wasKey = windows.first(where: \.isKeyWindow)
         windows.forEach { $0.orderOut(nil) }
@@ -383,11 +388,12 @@ final class CaptureManager {
                 let delayed = !forRecording && Self.delayChoices.contains(seconds) && seconds > 0
                 if delayed { try await CaptureCountdown.wait(seconds) }
                 // A background hotkey has no menu or window transition to wait for.
-                if !fromShortcut || shelfVisible || !windows.isEmpty || delayed {
+                if !fromShortcut || shelfVisible || !windows.isEmpty || delayed || (!keep && menu != nil) {
                     try await Task.sleep(for: .milliseconds(300))
                 }
-                try await action()
+                try await action(selection)
             } catch {
+                selection.dismissStatusMenu()
                 if CapturePermission.isCancelled(error) {
                     notify(forRecording ? L10n.tr("已取消录屏", "Recording cancelled") : L10n.tr("已取消截图", "Screenshot cancelled"))
                     return

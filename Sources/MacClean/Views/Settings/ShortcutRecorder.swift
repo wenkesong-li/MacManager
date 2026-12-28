@@ -14,7 +14,7 @@ struct ShortcutBinding: Hashable, Codable, Sendable {
         (.shift, UInt32(shiftKey), "⇧"), (.command, UInt32(cmdKey), "⌘")
     ]
 
-    fileprivate static func carbonModifiers(_ flags: NSEvent.ModifierFlags) -> UInt32 {
+    static func carbonModifiers(_ flags: NSEvent.ModifierFlags) -> UInt32 {
         Self.flags.reduce(0) { flags.contains($1.0) ? $0 | $1.1 : $0 }
     }
 

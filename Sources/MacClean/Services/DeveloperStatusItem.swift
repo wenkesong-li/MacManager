@@ -31,6 +31,7 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
 
     func start() {
         guard enabled else {
+            if let menu = item?.menu { ShortcutCenter.shared.endTracking(menu) }
             if let item { NSStatusBar.system.removeStatusItem(item) }
             item = nil
             return
@@ -50,6 +51,9 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
         entry.menu = menu
         DeveloperControl.shared.refresh()
     }
+
+    func menuWillOpen(_ menu: NSMenu) { ShortcutCenter.shared.beginTracking(menu) }
+    func menuDidClose(_ menu: NSMenu) { ShortcutCenter.shared.endTracking(menu) }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()

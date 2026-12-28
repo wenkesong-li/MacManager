@@ -115,6 +115,17 @@ private struct RecordingHUD: View {
     }
 }
 
+struct RecordingFrameRatePicker: View {
+    @Bindable private var recorder = ScreenRecorder.shared
+    var body: some View {
+        Picker(L10n.tr("帧率", "Frame rate"), selection: $recorder.fps) {
+            ForEach(recorder.frameRates, id: \.self) { Text("\($0) fps").tag($0) }
+        }
+        .pickerStyle(.menu).fixedSize()
+        .help(L10n.tr("设置当前格式的最高帧率，静止画面会减少重复帧。", "Set the maximum frame rate for this format. Static frames are held."))
+    }
+}
+
 struct RecordingSoundPicker: View {
     @Bindable var recorder = ScreenRecorder.shared
     var body: some View {
@@ -178,9 +189,10 @@ struct RecordingStrip: View {
                 if !document.canRecordArea {
                     Text(L10n.tr("选区太小，请放大后录制", "Enlarge the selection to record")).foregroundStyle(.orange)
                 } else {
-                    Text(recorder.gif ? L10n.tr("静音 · 10 帧/秒 · 最长 60 秒", "Mute · 10 fps · 60s limit")
-                         : L10n.tr("最高 \(recorder.longestEdge) px · \(recorder.fps) 帧/秒", "Up to \(recorder.longestEdge) px · \(recorder.fps) fps"))
+                    Text(recorder.gif ? L10n.tr("静音 · 最长 60 秒", "Silent · 60s limit")
+                         : L10n.tr("最高 \(recorder.longestEdge) px", "Up to \(recorder.longestEdge) px"))
                 }
+                RecordingFrameRatePicker().labelsHidden().controlSize(.small)
             }.font(.callout).foregroundStyle(.secondary).lineLimit(1).frame(height: 36)
         }.padding(.horizontal, 16)
     }

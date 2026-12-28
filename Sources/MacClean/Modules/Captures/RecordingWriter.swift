@@ -18,6 +18,7 @@ final class RecordingWriter: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     private lazy var context = CIContext(options: [.cacheIntermediates: false])
     private var first: CMTime?
     private var pauseAt: CMTime?
+    private var stopAt: CMTime?
     private var skipped = CMTime.zero
     private var lastVideo = CMTime.invalid
     private var lastAudio = CMTime.invalid
@@ -68,13 +69,21 @@ final class RecordingWriter: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     private var now: CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
 
     func setPaused(_ paused: Bool) {
+        let timestamp = now
         queue.async { [self] in
-            if paused && pauseAt == nil { pauseAt = now }
+            if paused && pauseAt == nil { pauseAt = timestamp }
             else if !paused, let start = pauseAt {
-                if first != nil { skipped = skipped + (now - start) }
+                if first != nil { skipped = skipped + (timestamp - start) }
                 pauseAt = nil
             }
         }
+    }
+
+    // Stop the recording clock at the button press, before ScreenCaptureKit
+    // drains its buffers and tears down the stream.
+    func markStopped() {
+        let timestamp = now
+        queue.async { [self] in stopAt = pauseAt ?? timestamp }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
@@ -87,7 +96,7 @@ final class RecordingWriter: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         guard !closing, pauseAt == nil, sample.isValid, !reportedFailure else { return }
         if writer.status == .failed { fail(); return }
         let pts = sample.presentationTimeStamp
-        guard pts.isNumeric else { return }
+        guard pts.isNumeric, stopAt.map({ pts <= $0 }) ?? true else { return }
         if type == .screen {
             guard let buffer = sample.imageBuffer,
                   let data = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
@@ -159,7 +168,7 @@ final class RecordingWriter: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
                     return
                 }
                 // Static desktops stop producing frames. Hold the final frame through stop.
-                let end = max(lastVideo + CMTime(value: 1, timescale: 60), (pauseAt ?? now) - first - skipped)
+                let end = max(lastVideo + CMTime(value: 1, timescale: 60), (stopAt ?? pauseAt ?? now) - first - skipped)
                 if video.isReadyForMoreMediaData && end > lastVideo + CMTime(value: 1, timescale: 20) {
                     _ = adaptor.append(lastFrame, withPresentationTime: end - CMTime(value: 1, timescale: 60))
                 }
@@ -179,23 +188,83 @@ final class RecordingWriter: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
 enum AnimatedRecording {
     static let limit = 60
 
+    // GIF delays are integral hundredths of a second. Round absolute timestamps,
+    // not each interval, so a 30 fps source doesn't gain or lose time per frame.
+    private struct Frame {
+        let sample: Int
+        let start: Int
+    }
+
+    private static func frames(in asset: AVAsset, track: AVAssetTrack, end: Int) throws -> [Frame] {
+        // ImageIO needs the final frame count up front. Inspect only compressed
+        // samples on this pass. RecordingWriter disables frame reordering.
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { throw CocoaError(.fileReadCorruptFile) }
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadCorruptFile) }
+        var frames: [Frame] = []
+        var index = 0
+        while let sample = output.copyNextSampleBuffer() {
+            // AVAssetReader emits timing-only markers around edit lists.
+            // They have no corresponding pixel buffer on the decoded pass.
+            guard sample.numSamples > 0 else { continue }
+            defer { index += 1 }
+            let seconds = sample.presentationTimeStamp.seconds
+            guard seconds.isFinite, seconds >= 0, seconds < Double(limit) else { continue }
+            let start = frames.isEmpty ? 0 : Int((seconds * 100).rounded())
+            // Many viewers treat a delay of 0 or 1 as 100 ms. Merge a short
+            // interval into the preceding frame, including any short tail.
+            guard start + 2 <= end, start >= (frames.last?.start ?? -2) + 2 else { continue }
+            frames.append(Frame(sample: index, start: start))
+        }
+        guard reader.status == .completed, !frames.isEmpty else {
+            throw reader.error ?? CocoaError(.fileReadCorruptFile)
+        }
+        return frames
+    }
+
     static func convert(_ movie: URL, to url: URL) async throws {
         let asset = AVURLAsset(url: movie)
         let duration = try await asset.load(.duration).seconds
-        guard duration.isFinite, duration > 0 else { throw CocoaError(.fileReadCorruptFile) }
-        let count = max(1, Int(ceil(min(duration, Double(limit)) * 10)))
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.maximumSize = CGSize(width: 960, height: 960)
-        generator.requestedTimeToleranceBefore = .positiveInfinity
-        generator.requestedTimeToleranceAfter = .zero
-        guard let sink = CGImageDestinationCreateWithURL(url as CFURL, "com.compuserve.gif" as CFString, count, nil)
+        guard duration.isFinite, duration > 0, let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let end = max(2, Int((min(duration, Double(limit)) * 100).rounded()))
+        let timeline = try frames(in: asset, track: track, end: end)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { throw CocoaError(.fileReadCorruptFile) }
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadCorruptFile) }
+        defer { if reader.status == .reading { reader.cancelReading() } }
+        guard let sink = CGImageDestinationCreateWithURL(url as CFURL, "com.compuserve.gif" as CFString, timeline.count, nil)
         else { throw CocoaError(.fileWriteUnknown) }
         CGImageDestinationSetProperties(sink, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
-        for index in 0..<count {
-            let frame = try await generator.image(at: CMTime(value: Int64(index), timescale: 10)).image
-            autoreleasepool {
-                CGImageDestinationAddImage(sink, frame,
-                    [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.1]] as CFDictionary)
+        let context = CIContext(options: [.cacheIntermediates: false])
+        var sampleIndex = 0
+        for (index, frame) in timeline.enumerated() {
+            try Task.checkCancellation()
+            let next = index + 1 < timeline.count ? timeline[index + 1].start : end
+            let delay = Double(next - frame.start) / 100
+            try autoreleasepool {
+                while sampleIndex < frame.sample {
+                    guard output.copyNextSampleBuffer() != nil else { throw CocoaError(.fileReadCorruptFile) }
+                    sampleIndex += 1
+                }
+                guard let buffer = output.copyNextSampleBuffer()?.imageBuffer else {
+                    throw reader.error ?? CocoaError(.fileReadCorruptFile)
+                }
+                sampleIndex += 1
+                let source = CIImage(cvPixelBuffer: buffer)
+                guard let image = context.createCGImage(source, from: source.extent) else { throw CocoaError(.fileReadCorruptFile) }
+                CGImageDestinationAddImage(sink, image, [kCGImagePropertyGIFDictionary: [
+                    kCGImagePropertyGIFDelayTime: delay, kCGImagePropertyGIFUnclampedDelayTime: delay
+                ]] as CFDictionary)
             }
         }
         guard CGImageDestinationFinalize(sink) else { throw CocoaError(.fileWriteUnknown) }

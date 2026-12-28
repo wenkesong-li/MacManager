@@ -400,12 +400,19 @@ final class KeepAwake: NSObject {
         panel.makeKeyAndOrderFront(nil)
     }
 
+    var visiblePopover: NSPanel? { popover?.isVisible == true ? popover : nil }
     func closePopover() { popover?.orderOut(nil) }
 }
 
 @MainActor private final class AwakePanel: NSPanel {
     var onDismiss: (() -> Void)?
     override var canBecomeKey: Bool { true }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        ShortcutCenter.shared.handlePanelShortcut(event) || super.performKeyEquivalent(with: event)
+    }
+    override func keyDown(with event: NSEvent) {
+        if !ShortcutCenter.shared.handlePanelShortcut(event) { super.keyDown(with: event) }
+    }
     override func cancelOperation(_ sender: Any?) { orderOut(nil) }
     func resize(_ proposed: CGFloat, in area: CGRect) {
         guard proposed.isFinite, proposed > 0 else { return }
