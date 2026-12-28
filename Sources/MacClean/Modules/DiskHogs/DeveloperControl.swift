@@ -131,7 +131,11 @@ final class DeveloperControl {
             }
             alert.informativeText = "Homebrew · " + brew.formula + "\n" + brew.path + "\n\n" + note
         } else {
-            let details = action == .stop || action == .disableLogin ? current.root.path : local.launchDescription(for: current)
+            guard let details = action == .stop || action == .disableLogin ? current.root.path : local.launchDescription(for: current) else {
+                message = local.lastMessage
+                busy = false
+                return
+            }
             let note: String
             switch action {
             case .enableLogin: note = L10n.tr("下次登录时由 Mac Manager 启动。", "Mac Manager will launch this service at next login.")
@@ -145,7 +149,7 @@ final class DeveloperControl {
         alert.addButton(withTitle: L10n.tr("取消", "Cancel")).keyEquivalent = "\u{1b}"
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { busy = false; return }
-        message = nil
+        message = action.title + " · " + current.name + "…"
         Task {
             if let brew {
                 do {

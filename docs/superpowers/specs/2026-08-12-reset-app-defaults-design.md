@@ -1,4 +1,7 @@
-# Reset an app to defaults (#52)
+# Reset an app to defaults (№52)
+
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 Date: 2026-08-12
 Status: Design (approved for implementation)
@@ -6,7 +9,7 @@ Status: Design (approved for implementation)
 ## Problem
 
 The Uninstaller’s **Reset** button only clears the current selection in the UI
-(`resetSelection()`). Issue #52 asks for a real “fresh-install state” action:
+(`resetSelection()`). Issue №52 asks for a real “fresh-install state” action:
 clear an app’s caches, preferences, and saved state **without** removing the
 `.app` bundle.
 

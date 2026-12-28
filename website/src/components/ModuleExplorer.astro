@@ -1,11 +1,12 @@
 ---
 import AppWindow from './AppWindow.astro';
+import type { Shot } from '../lib/shots';
 
 export interface ExplorerGroup {
   id: string;
   name: string;
-  shot: string;
-  shotAlt: string;
+  shot?: Shot;
+  shotAlt?: string;
   modules: { name: string; summary: string }[];
   href?: string;
   linkLabel?: string;
@@ -50,7 +51,7 @@ const { groups, label } = Astro.props;
         ))}
       </ul>
       {g.href && <a class="more" href={g.href}>{g.linkLabel}</a>}
-      <AppWindow name={g.shot} alt={g.shotAlt} sizes="(min-width: 72rem) 760px, 92vw" class="shot" />
+      {g.shot && <AppWindow name={g.shot} alt={g.shotAlt ?? g.name} sizes="(min-width: 72rem) 760px, 92vw" class="shot" />}
     </section>
   ))}
 </div>
@@ -94,7 +95,7 @@ const { groups, label } = Astro.props;
 <style>
   .explorer {
     display: grid;
-    grid-template-columns: minmax(12rem, 15rem) 1fr;
+    grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
     gap: clamp(1.5rem, 4vw, 3.5rem);
     align-items: start;
   }
@@ -137,6 +138,8 @@ const { groups, label } = Astro.props;
   .name { flex: 1; }
   .count { font-size: 0.85rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
+  [data-group='developer'] { --group: #6253e5; }
+  [data-group='desktop'] { --group: #0098b4; }
   [data-group='cleanup'] { --group: #2fb06f; }
   [data-group='protection'] { --group: #e2523f; }
   [data-group='performance'] { --group: #eba53a; }
@@ -150,7 +153,7 @@ const { groups, label } = Astro.props;
     padding: 0;
     margin: 0 0 1.25rem;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
     gap: 0.9rem 2rem;
   }
   .modules li {
@@ -165,16 +168,22 @@ const { groups, label } = Astro.props;
   .panel :global(.shot) { margin-top: 0.5rem; }
 
   @media (max-width: 52rem) {
-    .explorer { grid-template-columns: 1fr; }
+    .explorer { grid-template-columns: minmax(0, 1fr); }
     .tabs {
       position: static;
       display: flex;
-      overflow-x: auto;
-      gap: 0.4rem;
-      padding-bottom: 0.25rem;
-      scrollbar-width: none;
+      flex-wrap: wrap;
+      gap: 0.25rem;
     }
-    [role='tab'] { width: auto; flex: none; min-height: 2.75rem; }
+    [role='tab'] {
+      width: auto;
+      max-width: 100%;
+      min-height: 2.75rem;
+      gap: 0.55rem;
+      padding: 0.4rem 0.65rem;
+      font-size: 0.95rem;
+      overflow-wrap: anywhere;
+    }
     .count { display: none; }
   }
 </style>

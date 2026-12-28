@@ -1,6 +1,7 @@
 # Automatic Update Checker Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 **Goal:** Detect a newer stable release while the app is open and show a non-nagging modal that points the user to the right update path for how they installed.
 
@@ -208,12 +209,12 @@ Append these methods inside `UpdateSchedulerTests`:
         let a = UpdateScheduler.updateAction(
             isHomebrew: true,
             releaseURL: URL(string: "https://example.com")!,
-            brewCommand: "brew upgrade --cask mac-sai")
-        XCTAssertEqual(a, .brewCommand("brew upgrade --cask mac-sai"))
+            brewCommand: "brew upgrade --cask mac-manager")
+        XCTAssertEqual(a, .brewCommand("brew upgrade --cask mac-manager"))
     }
 
     func testActionForDMGIsOpenRelease() {
-        let url = URL(string: "https://github.com/iliyami/MacSai/releases/tag/v1.13.0")!
+        let url = URL(string: "https://example.org/releases/tag/v1.13.0")!
         let a = UpdateScheduler.updateAction(
             isHomebrew: false, releaseURL: url, brewCommand: "ignored")
         XCTAssertEqual(a, .openRelease(url))
@@ -326,7 +327,7 @@ final class UpdateCoordinator {
         let action = UpdateScheduler.updateAction(
             isHomebrew: UpdateChecker.isHomebrewInstall(),
             releaseURL: url,
-            brewCommand: "brew upgrade --cask mac-sai"
+            brewCommand: "brew upgrade --cask mac-manager"
         )
         pendingUpdate = PendingUpdate(version: version, action: action)
     }
@@ -454,12 +455,12 @@ Replace it with:
             switch pending.action {
             case .brewCommand(let cmd):
                 Text(L10n.tr(
-                    "Mac Sai \(pending.version) 已发布。使用 Homebrew 升级：\n\(cmd)",
-                    "Mac Sai \(pending.version) is available. Upgrade with Homebrew:\n\(cmd)"))
+                    "Mac Manager \(pending.version) 已发布。使用 Homebrew 升级：\n\(cmd)",
+                    "Mac Manager \(pending.version) is available. Upgrade with Homebrew:\n\(cmd)"))
             case .openRelease:
                 Text(L10n.tr(
-                    "Mac Sai \(pending.version) 已发布。",
-                    "Mac Sai \(pending.version) is available."))
+                    "Mac Manager \(pending.version) 已发布。",
+                    "Mac Manager \(pending.version) is available."))
             }
         }
 ```
@@ -621,9 +622,9 @@ Expected: `Version sync OK: 1.13.0`, `Build complete!`, and the full suite passe
 
 Run: `bash scripts/dev-install.sh`
 Then verify:
-- Launch the app. With `lastUpdateCheckDate` unset and a real newer release present, the alert appears ~3s after launch. (To force it during testing, temporarily set the app's `appVersion` lower, or run `defaults delete com.macclean.app lastUpdateCheckDate` and ensure a newer GitHub release exists.)
-- Homebrew install shows "Copy Upgrade Command"; copying puts `brew upgrade --cask mac-sai` on the clipboard. Direct install shows "Download" and opens the release page.
-- "Skip This Version" then relaunch: no popup for that version. `defaults read com.macclean.app skippedUpdateVersion` shows the version.
+- In a test build with an isolated preferences domain and a simulated newer release, leave the last-check date unset. Verify that the alert appears after startup.
+- Homebrew install shows "Copy Upgrade Command"; copying puts `brew upgrade --cask mac-manager` on the clipboard. Direct install shows "Download" and opens the release page.
+- "Skip This Version" then relaunch: no popup for that version. `defaults read com.example.MacManagerTest skippedUpdateVersion` shows the version.
 - Settings shows the "Automatically check for updates" toggle (on) and a "Last checked" line after a check. Turning it off and relaunching: no automatic popup.
 
 - [ ] **Step 4: Commit**

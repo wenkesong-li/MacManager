@@ -2,8 +2,8 @@ import Darwin
 import Foundation
 import MacCleanKit
 
-/// Identifies installations by their actual executable. Discovery never starts a
-/// tool, sources a shell profile, or reads another process's command line.
+/// Discovery never launches installed binaries or sources a shell profile.
+/// Shared JVMs are matched to their main JAR, not just a process name.
 struct DeveloperRuntime: Identifiable, Sendable {
     let name: String
     let version: String?
@@ -93,6 +93,7 @@ struct DeveloperRuntime: Identifiable, Sendable {
                 case "Swift": dirs = ["usr/bin", "bin"]
                 case "Gradle", "Maven": dirs = ["libexec/bin", "bin"]
                 case ".NET": dirs = ["", "bin"]
+                case "MinIO": dirs = ["bin", ""]
                 default: dirs = ["bin", "sbin"]
                 }
                 guard let command = dirs.lazy.compactMap({ match(tool, in: root.appending(path: $0)) }).first,
@@ -122,19 +123,14 @@ struct DeveloperRuntime: Identifiable, Sendable {
                                  running: running.contains(identity), active: true))
             }
         }
-        for candidate in installations where candidate.root.lastPathComponent.lowercased().hasPrefix("nacos") {
+        for candidate in installations {
             if Task.isCancelled { return [] }
             let jar = candidate.root.appending(path: "target/nacos-server.jar")
             let script = candidate.root.appending(path: "bin/startup.sh")
-            guard let fingerprint = Identity(jar), seen.insert(fingerprint).inserted, isExecutable(script) else { continue }
-            // Java is shared by many services. Verify this server's jar, not merely a JVM.
+            guard let fingerprint = Identity(jar), isExecutable(script), seen.insert(fingerprint).inserted else { continue }
             let release = await nacosVersion(jar)
-            let users = await BoundedProcess.run("/usr/sbin/lsof", ["-nP", "-a", "-c", "java", "-Fp", "--", jar.path], timeout: .seconds(2))
-            let inUse = users.succeeded && users.stdoutText.split(whereSeparator: \.isNewline).contains {
-                $0.first == "p" && Int($0.dropFirst()) != nil
-            }
             rows.append(Self(name: "Nacos", version: release, distributionVersion: nil, root: candidate.root, executable: script,
-                             source: candidate.source, isService: true, running: inUse, active: false))
+                             source: candidate.source, isService: true, running: nacosRunning(at: candidate.root), active: false))
         }
         // Keep related versions adjacent, and frequently used runtimes above
         // the fold even on machines with many Java and Maven installations.
@@ -159,11 +155,45 @@ struct DeveloperRuntime: Identifiable, Sendable {
               (1...65_536).contains(size) else { return nil }
         let manifest = await BoundedProcess.run("/usr/bin/unzip", ["-p", jar.path, member], timeout: .seconds(2))
         guard manifest.succeeded, manifest.stdoutData.count == size else { return nil }
-        return field("Implementation-Version:", in: manifest.stdoutText)
+        let contents = manifest.stdoutText
+        let title = field("Implementation-Title:", in: contents)
+        let fallback = title?.lowercased().contains("nacos") == true
+            ? title?.split(separator: " ").last.map(String.init) : nil
+        guard let version = field("Implementation-Version:", in: contents) ?? fallback, version.count < 96,
+              version.range(of: #"^[0-9]+(?:[.][0-9]+)+(?:[-+._][A-Za-z0-9._-]+)?$"#, options: .regularExpression) != nil else { return nil }
+        return version
     }
 
     private static func processes() -> Set<Identity> {
-        var result: Set<Identity> = []
+        var result = Set<Identity>()
+        _ = anyProcess { pid, binary in
+            if binary.lastPathComponent == "minio", serviceArgument(pid, java: false) != .server { return false }
+            if let identity = Identity(binary) { result.insert(identity) }
+            return false
+        }
+        return result
+    }
+
+    /// FlyEnv launches a relative target/nacos-server.jar after changing
+    /// directory. A foreground launch can instead supply an absolute JAR path.
+    static func nacosRunning(at root: URL) -> Bool {
+        guard let target = Identity(root.appending(path: "target/nacos-server.jar")) else { return false }
+        return anyProcess { pid, binary in
+            guard binary.lastPathComponent == "java", case .jar(let argument) = serviceArgument(pid, java: true) else { return false }
+            if argument.hasPrefix("/") { return Identity(URL(filePath: argument)) == target }
+            var paths = proc_vnodepathinfo()
+            let size = Int32(MemoryLayout.size(ofValue: paths))
+            guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &paths, size) == size else { return false }
+            let path = withUnsafeBytes(of: &paths.pvi_cdir.vip_path) {
+                String(bytes: $0.prefix { $0 != 0 }, encoding: .utf8)
+            }
+            guard let path, path.hasPrefix("/") else { return false }
+            let cwd = URL(filePath: path, directoryHint: .isDirectory)
+            return Identity(URL(filePath: argument, relativeTo: cwd)) == target
+        }
+    }
+
+    private static func anyProcess(_ matches: (pid_t, URL) -> Bool) -> Bool {
         let count = max(512, Int(proc_listallpids(nil, 0)) + 128)
         var pids = [pid_t](repeating: 0, count: count)
         let n = proc_listallpids(&pids, Int32(count * MemoryLayout<pid_t>.stride))
@@ -173,9 +203,62 @@ struct DeveloperRuntime: Identifiable, Sendable {
             let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
             guard length > 0, let path = buffer.withUnsafeBufferPointer({ String(validatingCString: $0.baseAddress!) }),
                   path.hasPrefix("/") else { continue }
-            if let identity = Identity(URL(filePath: path)) { result.insert(identity) }
+            if matches(pid, URL(filePath: path)) { return true }
         }
-        return result
+        return false
+    }
+
+    private enum ServiceArgument: Equatable { case jar(String), server }
+
+    /// Inspect only this user's java/minio process. KERN_PROCARGS2 contains
+    /// NUL-delimited argv and an environment. Never convert the buffer to
+    /// text, traverse past argc, or retain options, environment or secrets.
+    private static func serviceArgument(_ pid: pid_t, java: Bool) -> ServiceArgument? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout.size(ofValue: info))
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+              info.pbi_uid == geteuid(), info.pbi_ruid == getuid() else { return nil }
+        var query = [CTL_KERN, KERN_PROCARGS2, pid]
+        let capacity = min(1_048_576, max(0, sysconf(_SC_ARG_MAX)))
+        guard capacity > MemoryLayout<Int32>.size else { return nil }
+        let raw = UnsafeMutableRawBufferPointer.allocate(byteCount: capacity, alignment: MemoryLayout<Int32>.alignment)
+        defer {
+            _ = memset_s(raw.baseAddress, capacity, 0, capacity)
+            raw.deallocate()
+        }
+        var length = capacity
+        guard sysctl(&query, 3, raw.baseAddress, &length, nil, 0) == 0,
+              length > MemoryLayout<Int32>.size, length <= capacity else { return nil }
+        let argc = Int(raw.load(as: Int32.self))
+        guard argc >= 2, argc <= length,
+              let end = raw[MemoryLayout<Int32>.size..<length].firstIndex(of: 0) else { return nil }
+        var index = end
+        while index < length, raw[index] == 0 { index += 1 }
+        var skipValue = false
+        var expectJar = false
+        for number in 0..<argc {
+            guard index < length, let terminator = raw[index..<length].firstIndex(of: 0) else { return nil }
+            let token = raw[index..<terminator]
+            index = terminator + 1
+            if number == 0 || skipValue { skipValue = false; continue }
+            if expectJar {
+                let name = "nacos-server.jar"
+                guard token.elementsEqual(name.utf8) || token.suffix(name.utf8.count + 1).elementsEqual(("/" + name).utf8),
+                      let path = String(bytes: token, encoding: .utf8) else { return nil }
+                return .jar(path)
+            }
+            if !java, token.elementsEqual("server".utf8) { return .server }
+            // Stop at an unrelated main class, another JAR or a non-server
+            // subcommand. A later "-jar" may be application data.
+            guard token.first == 45 else { return nil }
+            if java, token.elementsEqual("-jar".utf8) { expectJar = true; continue }
+            let options = java ? ["-cp", "-classpath", "--class-path", "-p", "--module-path", "--upgrade-module-path",
+                                  "--add-opens", "--add-exports", "--add-reads", "--add-modules", "--limit-modules",
+                                  "--patch-module", "--enable-native-access"] : ["--config-dir", "--certs-dir", "-C", "-S"]
+            skipValue = options.contains { token.elementsEqual($0.utf8) }
+            if java, token.elementsEqual("-m".utf8) || token.starts(with: "--module=".utf8) { return nil }
+        }
+        return nil
     }
 
     private static func match(_ tool: Tool, in directory: URL) -> URL? {
@@ -229,7 +312,7 @@ struct DeveloperRuntime: Identifiable, Sendable {
                 add(child)
                 let name = child.lastPathComponent.lowercased()
                 if ["maven", "gradle", "jdk", "java", "mysql", "redis", "node", "nodejs", "go",
-                    "python", "rust", "postgresql", "php", "nginx"].contains(name) {
+                    "python", "rust", "postgresql", "php", "nginx", "nacos", "minio"].contains(name) {
                     for release in children(child).prefix(96) where release.lastPathComponent.contains(where: \.isNumber) {
                         add(release)
                     }

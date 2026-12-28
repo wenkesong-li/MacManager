@@ -97,7 +97,7 @@ final class AppPermissionsClientTests: XCTestCase {
         for banned in ["Revoke", "revoke", "撤销", "отозвать", "отзыв"] {
             XCTAssertFalse(
                 src.contains(banned),
-                "AppPermissionsView still promises \(banned); Iliya asked for a read-only overview"
+                "AppPermissionsView still promises \(banned). This is a read-only overview."
             )
         }
         XCTAssertTrue(

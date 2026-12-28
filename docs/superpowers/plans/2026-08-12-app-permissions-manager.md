@@ -1,8 +1,9 @@
-# App Permissions Manager (#49) Implementation Plan
+# App Permissions Manager (№49) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
-**Goal:** Protection module that lists the five TCC categories from issue #49, shows granted apps when `TCC.db` is readable, and always deep-links revoke to System Settings.
+**Goal:** Protection module that lists the five TCC categories from issue №49, shows granted apps when `TCC.db` is readable, and always deep-links revoke to System Settings.
 
 **Architecture:** Pure mapping/URL/parser in MacCleanKit. GRDB + `NSWorkspace` injected in MacClean. SwiftUI list like Saved Wi-Fi, not a ScanModule.
 
@@ -291,7 +292,7 @@ Expected: PASS
 ```bash
 git add Sources/MacCleanKit/AppPermissions.swift Tests/MacCleanKitTests/AppPermissionsTests.swift
 git commit -m "$(cat <<'EOF'
-Fix #49: add TCC permission parser and Settings URL builder
+Fix №49: add TCC permission parser and Settings URL builder
 
 Map camera/mic/FDA/screen/automation rows in Kit so listing stays testable without opening the live TCC database.
 EOF
@@ -524,7 +525,7 @@ Expected: PASS
 ```bash
 git add Sources/MacClean/Modules/AppPermissions/AppPermissionsClient.swift Tests/MacCleanTests/AppPermissionsClientTests.swift
 git commit -m "$(cat <<'EOF'
-Fix #49: read TCC grants through an injected client
+Fix №49: read TCC grants through an injected client
 
 List camera/mic from the user DB and FDA/screen from the system DB without writing either file. Permission errors become the Full Disk Access empty state.
 EOF
@@ -556,7 +557,7 @@ XCTAssertEqual(SidebarItem.appPermissions.deepLinkID, "app-permissions")
 XCTAssertEqual(SidebarItem(deepLinkID: "app-permissions"), .appPermissions)
 ```
 
-In `KeyboardShortcutRoutingTests.testShortcutDigitsMapFirstNineModulesExcludingSettings` replace the Wi-Fi-only assertion if this branch is from `main` without #50:
+In `KeyboardShortcutRoutingTests.testShortcutDigitsMapFirstNineModulesExcludingSettings` replace the Wi-Fi-only assertion if this branch is from `main` without №50:
 
 ```swift
 XCTAssertEqual(SidebarItem.item(forShortcutDigit: 7), .appPermissions)
@@ -623,7 +624,7 @@ git add Sources/MacClean/Views/Sidebar/SidebarView.swift \
   Tests/MacCleanTests/DeepLinkRoutingTests.swift \
   Tests/MacCleanTests/KeyboardShortcutRoutingTests.swift
 git commit -m "$(cat <<'EOF'
-Fix #49: add App Permissions module under Protection
+Fix №49: add App Permissions module under Protection
 
 Show the five privacy categories and deep-link each one to System Settings. List granted apps when TCC is readable; otherwise keep the Open Settings path and the Full Disk Access prompt.
 EOF
@@ -642,10 +643,10 @@ Confirm the PR includes: five categories, Settings URLs matching `PermissionMana
 
 - Protection → App Permissions → five sections visible without FDA.
 - Each Open Settings lands on the matching Privacy pane (or Privacy & Security if the fragment is ignored on that OS).
-- With FDA granted to Mac Sai: camera/mic (and FDA/screen if the system DB is readable) show real bundle ids.
-- ⌘R reloads. `macclean://module/app-permissions` selects the module.
+- With FDA granted to Mac Manager: camera/mic (and FDA/screen if the system DB is readable) show real bundle ids.
+- ⌘R reloads. `macmanager://module/app-permissions` selects the module.
 
-- [ ] **Step 3: Open PR** (`gh pr create --repo iliyami/MacSai`) using CONTRIBUTING sections Summary / Changes / Test Plan / Checklist. `Fixes #49`. No Cursor mention. Note the ⌘7–⌘9 shift.
+The original proposal tracked the ⌘7–⌘9 shortcut changes under archived item 49.
 
 ---
 
@@ -656,11 +657,11 @@ Confirm the PR includes: five categories, Settings URLs matching `PermissionMana
 | macOS 26 blocks `TCC.db` even with FDA | No per-app list | Category hub + Settings links still ship |
 | Settings URL fragments drift | Opens wrong pane | Same scheme as existing `PermissionManager`; FDA URL already in production |
 | Schema without `auth_value` | Read fails | Platform is macOS 14+; fallback SQL without `indirect_object_identifier` only |
-| Merge conflict with #132 (Wi-Fi) | Sidebar order | Independent PR from `main`; insert App Permissions after Privacy |
+| Merge conflict with №132 (Wi-Fi) | Sidebar order | Independent PR from `main`; insert App Permissions after Privacy |
 
 ## Checkpoint: Complete
 
 - [ ] Kit tests pass without touching live TCC
 - [ ] Client tests never call `NSWorkspace` / GRDB in the injected path
 - [ ] `swift test` 0 failures
-- [ ] PR focused on #49 only
+- [ ] PR focused on №49 only

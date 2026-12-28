@@ -1,10 +1,8 @@
-/**
- * The app's modules, grouped the way its sidebar groups them. Copy here must
- * stay true to the app; README.md "Features in detail" is the source.
- */
+// Group tools in the same order as the app's sidebar.
 
-export type GroupId = 'cleanup' | 'protection' | 'performance' | 'applications' | 'files';
+export type GroupId = 'developer' | 'desktop' | 'cleanup' | 'protection' | 'performance' | 'applications' | 'files';
 export type PageSlug =
+  | 'desktop-tools'
   | 'system-junk'
   | 'developer-cleanup'
   | 'malware-scanner'
@@ -23,6 +21,8 @@ export interface Module {
 }
 
 export const GROUPS: { id: GroupId; name: string }[] = [
+  { id: 'developer', name: 'Developer' },
+  { id: 'desktop', name: 'Desktop tools' },
   { id: 'cleanup', name: 'Cleanup' },
   { id: 'protection', name: 'Protection' },
   { id: 'performance', name: 'Performance' },
@@ -31,6 +31,24 @@ export const GROUPS: { id: GroupId; name: string }[] = [
 ];
 
 export const MODULES: Module[] = [
+  { id: 'environment', name: 'Environment Control', group: 'developer', page: 'developer-cleanup',
+    summary: 'Check versions and paths, launch apps and manage services at login. MinIO and Nacos require Mac Manager 1.38.23 or later.' },
+  { id: 'skills', name: 'Skills', group: 'developer', page: 'developer-cleanup',
+    summary: 'Inspect local skills, check for updates and review which ones to install from GitHub.' },
+  { id: 'builds', name: 'AI Cache & Builds', group: 'developer', page: 'developer-cleanup',
+    summary: 'Review build folders and old installers, keeping the newest version of each package.' },
+  { id: 'capture', name: 'Capture & Record', group: 'desktop', page: 'desktop-tools',
+    summary: 'Select an area, annotate a screenshot, extract text or start recording after a countdown.' },
+  { id: 'awake', name: 'Keep Awake', group: 'desktop', page: 'desktop-tools',
+    summary: 'Set a timer from the coffee cup in the menu bar.' },
+  { id: 'menu', name: 'Menu Bar & Dock', group: 'desktop', page: 'desktop-tools',
+    summary: 'Choose metrics and reorder shortcuts on the M panel.' },
+  { id: 'clipboard', name: 'Clipboard', group: 'desktop', page: 'desktop-tools',
+    summary: 'Enable clipboard history and paste plain text or a previous item.' },
+  { id: 'finder', name: 'Finder tools', group: 'desktop', page: 'desktop-tools',
+    summary: 'Browse files in a separate window and add context menu actions in Finder.' },
+  { id: 'archive', name: 'Archives', group: 'desktop', page: 'desktop-tools',
+    summary: 'Pack and extract files or protect a ZIP archive with a password.' },
   { id: 'smart-scan', name: 'Smart Scan', group: 'cleanup', page: 'system-junk',
     summary: 'One click runs cleanup, protection and performance checks together, then shows what each one freed.' },
   { id: 'system-junk', name: 'System Junk', group: 'cleanup', page: 'system-junk',
@@ -41,8 +59,8 @@ export const MODULES: Module[] = [
     summary: 'Empties the Trash everywhere, external drives included.' },
   { id: 'project-junk', name: 'Project Junk', group: 'cleanup', page: 'developer-cleanup',
     summary: 'Finds node_modules, target, build, virtualenvs and other folders your projects can rebuild.' },
-  { id: 'disk-hogs', name: 'Disk Hogs', group: 'cleanup', page: 'developer-cleanup',
-    summary: 'Shows what Docker and Xcode simulators take, and prunes what is safe to prune.' },
+  { id: 'disk-hogs', name: 'Developer tools', group: 'developer', page: 'developer-cleanup',
+    summary: 'Find installed tools, their versions, package paths and cache sizes.' },
   { id: 'clean-history', name: 'Clean History', group: 'cleanup', page: 'system-junk',
     summary: 'Lists your recent cleans and puts a whole clean back from the Trash in one click.' },
 
@@ -69,7 +87,7 @@ export const MODULES: Module[] = [
   { id: 'extensions', name: 'Extensions', group: 'applications', page: 'uninstaller',
     summary: 'Reviews preference panes, internet plug-ins and Safari extensions.' },
   { id: 'updater', name: 'Updater', group: 'applications', page: 'uninstaller',
-    summary: 'Checks your other apps for updates through their own update feeds, sending nothing about you.' },
+    summary: 'Check for app updates using publisher feeds, Homebrew and App Store lookups.' },
 
   { id: 'space-lens', name: 'Space Lens', group: 'files', page: 'disk-space',
     summary: 'A map of your disk you can click into, so the biggest folders stand out at once.' },

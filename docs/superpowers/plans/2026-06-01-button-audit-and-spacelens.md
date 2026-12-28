@@ -1,18 +1,19 @@
 # Button Audit + SpaceLens UX Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 **Goal:** Wire up every dead/missing button found in a full-project audit, make the menu-bar tips deep-link to the right module, document the malware list, then give Smart Scan a real cleanup flow and fix SpaceLens (main-thread freeze + no zoom-out).
 
 **Architecture:** Two PRs. **PR 1** is bug-fix-grade button wiring + a static regression guard so empty button actions can never ship again (patch bump → 1.6.2). **PR 2** is two real features — Smart Scan cleanup and SpaceLens — that need new logic and off-main-thread work (minor bump → 1.7.0). Both stay ≤ 1.7.x.
 
-**Tech Stack:** Swift 6, SwiftUI + AppKit, XCTest, actors for off-main work, `CleanActions`/`CleaningEngine` for deletion, a `macclean://` URL scheme for deep links, the existing XPC privileged helper for root maintenance commands.
+**Tech Stack:** Swift 6, SwiftUI + AppKit, XCTest, actors for off-main work, `CleanActions`/`CleaningEngine` for deletion, a `macmanager://` URL scheme for deep links, the existing XPC privileged helper for root maintenance commands.
 
-**GitHub issues:** #31 (SpaceLens freeze), #32 (Updater button), #33 (Uninstaller Reset), #34 (Launch Agent toggle), #35 (menu-bar deep-link), #36 (Free Up RAM), #37 (Smart Scan Clean), #38 (SpaceLens zoom-out), #39 (malware docs). **Deferred:** #40 (full verified in-place app install — future, own PR, 1.8.0).
+**GitHub issues:** №31 (SpaceLens freeze), №32 (Updater button), №33 (Uninstaller Reset), №34 (Launch Agent toggle), №35 (menu-bar deep-link), №36 (Free Up RAM), №37 (Smart Scan Clean), №38 (SpaceLens zoom-out), №39 (malware docs). **Deferred:** №40 (full verified in-place app install — future, own PR, 1.8.0).
 
 **Final step (user-requested):** after both PRs' work is implemented, do a thorough self-review for conflicts — `git fetch`, check each branch rebases cleanly on `main`, no overlapping edits between PR1/PR2 left uncoordinated, and the full suite is green.
 
-**Version sequencing:** assumes PR #30 (Trash fix, 1.6.1) merges first. PR 1 → 1.6.2, PR 2 → 1.7.0. Every code change bumps `VERSION` **and** `Sources/MacCleanKit/Constants.swift` `appVersion` together (CI guard: `scripts/check-version-sync.sh`).
+**Version sequencing:** assumes PR №30 (Trash fix, 1.6.1) merges first. PR 1 → 1.6.2, PR 2 → 1.7.0. Every code change bumps `VERSION` **and** `Sources/MacCleanKit/Constants.swift` `appVersion` together (CI guard: `scripts/check-version-sync.sh`).
 
 **Local CI gate before every push (project rule):**
 ```bash
@@ -25,7 +26,7 @@ bash scripts/check-version-sync.sh && swift build && swift test
 
 Branch off `origin/main`: `fix/wire-dead-buttons`.
 
-Closes #32, #33, #34, #35, #36, #39.
+Closes №32, №33, №34, №35, №36, №39.
 
 ---
 
@@ -43,7 +44,7 @@ import XCTest
 import Foundation
 
 /// Guard against shipping a `Button("Label") {}` whose action is empty —
-/// the exact class of bug behind issues #32 (Updater) and #33 (Uninstaller),
+/// the exact class of bug behind issues №32 (Updater) and №33 (Uninstaller),
 /// where a button rendered fine but did nothing. Mirrors the approach of
 /// `CleanIsNotDryRunRegressionTests`: scan the view source, fail on offenders.
 final class NoEmptyButtonActionsTests: XCTestCase {
@@ -92,9 +93,9 @@ git commit -m "Add regression guard: no empty Button actions in views"
 
 ---
 
-### Task 2: Updater "Update" button — route by source (MAS → App Store, Sparkle → download + reveal) (#32)
+### Task 2: Updater "Update" button — route by source (MAS → App Store, Sparkle → download + reveal) (№32)
 
-Match what dedicated updater apps do, scoped to fit ≤1.7.x: **Mac App Store** apps open the App Store updates page; **Sparkle** apps download the appcast's installer (DMG/ZIP) into `~/Downloads` and reveal it in Finder so the user drops it in. Full verified in-place install (download → verify EdDSA sig → replace `.app`) is deferred to **#40**. The route decision is a pure, testable function.
+Match what dedicated updater apps do, scoped to fit ≤1.7.x: **Mac App Store** apps open the App Store updates page; **Sparkle** apps download the appcast's installer (DMG/ZIP) into `~/Downloads` and reveal it in Finder so the user drops it in. Full verified in-place install (download → verify EdDSA sig → replace `.app`) is deferred to **№40**. The route decision is a pure, testable function.
 
 **Files:**
 - Modify: `Sources/MacCleanKit/AppcastParser.swift` (also capture the `<enclosure url=…>` download URL)
@@ -293,7 +294,7 @@ In `UpdaterView.swift`, replace line 71:
                             Button("Update") { UpdaterActions.perform(update) }
 ```
 
-> UX note (acceptable for this scope): the download has no inline progress yet — a spinner/disabled state during download is a nice follow-up but not required for #32.
+> UX note (acceptable for this scope): the download has no inline progress yet — a spinner/disabled state during download is a nice follow-up but not required for №32.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -304,12 +305,12 @@ Run: `swift test --filter "NoEmptyButtonActionsTests"` → UpdaterView no longer
 
 ```bash
 git add Sources/MacCleanKit/AppcastParser.swift Sources/MacClean/Modules/Updater/UpdaterModule.swift Sources/MacClean/Views/Applications/UpdaterView.swift Tests/MacCleanKitTests/AppcastParserEnclosureTests.swift Tests/MacCleanTests/UpdaterRouteTests.swift
-git commit -m "Updater: route Update by source — App Store vs Sparkle download (#32)"
+git commit -m "Updater: route Update by source — App Store vs Sparkle download (№32)"
 ```
 
 ---
 
-### Task 3: Uninstaller "Reset" button — clear selection (#33)
+### Task 3: Uninstaller "Reset" button — clear selection (№33)
 
 "Reset" sits next to "Uninstall" in the app-detail view; it should drop the selected app and return to the list.
 
@@ -346,12 +347,12 @@ Expected: PASS — no offenders remain.
 
 ```bash
 git add Sources/MacClean/Views/Applications/UninstallerView.swift
-git commit -m "Uninstaller: wire Reset button to clear app selection (#33)"
+git commit -m "Uninstaller: wire Reset button to clear app selection (№33)"
 ```
 
 ---
 
-### Task 4: Launch Agents enable/disable toggle (#34)
+### Task 4: Launch Agents enable/disable toggle (№34)
 
 Add a toggle so users can disable e.g. "Zoom at login". `LaunchAgentsManager` gets a `toggleAgent` mirroring `LoginItemsManager.toggleItem` (flip the plist `Disabled` key). User agents only — system agents are read-only here (need root) and stay non-interactive.
 
@@ -454,21 +455,21 @@ Run: `swift test --filter "LaunchAgentsManagerTests"` → PASS
 
 ```bash
 git add Sources/MacClean/Modules/Optimization/OptimizationModule.swift Sources/MacClean/Views/Performance/OptimizationView.swift Tests/MacCleanTests/LaunchAgentsManagerTests.swift
-git commit -m "Optimization: add enable/disable toggle for user launch agents (#34)"
+git commit -m "Optimization: add enable/disable toggle for user launch agents (№34)"
 ```
 
 ---
 
-### Task 5: Menu-bar tip CTAs deep-link to the right module (#35)
+### Task 5: Menu-bar tip CTAs deep-link to the right module (№35)
 
-Register a `macclean://module/<id>` URL scheme. Menu-bar CTAs open the deep link; the main app routes the sidebar. Pure mapping is unit-tested; the wiring is thin.
+Register a `macmanager://module/<id>` URL scheme. Menu-bar CTAs open the deep link; the main app routes the sidebar. Pure mapping is unit-tested; the wiring is thin.
 
 **Files:**
 - Modify: `Sources/MacClean/Views/Sidebar/SidebarView.swift` (add `deepLinkID` + `init?(deepLinkID:)` to `SidebarItem`)
 - Modify: `Sources/MacClean/App/MacCleanApp.swift` (`.onOpenURL` handler)
 - Modify: `Sources/MacCleanMenu/SystemStats/TipsEngine.swift` (`Tip.targetModuleID`, `TipAction.open(moduleID:)`)
 - Modify: `Sources/MacCleanMenu/MacCleanMenuApp.swift:296` (call `TipAction.open(moduleID: tip.targetModuleID)`)
-- Info.plist for the app target: register `CFBundleURLTypes` scheme `macclean` (see Step 3 note)
+- Info.plist for the app target: register `CFBundleURLTypes` scheme `macmanager` (see Step 3 note)
 - Test: `Tests/MacCleanTests/DeepLinkRoutingTests.swift` (create), `Tests/MacCleanKitTests/TipTargetModuleTests.swift` (create)
 
 - [ ] **Step 1: Write the failing tests**
@@ -518,7 +519,7 @@ Expected: FAIL — `deepLinkID`, `SidebarItem(deepLinkID:)`, `MenuTipRouting` un
 In `SidebarView.swift`, add to `SidebarItem`:
 
 ```swift
-    /// Stable slug used in `macclean://module/<id>` deep links.
+    /// Stable slug used in `macmanager://module/<id>` deep links.
     var deepLinkID: String {
         switch self {
         case .smartScan: "smart-scan"
@@ -550,7 +551,7 @@ In `MacCleanApp.swift`, on the top-level window content view, add:
 
 ```swift
         .onOpenURL { url in
-            guard url.scheme == "macclean", url.host == "module",
+            guard url.scheme == "macmanager", url.host == "module",
                   let id = url.pathComponents.last,
                   let item = SidebarItem(deepLinkID: id) else { return }
             appState.selectedSidebarItem = item
@@ -575,7 +576,7 @@ public enum MenuTipRouting {
 public extension TipAction {
     @MainActor
     static func open(moduleID: String?) {
-        guard let moduleID, let url = URL(string: "macclean://module/\(moduleID)") else {
+        guard let moduleID, let url = URL(string: "macmanager://module/\(moduleID)") else {
             open()   // fallback: just foreground the app
             return
         }
@@ -596,8 +597,8 @@ Register the scheme in the **app target's** `Info.plist` (the file the app bundl
 <key>CFBundleURLTypes</key>
 <array>
   <dict>
-    <key>CFBundleURLName</key><string>com.macclean.deeplink</string>
-    <key>CFBundleURLSchemes</key><array><string>macclean</string></array>
+    <key>CFBundleURLName</key><string>com.wenkesongli.MacManager.deeplink</string>
+    <key>CFBundleURLSchemes</key><array><string>macmanager</string></array>
   </dict>
 </array>
 ```
@@ -610,14 +611,14 @@ Run: `swift test --filter "DeepLinkRoutingTests"` and `swift test --filter "TipT
 
 ```bash
 git add Sources/MacClean/Views/Sidebar/SidebarView.swift Sources/MacClean/App/MacCleanApp.swift Sources/MacCleanMenu/SystemStats/TipsEngine.swift Sources/MacCleanMenu/MacCleanMenuApp.swift Tests/MacCleanTests/DeepLinkRoutingTests.swift Tests/MacCleanKitTests/TipTargetModuleTests.swift
-git commit -m "Menu bar: deep-link tip CTAs to their module via macclean:// scheme (#35)"
+git commit -m "Menu bar: deep-link tip CTAs to their module via macmanager:// scheme (№35)"
 ```
 
 > Manual verification (not unit-testable): run the menu bar app, click "Free Up Space" → main app opens on System Junk; click "Empty Trash" → opens on Trash Bins; the X still dismisses for 30 days.
 
 ---
 
-### Task 6: Maintenance "Free Up RAM" — route root commands through the helper + honest failure (#36)
+### Task 6: Maintenance "Free Up RAM" — route root commands through the helper + honest failure (№36)
 
 `purge` (`/usr/bin/purge`) needs root, so `Process` exits non-zero → `.failed` → a red `xmark.circle.fill` that looks like a tappable close button but is only a status icon. Classify root-requiring tasks, route them through the existing XPC helper, and surface the real error text so the status is no longer a mystery.
 
@@ -656,7 +657,7 @@ In `MaintenanceTask.swift`:
     /// True for tasks whose command needs root (purge, periodic, …).
     /// `MaintenanceExecutor` routes these through the privileged XPC
     /// helper instead of a plain `Process` (which would exit non-zero
-    /// and surface a misleading red status icon — issue #36).
+    /// and surface a misleading red status icon — issue №36).
     public var requiresPrivilegedHelper: Bool {
         switch self {
         case .freeUpRAM, .runMaintenanceScripts, .repairDiskPermissions,
@@ -723,14 +724,14 @@ Run: `swift test --filter "MaintenanceTaskPrivilegeTests"` → PASS
 
 ```bash
 git add Sources/MacCleanKit/MaintenanceTask.swift Sources/MacClean/Modules/Maintenance/MaintenanceModule.swift Sources/MacClean/Views/Performance/MaintenanceView.swift Tests/MacCleanKitTests/MaintenanceTaskPrivilegeTests.swift
-git commit -m "Maintenance: run root tasks via helper, surface real errors (#36)"
+git commit -m "Maintenance: run root tasks via helper, surface real errors (№36)"
 ```
 
 > Manual verification: run "Free Up RAM" → succeeds (or shows a clear admin-access message); the failed-state icon is plainly a status indicator, not a dead button.
 
 ---
 
-### Task 7: Document the malware detection list (#39)
+### Task 7: Document the malware detection list (№39)
 
 Docs-only — no test (the skill allows this for pure documentation). Explain the curated/heuristic scope and invite contribution.
 
@@ -765,7 +766,7 @@ Expected: clean.
 
 ```bash
 git add Sources/MacClean/Modules/Malware/MalwareModule.swift Sources/MacCleanKit/MalwareSignatures.swift
-git commit -m "Malware: document the curated/heuristic detection scope (#39)"
+git commit -m "Malware: document the curated/heuristic detection scope (№39)"
 ```
 
 ---
@@ -790,10 +791,10 @@ Expected: version sync OK; build clean; all tests pass.
 
 ```bash
 git add VERSION Sources/MacCleanKit/Constants.swift
-git commit -m "Bump 1.6.1 -> 1.6.2: wire dead buttons + menu-bar deep-links (#32 #33 #34 #35 #36 #39)"
+git commit -m "Bump 1.6.1 -> 1.6.2: wire dead buttons + menu-bar deep-links (№32 №33 №34 №35 №36 №39)"
 git push -u origin fix/wire-dead-buttons
 gh pr create --base main --title "Wire up dead buttons + menu-bar deep-links + malware docs (1.6.2)" \
-  --body "Closes #32, #33, #34, #35, #36, #39. See docs/superpowers/plans/2026-06-01-button-audit-and-spacelens.md."
+  --body "Closes №32, №33, №34, №35, №36, №39. See docs/superpowers/plans/2026-06-01-button-audit-and-spacelens.md."
 ```
 
 ---
@@ -802,11 +803,11 @@ gh pr create --base main --title "Wire up dead buttons + menu-bar deep-links + m
 
 Branch off `origin/main` (after PR 1 merges): `feat/smartscan-spacelens`.
 
-Closes #31, #37, #38.
+Closes №31, №37, №38.
 
 ---
 
-### Task 9: SpaceLens — move the tree walk off the main thread (#31)
+### Task 9: SpaceLens — move the tree walk off the main thread (№31)
 
 `scanWithSizeAggregation` is a `nonisolated` synchronous walk; called inside the View's `@MainActor` `Task`, it freezes the UI. Make it actor-isolated `async` so it runs on the `FileTreeScanner` actor's executor (off main), and add progress + Cancel in the view.
 
@@ -886,14 +887,14 @@ Run: `swift test` (full) → no regressions in existing scanner tests.
 
 ```bash
 git add Sources/MacClean/Core/Scanner/FileTreeScanner.swift Sources/MacClean/Views/Files/SpaceLensView.swift Tests/MacCleanTests/FileTreeScannerAggregationTests.swift
-git commit -m "SpaceLens: run tree aggregation off the main thread + Cancel (#31)"
+git commit -m "SpaceLens: run tree aggregation off the main thread + Cancel (№31)"
 ```
 
 > Manual verification: scan a large folder — the window stays responsive (no beachball) and Cancel works.
 
 ---
 
-### Task 10: SpaceLens — explicit zoom-out / up / home controls (#38)
+### Task 10: SpaceLens — explicit zoom-out / up / home controls (№38)
 
 Drilling into a folder is "zoom in"; today only the breadcrumb row gets you back. Extract navigation into a pure, testable model and add explicit **Up** and **Home** buttons.
 
@@ -1013,12 +1014,12 @@ Run: `swift test --filter "SpaceLensNavigationTests"` → PASS
 
 ```bash
 git add Sources/MacClean/Views/Files/SpaceLensNavigation.swift Sources/MacClean/Views/Files/SpaceLensView.swift Tests/MacCleanTests/SpaceLensNavigationTests.swift
-git commit -m "SpaceLens: add Up/Home zoom-out controls (#38)"
+git commit -m "SpaceLens: add Up/Home zoom-out controls (№38)"
 ```
 
 ---
 
-### Task 11: Smart Scan — real cleanup flow with selection, confirm, and Trash messaging (#37)
+### Task 11: Smart Scan — real cleanup flow with selection, confirm, and Trash messaging (№37)
 
 Replace the `runCleanup()` stub. The results screen lists what was found with mark/unmark, the user confirms, items move to the Trash via `CleanActions`, and the done screen explains they're recoverable in the Trash and Trash Bins can erase them permanently. Aggregation is extracted to a pure, testable helper.
 
@@ -1148,7 +1149,7 @@ In `SmartScanView.swift`:
                 .multilineTextAlignment(.center).frame(maxWidth: 420)
 ```
 
-> Note: `.trashBins` items found by Smart Scan are routed to permanent deletion by `CleanActions` already (PR #30); the "recover from Trash" copy applies to the recoverable categories, which is the common case. Keep the copy accurate and short.
+> Note: `.trashBins` items found by Smart Scan are routed to permanent deletion by `CleanActions` already (PR №30); the "recover from Trash" copy applies to the recoverable categories, which is the common case. Keep the copy accurate and short.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -1159,7 +1160,7 @@ Run: `swift test --filter "CleanActionsTests"` → still green (the production d
 
 ```bash
 git add Sources/MacClean/Views/SmartScan/SmartScanCleanup.swift Sources/MacClean/Views/SmartScan/SmartScanView.swift Tests/MacCleanTests/SmartScanCleanupTests.swift
-git commit -m "Smart Scan: real cleanup with selection, confirm, Trash messaging (#37)"
+git commit -m "Smart Scan: real cleanup with selection, confirm, Trash messaging (№37)"
 ```
 
 > Manual verification: scan, uncheck a couple items, Clean → confirm → files actually move to Trash; done screen points to Trash Bins.
@@ -1183,17 +1184,17 @@ bash scripts/check-version-sync.sh && swift build && swift test
 
 ```bash
 git add VERSION Sources/MacCleanKit/Constants.swift
-git commit -m "Bump 1.6.2 -> 1.7.0: Smart Scan cleanup + SpaceLens (#31 #37 #38)"
+git commit -m "Bump 1.6.2 -> 1.7.0: Smart Scan cleanup + SpaceLens (№31 №37 №38)"
 git push -u origin feat/smartscan-spacelens
 gh pr create --base main --title "Smart Scan real cleanup + SpaceLens un-freeze & zoom-out (1.7.0)" \
-  --body "Closes #31, #37, #38. See docs/superpowers/plans/2026-06-01-button-audit-and-spacelens.md."
+  --body "Closes №31, №37, №38. See docs/superpowers/plans/2026-06-01-button-audit-and-spacelens.md."
 ```
 
 ---
 
 ## Self-Review notes
 
-- **Spec coverage:** SpaceLens freeze → Task 9 (#31). Updater → Task 2 (#32). Uninstaller Reset → Task 3 (#33). Launch-agent toggle → Task 4 (#34). Menu-bar deep-link → Task 5 (#35). Free Up RAM + dead-looking X → Task 6 (#36). Smart Scan stub → Task 11 (#37). SpaceLens zoom-out → Task 10 (#38). Malware docs → Task 7 (#39). Static guard catches the whole class → Task 1.
+- **Spec coverage:** SpaceLens freeze → Task 9 (№31). Updater → Task 2 (№32). Uninstaller Reset → Task 3 (№33). Launch-agent toggle → Task 4 (№34). Menu-bar deep-link → Task 5 (№35). Free Up RAM + dead-looking X → Task 6 (№36). Smart Scan stub → Task 11 (№37). SpaceLens zoom-out → Task 10 (№38). Malware docs → Task 7 (№39). Static guard catches the whole class → Task 1.
 - **Open risks to verify during execution (don't assume):**
   1. `AppInfo` initializer signature (Task 2/4 test literals) — match the real one in `Models/AppInfo.swift`.
   2. `SidebarItem` may need `CaseIterable` (Task 5).

@@ -1,3 +1,4 @@
+import type { Shot } from '../lib/shots';
 import type { PageSlug } from './modules';
 
 /**
@@ -21,8 +22,8 @@ export interface FeaturePage {
   description: string;
   h1: string;
   lede: string;
-  shot: string;
-  shotAlt: string;
+  shot?: Shot;
+  shotAlt?: string;
   sections: Section[];
   faq: FAQ[];
 }
@@ -30,12 +31,12 @@ export interface FeaturePage {
 export const FEATURE_PAGES: FeaturePage[] = [
   {
     slug: 'system-junk',
-    title: 'Clean system junk and caches on your Mac, free',
-    description: 'Mac Sai finds caches, logs, language files, old iOS backups and 16+ other kinds of junk on your Mac, and moves them to the Trash so you can undo.',
-    h1: 'Clear caches and system junk without the guesswork',
+    shot: 'demo',
+    shotAlt: 'Mac Manager dashboard with Smart Scan and system status',
+    title: 'Cleaning up caches and system files',
+    description: 'Mac Manager finds caches, logs, language files, old iOS backups and 16+ other kinds of junk on your Mac, and moves them to the Trash so you can undo.',
+    h1: 'System cleanup',
     lede: 'Smart Scan looks through caches, logs, leftover language files, broken preferences, old iOS backups and more in one click. You see every item and its size before anything moves, and everything goes to the Trash first.',
-    shot: 'system-junk',
-    shotAlt: 'Mac Sai System Junk, ready to scan for caches, logs and language files',
     sections: [
       {
         heading: 'What System Junk looks for',
@@ -70,31 +71,53 @@ export const FEATURE_PAGES: FeaturePage[] = [
       },
     ],
     faq: [
-      { q: 'Is it safe to delete caches on a Mac?', a: 'Caches are copies apps can rebuild, so clearing them is generally safe. Apps may feel a little slower the first time they rebuild what they need. Mac Sai skips system locations macOS protects and moves everything to the Trash first, so you can restore an item if something misbehaves.' },
+      { q: 'Is it safe to delete caches on a Mac?', a: 'Caches are copies apps can rebuild, so clearing them is generally safe. Apps may feel a little slower the first time they rebuild what they need. Mac Manager skips system locations macOS protects and moves everything to the Trash first, so you can restore an item if something misbehaves.' },
       { q: 'How much space will I get back?', a: 'It depends on how you use your Mac. Smart Scan shows the exact size of each category before you clean, so you decide with real numbers in front of you.' },
-      { q: 'Does Mac Sai delete anything without asking?', a: 'No. Scans only look. Nothing moves until you review the list and choose Clean, and items meant for careful review are never selected for you.' },
+      { q: 'Does Mac Manager delete anything without asking?', a: 'No. Scans only look. Nothing moves until you review the list and choose Clean, and items meant for careful review are never selected for you.' },
     ],
   },
   {
     slug: 'developer-cleanup',
-    title: 'Free up developer disk space: Xcode, Docker, node_modules',
-    description: 'Find gigabytes held by node_modules, Rust and Gradle builds, Python virtualenvs, Xcode DerivedData, simulators and Docker. Mac Sai shows it all and cleans safely.',
-    h1: 'Get back the gigabytes your tools quietly keep',
-    lede: 'Build folders, package caches, simulators and Docker images grow until the disk is full. Mac Sai finds them across your projects and shows what is safe to remove, without touching your source code.',
-    shot: 'disk-hogs',
-    shotAlt: 'Mac Sai Disk Hogs showing Docker and Xcode simulator disk usage',
+    title: 'Developer tools and local services',
+    description: 'Inspect installed runtimes, control local services, manage skills and review old builds in Mac Manager.',
+    h1: 'Developer management',
+    lede: 'Use Quick Scan to identify services, installed apps and language tools without waiting for a full disk scan.',
+    shot: 'environment',
+    shotAlt: 'Mac Manager listing local development services with startup and login controls',
     sections: [
       {
-        heading: 'Project Junk: build folders your projects can rebuild',
+        heading: 'Run local services',
         body: [
-          'Mac Sai finds node_modules, .next, dist, Rust and Maven target, Gradle build, Python virtualenvs and CocoaPods Pods. A folder only counts when the files next to it confirm the project type, and dist and Pods only when your .gitignore names them. Everything goes to the Trash.',
+          'Open Developer → Environment Control. Check the version and path before starting a service. You can stop or restart instances launched here. If another app started the same service, stop it there first.',
+          'Supported local installations include MySQL, Redis and Nginx. The 1.38.23 source also supports MinIO and standalone Nacos with Oracle JDK 17. Check the release notes for the features in your download.',
+          'For standalone services, enable Mac Manager at login in Settings, then turn on login startup for each service. Quitting Mac Manager stops its managed processes. Homebrew services have independent login settings.',
         ],
       },
       {
-        heading: 'Disk Hogs: Docker and Xcode simulators',
+        heading: 'Pin apps and manage skills',
         body: [
-          'See how much space Docker and the Xcode simulators take. Mac Sai can prune stopped containers, dangling images and dangling build cache, each behind a confirmation, and delete unavailable simulators and old simulator runtimes.',
-          'Docker volumes and the newest runtime for each platform are never touched. Docker Desktop’s disk image size is shown even when Docker isn’t running, and Mac Sai never deletes it.',
+          'Switch to Apps, add a local application and use the pin to keep it at the top. Enable the menu bar icon to launch it directly or switch to its existing window.',
+          'Open Skills to inspect local instructions. Check all configured sources, then select the updates you want. Review the repository and its files before installing a third-party skill.',
+        ],
+      },
+      {
+        heading: 'Review build outputs and AI caches',
+        body: [
+          'Open AI Cache & Builds, pick a project folder and filter by date or name. The scan recognises file and folder patterns. It cannot tell who produced each build.',
+          'Review older installers grouped by location, name, platform and format. The newest matching version stays in place. Stop active builds and eject mounted images, then confirm the selected moves to the Trash.',
+        ],
+      },
+      {
+        heading: 'Project Junk: build folders your projects can rebuild',
+        body: [
+          'Mac Manager finds node_modules, .next, dist, Rust and Maven target, Gradle build, Python virtualenvs and CocoaPods Pods. A folder only counts when the files next to it confirm the project type, and dist and Pods only when your .gitignore names them. Everything goes to the Trash.',
+        ],
+      },
+      {
+        heading: 'Docker and Xcode simulators',
+        body: [
+          'See how much space Docker and the Xcode simulators take. Mac Manager can prune stopped containers, dangling images and dangling build cache, each behind a confirmation, and delete unavailable simulators and old simulator runtimes.',
+          'Docker volumes and the newest runtime for each platform are never touched. Docker Desktop’s disk image size is shown even when Docker isn’t running, and Mac Manager never deletes it.',
         ],
       },
       {
@@ -110,31 +133,55 @@ export const FEATURE_PAGES: FeaturePage[] = [
     ],
     faq: [
       { q: 'Is it safe to delete Xcode DerivedData?', a: 'Yes. DerivedData holds build products and indexes that Xcode recreates on the next build. Your first build afterwards takes longer.' },
-      { q: 'Will deleting node_modules break my project?', a: 'Your code is untouched. Running your package manager’s install command brings node_modules back. Mac Sai only lists folders whose neighbouring files confirm they are rebuildable.' },
-      { q: 'Does Mac Sai delete Docker volumes?', a: 'No. Volumes can hold real data, so Mac Sai never touches them. It only prunes stopped containers, dangling images and dangling build cache, each after you confirm.' },
+      { q: 'Will deleting node_modules break my project?', a: 'Your code is untouched. Running your package manager’s install command brings node_modules back. Mac Manager only lists folders whose neighbouring files confirm they are rebuildable.' },
+      { q: 'Does Mac Manager delete Docker volumes?', a: 'No. Volumes can hold real data, so Mac Manager never touches them. It only prunes stopped containers, dangling images and dangling build cache, each after you confirm.' },
+    ],
+  },
+  {
+    slug: 'desktop-tools',
+    title: 'Screenshots, recording and desktop shortcuts',
+    description: 'Capture a region, copy text from an image, pin a screenshot, control sleep and reach your favourite tools from the menu bar.',
+    h1: 'Desktop tools',
+    lede: 'Pick an area once. Then decide whether to annotate it, copy its text or record what happens next.',
+    shot: 'capture',
+    shotAlt: 'Mac Manager Capture & Record workspace',
+    sections: [
+      { heading: 'Take a screenshot or record a clip', body: [
+        'Open Capture & Record or use the shortcut configured in Settings. Drag to select a region or use the window outline. Screenshot mode is selected first. Use the floating toolbar to add an arrow, type on the image or cover sensitive content.',
+        'Choose recording for the same region. After the countdown, use the displayed stop shortcut to finish. Review saved files from the capture page.',
+      ] },
+      { heading: 'Set up the menu bar', body: [
+        'Click M to see system usage and quick actions. Double-click to open the main window, or right-click for a list of tools. Choose the metrics to display and drag the shortcuts into your preferred order.',
+        'Use the coffee cup to set a Keep Awake timer. Closed-lid mode is a separate option that requires approval for its power helper.',
+      ] },
+      { heading: 'Move between apps and Finder', body: [
+        'Enable clipboard history to recall a recent item or paste plain text. Open the file browser in a separate window, enable Finder actions for context menus, or use Archives to create and extract ZIP files.',
+      ] },
+    ],
+    faq: [
+      { q: 'Where do I change a shortcut?', a: 'Open Settings and choose Keyboard Shortcuts. Find the tool in its group and record a new combination.' },
+      { q: 'What if capture is unavailable?', a: 'Check screen recording permission for the installed copy of Mac Manager in System Settings. Reopen the app if macOS requests it.' },
     ],
   },
   {
     slug: 'malware-scanner',
     title: 'Free Mac malware scanner, open source',
-    description: 'Scan launch agents, apps and browser extensions against Apple XProtect signatures, offline. Mac Sai is a free, open-source malware scanner for macOS.',
-    h1: 'Check your Mac for known malware and adware',
-    lede: 'Mac Sai looks where Mac malware hides: launch agents and daemons, app bundles and browser extensions. It matches files against the XProtect signatures Apple already keeps on your Mac, offline.',
-    shot: 'malware',
-    shotAlt: 'Mac Sai Malware Removal, ready to scan for viruses, adware and other threats',
+    description: 'Scan launch agents, apps and browser extensions against Apple XProtect signatures, offline. Mac Manager is a free, open-source malware scanner for macOS.',
+    h1: 'Malware scan',
+    lede: 'Mac Manager looks where Mac malware hides: launch agents and daemons, app bundles and browser extensions. It matches files against the XProtect signatures Apple already keeps on your Mac, offline.',
     sections: [
       {
         heading: 'Three depths, one honest promise',
         body: [
           'Choose Quick, Balanced or Deep. Every scan checks launch agents and daemons, app bundles, browser extensions and known adware patterns.',
-          'Mac Sai is not an antivirus and says so. It finds known threats by exact match, and it never guesses.',
+          'Mac Manager is not an antivirus and says so. It finds known threats by exact match, and it never guesses.',
         ],
       },
       {
         heading: 'Apple XProtect signatures, offline',
         body: [
-          'Mac Sai matches file hashes against the XProtect signatures that macOS already keeps up to date on your Mac, so the core scan needs no network at all.',
-          'For a wider list, add your own free abuse.ch Auth-Key in Settings and download the MalwareBazaar hash feed. Mac Sai sends only your key and the query, never file hashes or paths. When a downloaded hash matches a signed file, macOS asks Apple whether its signing certificate was revoked, the same check Gatekeeper makes.',
+          'Mac Manager matches file hashes against the XProtect signatures that macOS already keeps up to date on your Mac, so the core scan needs no network at all.',
+          'For a wider list, add your own free abuse.ch Auth-Key in Settings and download the MalwareBazaar hash feed. Mac Manager sends only your key and the query, never file hashes or paths. When a downloaded hash matches a signed file, macOS asks Apple whether its signing certificate was revoked, the same check Gatekeeper makes.',
         ],
       },
       {
@@ -153,10 +200,8 @@ export const FEATURE_PAGES: FeaturePage[] = [
     slug: 'privacy-cleaner',
     title: 'Clear browser history and cookies on Mac, free',
     description: 'Clear Safari, Chrome and Firefox history, cookies and cache, review browser extensions, forget saved Wi-Fi and see every app’s permissions. Free and open source.',
-    h1: 'Clear what your browsers and apps keep about you',
+    h1: 'Browser data and permissions',
     lede: 'Clear browsing traces in one place, see which apps can use your camera, microphone and files, and tidy the extensions and networks your Mac has collected over the years.',
-    shot: 'privacy',
-    shotAlt: 'Mac Sai Privacy, ready to clear browser data, history and cookies',
     sections: [
       {
         heading: 'Browser history, cookies and cache',
@@ -183,17 +228,15 @@ export const FEATURE_PAGES: FeaturePage[] = [
     ],
     faq: [
       { q: 'Will clearing cookies log me out?', a: 'Yes, clearing cookies signs you out of websites. Use the time filters to clear only recent data if you want to stay signed in elsewhere.' },
-      { q: 'Can Mac Sai change app permissions?', a: 'It shows them and takes you straight to the right page in System Settings. macOS keeps those switches in System Settings, and Mac Sai respects that.' },
+      { q: 'Can Mac Manager change app permissions?', a: 'It shows them and takes you straight to the right page in System Settings. macOS keeps those switches in System Settings, and Mac Manager respects that.' },
     ],
   },
   {
     slug: 'mac-maintenance',
-    title: 'Speed up your Mac: login items and maintenance, free',
+    title: 'Login items and maintenance',
     description: 'Turn off login items, free RAM, flush DNS, reindex Spotlight and verify your disk, with a live menu bar monitor for CPU, memory and storage. Free and open source.',
-    h1: 'Keep your Mac quick with a few safe routines',
-    lede: 'Most slowdowns come from too many things starting at login and from routine tasks nobody runs. Mac Sai puts them in one place and keeps an eye on your Mac from the menu bar.',
-    shot: 'maintenance',
-    shotAlt: 'Mac Sai Maintenance tasks such as free RAM, flush DNS and reindex Spotlight',
+    h1: 'Login items and maintenance',
+    lede: 'Most slowdowns come from too many things starting at login and from routine tasks nobody runs. Mac Manager puts them in one place and keeps an eye on your Mac from the menu bar.',
     sections: [
       {
         heading: 'Login items and launch agents',
@@ -219,22 +262,20 @@ export const FEATURE_PAGES: FeaturePage[] = [
     ],
     faq: [
       { q: 'Does freeing RAM make my Mac faster?', a: 'Sometimes, briefly. macOS manages memory well on its own. Freeing RAM helps most after a heavy app quits and memory pressure stays high. The menu bar monitor shows you when that happens.' },
-      { q: 'Why does maintenance ask for my password?', a: 'Some tasks, like verifying the disk or flushing DNS, need administrator rights. Mac Sai asks for your password once per run instead of once per task.' },
+      { q: 'Why does maintenance ask for my password?', a: 'Some tasks, like verifying the disk or flushing DNS, need administrator rights. Mac Manager asks for your password once per run instead of once per task.' },
     ],
   },
   {
     slug: 'uninstaller',
     title: 'Completely uninstall apps on Mac, leftovers included',
-    description: 'Dragging an app to the Trash leaves its caches, preferences and support files behind. Mac Sai finds them across 17+ Library folders and removes them too.',
-    h1: 'Uninstall apps completely, leftovers and all',
-    lede: 'Dragging an app to the Trash leaves its caches, preferences, containers and support files behind. Mac Sai finds them across 17+ Library folders and removes the app with everything that belongs to it.',
-    shot: 'uninstaller',
-    shotAlt: 'Mac Sai Uninstaller with its list of installed apps',
+    description: 'Dragging an app to the Trash leaves its caches, preferences and support files behind. Mac Manager finds them across 17+ Library folders and removes them too.',
+    h1: 'Applications and updates',
+    lede: 'Dragging an app to the Trash leaves its caches, preferences, containers and support files behind. Mac Manager finds them across 17+ Library folders and removes the app with everything that belongs to it.',
     sections: [
       {
         heading: 'Every file that belongs to an app',
         body: [
-          'Mac Sai matches an app’s identifiers against more than 17 Library locations, including apps nested in vendor folders, and lists each file with its size before you remove anything.',
+          'Mac Manager matches an app’s identifiers against more than 17 Library locations, including apps nested in vendor folders, and lists each file with its size before you remove anything.',
         ],
       },
       {
@@ -244,29 +285,27 @@ export const FEATURE_PAGES: FeaturePage[] = [
       {
         heading: 'Find the apps you forgot about',
         body: [
-          'Unused Apps lists apps you haven’t opened in 3, 6 or 12 months, largest first, using the last-used date Spotlight records. Running apps are never listed, and when Spotlight has no data Mac Sai says so instead of guessing.',
+          'Unused Apps lists apps you haven’t opened in 3, 6 or 12 months, largest first, using the last-used date Spotlight records. Running apps are never listed, and when Spotlight has no data Mac Manager says so instead of guessing.',
         ],
       },
       {
         heading: 'Extensions and app updates',
         body: [
-          'Review preference panes, internet plug-ins and Safari extensions. The Updater checks your other apps for new versions through their own update feeds, reading version numbers only.',
+          'Review preference panes, internet plug-ins and Safari extensions. The Updater checks publisher feeds, Homebrew and the App Store where a source is available.',
         ],
       },
     ],
     faq: [
-      { q: 'Does dragging an app to the Trash uninstall it?', a: 'It removes the app itself, but caches, preferences, containers and support files stay in your Library folder. Mac Sai finds and removes those as well.' },
-      { q: 'Can I uninstall Apple’s built-in apps?', a: 'No. Apple’s system apps are on Mac Sai’s protected list, because macOS relies on them.' },
+      { q: 'Does dragging an app to the Trash uninstall it?', a: 'It removes the app itself, but caches, preferences, containers and support files stay in your Library folder. Mac Manager finds and removes those as well.' },
+      { q: 'Can I uninstall Apple’s built-in apps?', a: 'No. Apple’s system apps are on Mac Manager’s protected list, because macOS relies on them.' },
     ],
   },
   {
     slug: 'disk-space',
     title: 'See what is taking up space on your Mac',
     description: 'A clickable map of your disk, large and old files, duplicate finder with APFS clone consolidation, and a file shredder. Find what fills your Mac, free.',
-    h1: 'See what is filling your disk, then decide',
+    h1: 'Disk space and duplicates',
     lede: 'Space Lens draws your disk as a map you can click into, so the biggest folders stand out at once. Then find large old files and duplicates, and reclaim space without losing anything you need.',
-    shot: 'large-old-files',
-    shotAlt: 'Mac Sai Large & Old Files, ready to find files over 50 MB',
     sections: [
       {
         heading: 'Space Lens',
@@ -281,7 +320,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
       {
         heading: 'Duplicates, with a way to keep every copy',
         body: [
-          'Mac Sai compares sizes, then partial and full SHA-256 hashes, and checks that copies are truly separate files. Consolidate reclaims the space with APFS copy-on-write clones, so every copy stays where it is.',
+          'Mac Manager compares sizes, then partial and full SHA-256 hashes, and checks that copies are truly separate files. Consolidate reclaims the space with APFS copy-on-write clones, so every copy stays where it is.',
         ],
       },
       {

@@ -2,6 +2,7 @@
 import '@fontsource-variable/bricolage-grotesque/opsz.css';
 import fontURL from '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-opsz-normal.woff2?url';
 import '../styles/global.css';
+import preview from '../../../assets/social-preview.png';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { absolute, href } from '../lib/url';
@@ -20,11 +21,10 @@ interface Props {
   /** hreflang alternates; include this page itself. */
   alternates?: Alternate[];
   jsonld?: Record<string, unknown>[];
-  ogImage?: string;
   /** Hide the global header (the home hero draws its own over the art). */
   overlayHeader?: boolean;
   /** Localized pages pass their own nav labels. */
-  nav?: { features: string; compare: string; privacy: string; download: string; github: string; menu: string; skip: string };
+  nav?: { features: string; guide: string; privacy: string; download: string; github: string; menu: string; skip: string };
   footer?: { tagline: string; noTracking: string; languages: string };
   homePath?: string;
   noindex?: boolean;
@@ -38,7 +38,6 @@ const {
   dir = 'ltr',
   alternates = [],
   jsonld = [],
-  ogImage = '/og/mac-sai.jpg',
   overlayHeader = false,
   nav,
   footer,
@@ -47,13 +46,13 @@ const {
 } = Astro.props;
 
 const canonical = absolute(path);
-const fullTitle = title.includes('Mac Sai') ? title : `${title} | Mac Sai`;
+const fullTitle = title.includes('Mac Manager') ? title : `${title} | Mac Manager`;
 const ogLocale = (LOCALES.find((l) => l.hreflang === lang)?.hreflang ?? 'en').replace('-', '_');
 
 const organization = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
-  name: 'Mac Sai',
+  name: 'Mac Manager',
   url: absolute('/'),
   logo: absolute('/apple-touch-icon.png'),
   sameAs: [REPO_URL],
@@ -80,22 +79,22 @@ const organization = {
     <link rel="preload" href={fontURL} as="font" type="font/woff2" crossorigin />
 
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Mac Sai" />
+    <meta property="og:site_name" content="Mac Manager" />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={absolute(ogImage)} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Mac Sai, the free and open-source Mac cleaner" />
+    <meta property="og:image" content={new URL(preview.src, Astro.site).href} />
+    <meta property="og:image:width" content={String(preview.width)} />
+    <meta property="og:image:height" content={String(preview.height)} />
+    <meta property="og:image:alt" content="Mac Manager" />
     <meta property="og:locale" content={ogLocale} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content={absolute(ogImage)} />
+    <meta name="twitter:image" content={new URL(preview.src, Astro.site).href} />
 
     <meta name="generator" content={Astro.generator} />
-    <meta name="macsai-version" content={release.version} />
+    {release.version && <meta name="macmanager-version" content={release.version} />}
 
     <script type="application/ld+json" set:html={JSON.stringify([organization, ...jsonld])} />
   </head>

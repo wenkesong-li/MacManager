@@ -1,6 +1,7 @@
 # Duplicate Consolidation Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 **Goal:** Add a "Consolidate" mode to the Duplicates module that reclaims space by replacing selected duplicate copies with APFS clones of the kept master, keeping every path working.
 
@@ -286,7 +287,7 @@ Expected: PASS (3 tests).
 
 ```bash
 git add Sources/MacCleanKit/FileConsolidator.swift Tests/MacCleanTests/FileConsolidatorTests.swift
-git commit -m "FileConsolidator: types and eligibility checks (#65)"
+git commit -m "FileConsolidator: types and eligibility checks (№65)"
 ```
 
 ---
@@ -451,7 +452,7 @@ Expected: PASS (7 tests total in the class).
 
 ```bash
 git add Sources/MacCleanKit/FileConsolidator.swift Tests/MacCleanTests/FileConsolidatorTests.swift
-git commit -m "FileConsolidator: safe single-pair clone-swap (#65)"
+git commit -m "FileConsolidator: safe single-pair clone-swap (№65)"
 ```
 
 ---
@@ -562,7 +563,7 @@ Expected: PASS (9 tests total in the class).
 
 ```bash
 git add Sources/MacCleanKit/FileConsolidator.swift Tests/MacCleanTests/FileConsolidatorTests.swift
-git commit -m "FileConsolidator: batch consolidation and dry-run estimate (#65)"
+git commit -m "FileConsolidator: batch consolidation and dry-run estimate (№65)"
 ```
 
 ---
@@ -670,7 +671,7 @@ Expected: PASS (3 tests).
 
 ```bash
 git add Sources/MacClean/Views/Files/DuplicatesConsolidation.swift Tests/MacCleanTests/DuplicatesConsolidationTests.swift
-git commit -m "Duplicates: pure selection-to-consolidation mapping (#65)"
+git commit -m "Duplicates: pure selection-to-consolidation mapping (№65)"
 ```
 
 - [ ] **Step 6: Wire the mode toggle + consolidate action into DuplicatesView**
@@ -770,7 +771,7 @@ Expected: build succeeds; mapping tests pass. Manually confirm the results scree
 
 ```bash
 git add Sources/MacClean/Views/Files/DuplicatesView.swift
-git commit -m "Duplicates: consolidate mode toggle, confirm, and done reporting (#65)"
+git commit -m "Duplicates: consolidate mode toggle, confirm, and done reporting (№65)"
 ```
 
 ---
@@ -809,7 +810,7 @@ Expected: `Version sync OK: 1.19.0`, build succeeds, all tests pass (0 failures)
 
 ```bash
 git add README.md README.ru.md README.zh-CN.md VERSION Sources/MacCleanKit/Constants.swift
-git commit -m "Duplicate consolidation: docs and version bump to 1.19.0 (#65)"
+git commit -m "Duplicate consolidation: docs and version bump to 1.19.0 (№65)"
 ```
 
 ---

@@ -1,0 +1,20 @@
+/// Localized labels for Settings and the optional post-clean guide.
+public enum ProjectStrings {
+    public static var guide: String {
+        L10n.tr("使用指南", "User guide", "Руководство пользователя")
+    }
+
+    public static var guideCaption: String {
+        L10n.tr("了解 Mac Manager 的功能和设置", "Explore Mac Manager features and settings", "Функции и настройки Mac Manager")
+    }
+
+    public static var license: String {
+        L10n.tr("开源许可", "Open source license", "Лицензия открытого ПО")
+    }
+
+    public static var cleanTip: String {
+        L10n.tr("移入废纸篓的文件可从清理历史恢复。清空废纸篓前，请确认不再需要这些文件。",
+                "You can restore files moved to the Trash from Cleanup History. Check them before emptying the Trash.",
+                "Вы можете восстановить файлы из Корзины через историю очистки. Проверьте их перед очисткой Корзины.")
+    }
+}

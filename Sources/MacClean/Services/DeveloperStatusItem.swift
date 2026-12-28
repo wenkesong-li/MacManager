@@ -23,6 +23,7 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
     private enum Command {
         case show, chooseApps, refresh, hide
         case app(DeveloperLaunchers.App)
+        case console(String)
         case service(String, DeveloperControl.Action)
     }
 
@@ -89,6 +90,9 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
             func action(_ action: DeveloperControl.Action, icon: String) {
                 add(submenu, action.title, icon, .service(runtime.id, action), enabled: unlocked && state.allows(action))
             }
+            if LocalDeveloperServices.shared.consoleURL(for: runtime) != nil {
+                add(submenu, L10n.tr("打开控制台", "Open console"), "globe", .console(runtime.id), enabled: unlocked)
+            }
             action(.start, icon: "play")
             action(.stop, icon: "stop")
             action(.restart, icon: "arrow.clockwise")
@@ -154,6 +158,10 @@ final class DeveloperStatusItem: NSObject, NSMenuDelegate {
             case .refresh: control.refresh()
             case .hide: self.enabled = false
             case .app(let app): DeveloperLaunchers.shared.open(app)
+            case .console(let id):
+                guard let runtime = control.runtimes.first(where: { $0.id == id }),
+                      let console = LocalDeveloperServices.shared.consoleURL(for: runtime) else { return }
+                NSWorkspace.shared.open(console)
             case .service(let id, let action):
                 guard !control.busy, !control.scanning,
                       let current = control.runtimes.first(where: { $0.id == id }) else { return }

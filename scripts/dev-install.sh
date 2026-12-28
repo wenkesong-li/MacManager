@@ -2,7 +2,7 @@
 # Fast local install for development: build the app bundle (native arch only,
 # local signing, no DMG/notarization) and replace /Applications/Mac Manager.app
 # with it. For checking a branch build on your own machine in about a minute;
-# real releases still go through build-dmg.sh --notarize in CI.
+# the release process and signing options are described in docs/RELEASING.md.
 #
 # Usage: ./scripts/dev-install.sh
 
@@ -41,7 +41,7 @@ open "${DEST}"
 
 echo ""
 echo "Done. Notes:"
-echo "  - This build is ad-hoc signed; its signature differs from the notarized"
+echo "  - If this build uses a different signing identity from your previous"
 echo "    release, so macOS may ask you to re-grant Full Disk Access"
 echo "    (System Settings -> Privacy & Security -> Full Disk Access)."
-echo "  - A later 'brew upgrade --cask mac-manager' will overwrite this dev build."
+echo "  - An application update may replace this development build."

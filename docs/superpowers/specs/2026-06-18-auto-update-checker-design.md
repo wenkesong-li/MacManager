@@ -1,11 +1,14 @@
 # Automatic update checker with notification popup
 
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
+
 Date: 2026-06-18
 Status: Design (awaiting review)
 
 ## Problem
 
-Mac Sai only checks for its own updates when the user clicks "Check for Updates"
+Mac Manager only checks for its own updates when the user clicks "Check for Updates"
 in Settings. Most users never open Settings, so they stay on old versions and
 miss fixes. We want the app to detect a newer release on its own and surface it,
 without nagging.
@@ -14,16 +17,11 @@ without nagging.
 
 When a newer stable release exists, show the user a popup that points them to the
 right way to update for how they installed the app, on a cadence that does not
-annoy. Keep it lightweight, testable, and aligned with how Mac Sai is actually
-distributed (Homebrew cask first, direct DMG second).
+annoy. The proposal considered two installation types, Homebrew and direct DMG.
 
 ## Non-goals
 
-- No Sparkle, no in-app one-click auto-download/install. Mac Sai is distributed
-  primarily through Homebrew; installing a new build in place corrupts brew's
-  receipt and causes version drift. An in-app installer is also a new
-  security-sensitive code path for an app whose pitch is "notarized, auditable,
-  no telemetry."
+- This proposal covered notifications only. Mac Manager now supports [signed updates](../../IN_APP_UPDATES.md) for configured direct installations.
 - No background daemon. Checks run only while the app is open.
 - No auto-update of the menu-bar helper as a separate channel; it ships inside
   the main app bundle and updates with it.
@@ -43,7 +41,7 @@ Homebrew detection) with:
 The action the popup offers depends on install source (already detectable via
 `UpdateChecker.isHomebrewInstall()`):
 
-- Homebrew install: show the copyable `brew upgrade --cask mac-sai` command and
+- Homebrew install: show the copyable `brew upgrade --cask mac-manager` command and
   an "Open Releases" link. Do not attempt to overwrite the cask.
 - Direct/DMG install: a "Download" button that opens the release page, plus
   "Later".

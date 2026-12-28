@@ -1,4 +1,5 @@
 import { absolute } from './url';
+import preview from '../../../assets/social-preview.png';
 import { release, REPO_URL } from '../data/release';
 import type { FAQ } from '../data/pages';
 
@@ -6,7 +7,7 @@ export function softwareApplication(description: string, inLanguage = 'en') {
   return {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
-    name: 'Mac Sai',
+    name: 'Mac Manager',
     description,
     applicationCategory: 'UtilitiesApplication',
     operatingSystem: 'macOS 14 or later',
@@ -15,7 +16,7 @@ export function softwareApplication(description: string, inLanguage = 'en') {
     downloadUrl: release.dmgURL,
     installUrl: absolute('/download/'),
     url: absolute('/'),
-    image: absolute('/og/mac-sai.jpg'),
+    image: new URL(preview.src, import.meta.env.SITE).href,
     license: 'https://opensource.org/license/bsd-3-clause',
     isAccessibleForFree: true,
     codeRepository: REPO_URL,
@@ -46,20 +47,5 @@ export function breadcrumbs(items: { name: string; path: string }[]) {
       name: item.name,
       item: absolute(item.path),
     })),
-  };
-}
-
-/** The 44-second tour on the home page, so search engines can show it as a video result. */
-export function tourVideo(name: string, description: string) {
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'VideoObject',
-    name,
-    description,
-    thumbnailUrl: absolute('/video/mac-sai-tour.jpg'),
-    contentUrl: absolute('/video/mac-sai-tour.mp4'),
-    uploadDate: '2026-11-12',
-    duration: 'PT44S',
-    inLanguage: 'en',
   };
 }

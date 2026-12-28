@@ -465,7 +465,7 @@ enum SkillUpdater {
               (try? review.folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
               try snapshot(target) == review.before, try snapshot(review.folder) == review.after else { throw changed }
         let parent = target.deletingLastPathComponent()
-        let stage = parent.appendingPathComponent(".macsai-" + UUID().uuidString)
+        let stage = parent.appendingPathComponent(".macmanager-" + UUID().uuidString)
         let backup = backups.appendingPathComponent(UUID().uuidString).appendingPathComponent(target.lastPathComponent)
         try fm.createDirectory(at: backup.deletingLastPathComponent(), withIntermediateDirectories: true,
                                attributes: [.posixPermissions: 0o700])

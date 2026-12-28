@@ -15,8 +15,8 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
-const BASE = (process.env.SITE_BASE ?? '/MacSai').replace(/\/$/, '');
-const SITE = process.env.SITE_URL ?? 'https://iliyami.github.io';
+const BASE = (process.env.SITE_BASE ?? '/MacManager').replace(/\/$/, '');
+const SITE = process.env.SITE_URL ?? 'https://wenkesong-li.github.io';
 const errors = [];
 
 function walk(dir) {
@@ -27,7 +27,7 @@ function walk(dir) {
 }
 
 function resolveInternal(url) {
-  // Map "/MacSai/features/x/" or "https://iliyami.github.io/MacSai/x/" to a dist path.
+  // Map "/MacManager/features/x/" or "https://wenkesong-li.github.io/MacManager/x/" to a dist path.
   let path = url;
   if (path.startsWith(SITE)) path = path.slice(SITE.length);
   path = path.split('#')[0].split('?')[0];
@@ -86,6 +86,10 @@ for (const file of pages) {
   }
   if (/@import\s+url\(\s*['"]?https?:/.test(html)) errors.push(`${where}: CSS imports a remote stylesheet`);
 
+  const preview = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+  const previewFile = preview && resolveInternal(preview);
+  if (!previewFile || !existsSync(previewFile)) errors.push(`${where}: missing Open Graph image`);
+
   for (const tag of html.match(/<a\b[^>]*\shref=[^>]*>/g) ?? []) {
     const href = attr(tag, 'href');
     if (!href || href.startsWith('#') || href.startsWith('mailto:')) continue;
@@ -105,7 +109,7 @@ for (const file of pages) {
   if (text.includes('—')) errors.push(`${where}: contains an em dash`);
 }
 
-for (const required of ['robots.txt', 'llms.txt', 'sitemap-index.xml', 'favicon.svg', 'og/mac-sai.jpg']) {
+for (const required of ['robots.txt', 'llms.txt', 'sitemap-index.xml', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png']) {
   if (!existsSync(join(DIST, required))) errors.push(`missing ${required}`);
 }
 

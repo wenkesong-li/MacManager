@@ -1,13 +1,16 @@
-# App permissions overview (#49)
+# App permissions overview (№49)
+
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 Date: 2026-08-12
-Status: Design (reframed 2026-08-19 after review on PR #133)
+Status: Design (reframed 2026-08-19 after review on PR №133)
 
 ## Problem
 
 macOS remembers which apps may use Camera, Microphone, Full Disk Access, Screen
 Recording, and Automation. Users currently have to hunt those lists inside
-System Settings. Issue #49 asked for a manager that could review/revoke them.
+System Settings. Issue №49 asked for a manager that could review/revoke them.
 
 There is **no supported Apple API** to list other apps' TCC grants, and a
 third-party app **cannot revoke** a grant. The supported change path is the
@@ -31,7 +34,7 @@ Not a `ScanModule`. Not in Smart Scan.
 
 - Do not write `TCC.db`. Do not disable SIP. Do not add a privileged helper.
 - Do not call `tccutil reset`.
-- Do not claim we can toggle a grant inside Mac Sai.
+- Do not claim we can toggle a grant inside Mac Manager.
 - Accessibility, Input Monitoring, Files & Folders, Photos, Contacts — follow-up.
 - No `Localizable.strings` migration; `L10n.tr` only.
 

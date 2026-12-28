@@ -23,13 +23,15 @@ final class LocalDeveloperServices {
     }
 
     private enum Service: String, Sendable, CaseIterable {
-        case mysql = "MySQL", redis = "Redis", nginx = "Nginx"
+        case mysql = "MySQL", redis = "Redis", nginx = "Nginx", minio = "MinIO", nacos = "Nacos"
 
         var command: String {
             switch self {
             case .mysql: "mysqld"
             case .redis: "redis-server"
             case .nginx: "nginx"
+            case .minio: "minio"
+            case .nacos: "java"
             }
         }
 
@@ -38,6 +40,8 @@ final class LocalDeveloperServices {
             case .mysql: "my.cnf"
             case .redis: "redis.conf"
             case .nginx: "conf/nginx.conf"
+            case .minio: "config/minio.env"
+            case .nacos: "conf/application.properties"
             }
         }
 
@@ -46,6 +50,8 @@ final class LocalDeveloperServices {
             case .mysql: ["mysqld", "mysqld_safe", "mariadbd"]
             case .redis: ["redis-server", "valkey-server"]
             case .nginx: ["nginx", "openresty"]
+            case .minio: ["minio"]
+            case .nacos: [] // Compare the running JAR, never just the Java executable.
             }
         }
 
@@ -64,9 +70,9 @@ final class LocalDeveloperServices {
         let changed, nanos: Int
         let size: off_t
 
-        init?(_ path: String, directory: Bool) {
+        init?(_ path: String, directory: Bool, owner: uid_t = getuid()) {
             var s = stat()
-            guard lstat(path, &s) == 0, s.st_uid == getuid(), s.st_ino != 0,
+            guard lstat(path, &s) == 0, s.st_uid == owner, s.st_ino != 0,
                   s.st_mode & S_IFMT == (directory ? S_IFDIR : S_IFREG),
                   s.st_mode & (S_IWGRP | S_IWOTH | S_ISUID | S_ISGID) == 0,
                   directory || (s.st_size > 0 && s.st_nlink == 1) else { return nil }
@@ -87,7 +93,15 @@ final class LocalDeveloperServices {
     private struct Plan: Sendable {
         let service: Service
         let root: String
-        var executable: String { root + "/bin/" + service.command }
+        static let javaHome = "/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home"
+        var executable: String {
+            service == .nacos ? Self.javaHome + "/bin/java" : root + "/bin/" + service.command
+        }
+        var requiresProbe: Bool { service == .nacos || service == .minio }
+        var endpoint: LocalServiceEndpoint? {
+            guard requiresProbe else { return nil }
+            return LocalServiceEndpoint(configuration: configuration, minio: service == .minio)
+        }
         var configuration: String { root + "/" + service.configuration }
 
         init?(root: String) {
@@ -99,20 +113,53 @@ final class LocalDeveloperServices {
         init?(_ item: DeveloperRuntime) {
             self.init(root: item.root.path)
             guard item.isService, item.root.isFileURL, item.name == service.rawValue,
-                  let binary = item.executable, binary.isFileURL, binary.path == executable else { return nil }
+                  let binary = item.executable, binary.isFileURL else { return nil }
+            if service == .nacos {
+                guard [root + "/bin/startup.sh", root + "/target/nacos-server.jar"].contains(binary.path) else { return nil }
+            } else if binary.path != executable { return nil }
         }
 
-        var arguments: [String] {
+        func arguments(_ endpoint: LocalServiceEndpoint?) -> [String] {
             switch service {
             case .mysql:
-                ["--defaults-file=" + configuration, "--basedir=" + root, "--datadir=" + root + "/data",
-                 "--skip-daemonize", "--bind-address=127.0.0.1", "--loose-mysqlx-bind-address=127.0.0.1"]
+                return ["--defaults-file=" + configuration, "--basedir=" + root, "--datadir=" + root + "/data",
+                        "--skip-daemonize", "--bind-address=127.0.0.1", "--loose-mysqlx-bind-address=127.0.0.1"]
             case .redis:
-                [configuration, "--dir", root + "/data", "--daemonize", "no", "--supervised", "no",
-                 "--bind", "127.0.0.1", "--protected-mode", "yes"]
+                return [configuration, "--dir", root + "/data", "--daemonize", "no", "--supervised", "no",
+                        "--bind", "127.0.0.1", "--protected-mode", "yes"]
             case .nginx:
-                ["-p", root + "/", "-c", configuration, "-g", "daemon off;"]
+                return ["-p", root + "/", "-c", configuration, "-g", "daemon off;"]
+            case .minio:
+                guard let endpoint else { return [] }
+                return ["server", root + "/data", "--address", "127.0.0.1:\(endpoint.api)",
+                        "--console-address", "127.0.0.1:\(endpoint.console)", "--quiet"]
+            case .nacos:
+                guard let endpoint else { return [] }
+                return ["-Xms256m", "-Xmx768m", "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                        "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
+                        "--add-opens=java.base/java.util=ALL-UNNAMED",
+                        "-Dnacos.home=" + root, "-Dnacos.standalone=true", "-Dnacos.deployment.type=merged",
+                        "-Duser.home=" + root + "/work", "-Djava.io.tmpdir=" + root + "/work",
+                        "-Dloader.path=plugins,plugins/health,plugins/cmdb,plugins/selector",
+                        "-Dnacos.remote.grpc.listen.ip=127.0.0.1", "-jar", "target/nacos-server.jar",
+                        "--spring.config.additional-location=file:./conf/", "--logging.config=./conf/nacos-logback.xml",
+                        "--server.address=127.0.0.1", "--nacos.inetutils.ip-address=127.0.0.1",
+                        "--nacos.console.address=127.0.0.1", "--nacos.server.main.port=\(endpoint.api)",
+                        "--nacos.console.port=\(endpoint.console)"]
             }
+        }
+
+        /// Only read the explicitly selected server's configuration at approval
+        /// and launch. A directory listing should not need any credentials.
+        func validationProblem() -> String? {
+            if requiresProbe && endpoint == nil {
+                return service == .minio
+                    ? L10n.tr("请检查 config/minio.env 的账号、密码和本机端口，文件权限应为 600。",
+                              "Check credentials and local ports in config/minio.env. It must be private (600).")
+                    : L10n.tr("请检查 conf/application.properties 的端口和文件权限（600）。",
+                              "Check ports and file permissions (600) in conf/application.properties.")
+            }
+            return nil
         }
 
         func stamps() -> [Stamp]? {
@@ -126,12 +173,38 @@ final class LocalDeveloperServices {
             case .mysql: folders += [root + "/data", root + "/data/mysql"]
             case .redis: folders += [root + "/data"]
             case .nginx: folders += [root + "/conf", root + "/logs"]
+            case .minio: folders += [root + "/config", root + "/data"]
+            case .nacos: folders += [root + "/conf", root + "/target", root + "/plugins", root + "/data",
+                                      root + "/logs", root + "/work"]
             }
             for path in folders {
                 guard let directory = Stamp(path, directory: true) else { return nil }
                 result.append(directory)
             }
-            guard let binary = Stamp(executable, directory: false),
+            if service == .nacos {
+                guard URL(fileURLWithPath: executable).resolvingSymlinksInPath().path == executable,
+                      let jar = Stamp(root + "/target/nacos-server.jar", directory: false),
+                      let jvm = Stamp(Self.javaHome + "/lib/server/libjvm.dylib", directory: false, owner: 0)
+                else { return nil }
+                result += [jar, jvm]
+                // A replacement plugin or a new Spring/logback configuration
+                // must invalidate automatic startup, including nested plugins.
+                var queue = [root + "/conf", root + "/plugins"]
+                while let folder = queue.popLast() {
+                    guard let entries = try? FileManager.default.contentsOfDirectory(atPath: folder),
+                          entries.count + result.count < 512 else { return nil }
+                    for name in entries.sorted() {
+                        let path = folder + "/" + name
+                        if let child = Stamp(path, directory: true) {
+                            result.append(child)
+                            queue.append(path)
+                        } else if let file = Stamp(path, directory: false) {
+                            result.append(file)
+                        } else { return nil }
+                    }
+                }
+            }
+            guard let binary = Stamp(executable, directory: false, owner: service == .nacos ? 0 : getuid()),
                   let config = Stamp(configuration, directory: false) else { return nil }
             return result + [binary, config]
         }
@@ -145,8 +218,21 @@ final class LocalDeveloperServices {
             return [0xfeedfacf, 0xcffaedfe, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca].contains(magic)
         }
 
+        private func validIdentifier(_ identifier: String, fields: [String: Any]) -> Bool {
+            switch service {
+            case .minio:
+                // The Go linker also signs arm64 release binaries as a.out.
+                return identifier == "a.out" || identifier == "minio" || identifier.hasPrefix("minio-")
+            case .nacos:
+                return identifier == "com.oracle.java.java" &&
+                    fields[kSecCodeInfoTeamIdentifier as String] as? String == "VB5E2TV963"
+            default:
+                return identifier == service.command || identifier.hasPrefix(service.command + "-")
+            }
+        }
+
         func approval() -> Approval? {
-            guard let before = stamps(), nativeBinary else { return nil }
+            guard let before = stamps(), nativeBinary, validationProblem() == nil else { return nil }
             var code: SecStaticCode?
             var info: CFDictionary?
             let url = URL(fileURLWithPath: executable)
@@ -157,7 +243,7 @@ final class LocalDeveloperServices {
                   SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
                   let fields = info as? [String: Any],
                   let identifier = fields[kSecCodeInfoIdentifier as String] as? String,
-                  identifier == service.command || identifier.hasPrefix(service.command + "-"),
+                  validIdentifier(identifier, fields: fields),
                   let hash = fields[kSecCodeInfoUnique as String] as? Data, !hash.isEmpty,
                   stamps() == before else { return nil }
             return Approval(stamps: before, codeHash: hash)
@@ -170,6 +256,12 @@ final class LocalDeveloperServices {
         return (try? JSONDecoder().decode([String: Approval].self, from: data)) ?? [:]
     }()
     private var children: [String: Process] = [:]
+    private var consoles: [String: URL] = [:]
+
+    func consoleURL(for item: DeveloperRuntime) -> URL? {
+        guard children[item.root.path]?.isRunning == true else { return nil }
+        return consoles[item.root.path]
+    }
     private var changing = Set<String>()
     @ObservationIgnored private var pending: [String: Approval] = [:]
     @ObservationIgnored private var shuttingDown = false
@@ -203,11 +295,11 @@ final class LocalDeveloperServices {
         let managed = children[root]?.isRunning == true
         let busy = changing.contains(item.name) || shuttingDown
         let reason: String?
-        if item.name == "MinIO" {
-            reason = L10n.tr("需要原启动器提供凭据，避免使用默认账号。", "Use the original launcher to supply credentials and avoid default accounts.")
-        } else if let plan = Plan(item) {
+        if let plan = Plan(item) {
             if plan.stamps() == nil {
-                reason = L10n.tr("请检查程序、配置、数据目录和权限。", "Check the executable, configuration, data directories and permissions.")
+                reason = plan.service == .nacos
+                    ? L10n.tr("请检查 Oracle JDK 17、Nacos 安装目录、插件和文件权限。", "Check Oracle JDK 17, Nacos installation, plugins and permissions.")
+                    : L10n.tr("请检查程序、配置、数据目录和权限。", "Check the executable, configuration, data directories and permissions.")
             } else if !managed && item.running {
                 reason = L10n.tr("该服务由其他工具启动，请在原工具中管理。", "This service is managed by another tool.")
             } else {
@@ -221,13 +313,26 @@ final class LocalDeveloperServices {
     }
 
     /// Called once when the confirmation sheet is created, before any launch.
-    func launchDescription(for item: DeveloperRuntime) -> String {
+    func launchDescription(for item: DeveloperRuntime) -> String? {
         pending[item.id] = nil
-        guard let plan = Plan(item), let approval = plan.approval() else {
-            return L10n.tr("未能验证程序签名、配置或路径，无法启动。", "Could not verify the signature, configuration or paths.")
+        guard let plan = Plan(item) else { return nil }
+        if let issue = plan.validationProblem() {
+            lastMessage = issue
+            return nil
+        }
+        guard let approval = plan.approval() else {
+            lastMessage = L10n.tr("未能验证程序签名、配置或路径，无法启动。", "Could not verify the signature, configuration or paths.")
+            return nil
         }
         pending[item.id] = approval
-        let details = ([plan.executable] + plan.arguments).joined(separator: "\n")
+        if let endpoint = plan.endpoint {
+            let method = endpoint.minio
+                ? L10n.tr("MinIO 直接读取账号配置，数据目录为 data。", "MinIO reads its credentials file directly and serves the data directory.")
+                : L10n.tr("使用 JDK 17 单机启动，沿用现有配置和数据。", "Standalone mode with JDK 17, using existing configuration and data.")
+            return method + "\n\n" + plan.executable + "\n" + plan.configuration +
+                "\n\nAPI   127.0.0.1:\(endpoint.api)\n" + L10n.tr("控制台", "Console") + "   127.0.0.1:\(endpoint.console)"
+        }
+        let details = ([plan.executable] + plan.arguments(nil)).joined(separator: "\n")
         let notice = plan.service == .nginx
             ? L10n.tr("监听范围由 Nginx 配置决定。", "The Nginx configuration determines the listening addresses.")
             : L10n.tr("使用本机地址 127.0.0.1。", "Using local address 127.0.0.1.")
@@ -286,7 +391,9 @@ final class LocalDeveloperServices {
             guard !login.keys.contains(where: { $0 != root && Plan(root: $0)?.service == plan.service }) else {
                 return report(L10n.tr("请先关闭此服务其他版本的登录启动。", "Disable login startup for the other version first."))
             }
-            guard children[root]?.isRunning == true || Self.available(plan.service) else { return report(conflict) }
+            if children[root]?.isRunning != true {
+                guard await Self.available(plan), !shuttingDown, plan.stamps() == approval.stamps else { return report(conflict) }
+            }
             setLogin(approval, root: root)
             return report(L10n.tr("已设置随 Mac Manager 登录启动。", "Will start with Mac Manager at login."))
         }
@@ -299,14 +406,20 @@ final class LocalDeveloperServices {
         }
         guard !shuttingDown, !Task.isCancelled, !AppOperationActivity.shared.isPreparingUpdate else { return report(busy) }
         guard !atLogin || login[root] == approval else { return report(changed) }
-        guard children[root]?.isRunning != true, Self.available(plan.service) else { return report(name + " · " + conflict) }
+        guard children[root]?.isRunning != true, await Self.available(plan), !shuttingDown, !Task.isCancelled else { return report(name + " · " + conflict) }
         guard plan.stamps() == approval.stamps else { return report(changed) }
         return report(await launch(plan))
     }
 
-    /// Check for conflicting servers without reading their arguments, environment
-    /// or PID files. Treat an incomplete process listing conservatively.
-    private static func available(_ service: Service) -> Bool {
+    /// Other Java applications can run alongside Nacos. Match this installation.
+    private static func available(_ plan: Plan) async -> Bool {
+        let service = plan.service
+        if plan.requiresProbe {
+            guard let endpoint = plan.endpoint, await endpoint.portsFree() else { return false }
+        }
+        if service == .nacos {
+            return !DeveloperRuntime.nacosRunning(at: URL(filePath: plan.root))
+        }
         let capacity = Int(proc_listallpids(nil, 0))
         guard capacity > 0 else { return false }
         var pids = [pid_t](repeating: 0, count: capacity + 128)
@@ -334,8 +447,19 @@ final class LocalDeveloperServices {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: plan.executable)
         process.currentDirectoryURL = URL(fileURLWithPath: root, isDirectory: true)
-        process.arguments = plan.arguments
-        process.environment = ["HOME": MCConstants.home.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"]
+        let endpoint = plan.endpoint
+        let arguments = plan.arguments(endpoint)
+        guard !arguments.isEmpty else {
+            return name + " · " + L10n.tr("请检查服务配置。", "Check service configuration.")
+        }
+        process.arguments = arguments
+        var environment = ["HOME": MCConstants.home.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"]
+        if plan.service == .minio {
+            environment["MINIO_CONFIG_ENV_FILE"] = plan.configuration
+        } else if plan.service == .nacos {
+            environment["JAVA_HOME"] = Plan.javaHome
+        }
+        process.environment = environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
@@ -343,6 +467,7 @@ final class LocalDeveloperServices {
             Task { @MainActor in
                 guard let self, self.children[root] === exited else { return }
                 self.children[root] = nil
+                self.consoles[root] = nil
                 self.revision &+= 1
                 if !self.changing.contains(name) && !self.shuttingDown {
                     self.lastMessage = name + " · " + L10n.tr("进程已退出。", "Process exited.")
@@ -353,7 +478,24 @@ final class LocalDeveloperServices {
             return name + " · " + L10n.tr("启动失败，请检查权限。", "Launch failed. Check permissions.")
         }
         children[root] = process
-        try? await Task.sleep(for: .seconds(1))
+        if let endpoint {
+            for _ in 0..<(endpoint.minio ? 45 : 150) {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !shuttingDown, !Task.isCancelled, process.isRunning, children[root] === process else { break }
+                let ready = await endpoint.ready(pid: process.processIdentifier)
+                if ready, process.isRunning, children[root] === process, !shuttingDown {
+                    consoles[root] = endpoint.consoleURL
+                    revision &+= 1
+                    return name + " · " + L10n.tr("已就绪", "Ready") + "   API 127.0.0.1:\(endpoint.api)"
+                }
+            }
+            if process.isRunning {
+                return name + " · " + L10n.tr("进程仍在运行，但未确认服务就绪。请查看日志或停止后重试。",
+                                               "The process is running but not ready. Check logs or stop and retry.")
+            }
+        } else {
+            try? await Task.sleep(for: .seconds(1))
+        }
         guard process.isRunning else {
             return name + " · " + L10n.tr("进程已退出，请检查服务配置、端口和日志。", "Process exited. Check configuration, ports and logs.")
         }
@@ -366,14 +508,14 @@ final class LocalDeveloperServices {
             return L10n.tr("没有由本应用启动的进程。", "No process managed by this app.")
         }
         process.terminate()
-        for _ in 0..<150 where process.isRunning {
+        for _ in 0..<(plan.service == .nacos ? 450 : 150) where process.isRunning {
             if Task.isCancelled { break }
             try? await Task.sleep(for: .milliseconds(100))
         }
         guard !process.isRunning else {
             return L10n.tr("正在等待服务安全退出，未强制结束。", "Waiting for graceful shutdown. The process was not forced to exit.")
         }
-        if children[root] === process { children[root] = nil }
+        if children[root] === process { children[root] = nil; consoles[root] = nil }
         return plan.service.rawValue + " · " + L10n.tr("已停止。", "Stopped.")
     }
 

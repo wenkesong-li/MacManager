@@ -1,111 +1,53 @@
-# Security Policy
+# Mac Manager 安全与隐私
 
-Mac Sai deletes files on your Mac (at your user's privilege level) and can run a few maintenance commands via the standard macOS administrator prompt, so security matters more here than for most apps.
+## 报告问题
 
-## Reporting a vulnerability
+如果问题可能导致数据丢失、越权访问、泄露凭据或错误安装更新，请先查看[仓库安全页](https://github.com/wenkesong-li/MacManager/security)。页面提供私密报告入口时，可通过该入口联系维护者。若入口不可用，请使用已核实的私下联系方式，避免在公开合并请求或评论中披露敏感细节。
 
-**Please do not open public GitHub issues for security vulnerabilities.**
+报告中请提供 Mac Manager 版本、macOS 版本、处理器架构、安装方式、相关权限，以及使用虚构数据复现的最小步骤。不要附带真实剪贴板、屏幕录制、服务密码、密钥、完整日志或个人文件目录。
 
-Report them privately via [GitHub's Private Vulnerability Reporting](https://github.com/iliyami/MacSai/security/advisories/new):
+## 数据与授权
 
-1. Open the [Security tab](https://github.com/iliyami/MacSai/security) on the repository
-2. Click **Report a vulnerability**
-3. Include: the affected file or feature, reproduction steps, expected vs actual behavior, and a suggested fix if you have one
+| 场景 | 使用前请确认 |
+| --- | --- |
+| 清理与卸载 | 检查最终列表和完整路径。移入废纸篓的项目在清空前通常可以恢复，清空废纸篓、文件粉碎等操作可能不可逆。 |
+| 截图、录屏与剪贴板 | 仅在使用相应功能时授权，留意画面里的通知、声音和输入内容。重启会清空内存中的临时剪贴板历史。 |
+| 菜单栏、辅助功能与访达扩展 | 在系统设置中核对应用身份和权限范围。启用访达菜单后，请在执行文件操作前确认选中项。 |
+| 环境控制 | 启动前核对程序路径、配置、端口和登录自启选项。独立服务仅管理由 Mac Manager 自己启动的进程。Homebrew 服务的运行和登录设置由 Homebrew 管理。 |
+| 保持唤醒 | 合盖控制涉及系统电源设置和独立后台服务。请在系统授权窗口中核对请求来源。 |
+| Skill 管理 | 安装前检查仓库、版本、安装位置和包含的脚本。第三方 Skill 由对应仓库提供。 |
 
-Expect an initial response within **72 hours**. Issues that risk data loss get same-day attention.
+## 哪些功能会联网
 
-## Supported versions
+- **应用自身更新**。配置了签名更新源的直接安装版使用 Sparkle。默认每天检查一次，自动下载并安装默认关闭，两项可在「设置 → 关于与更新」分别更改。检查会发送常规连接信息和版本标识。更新包地址来自签名清单。未配置签名更新的版本可通过 GitHub 发布页检查版本。
+- **其他应用更新**。查询可能访问应用提供的更新地址、Homebrew 软件目录和 App Store 查询接口。应用标识符可用于匹配商店记录。
+- **Skill 管理**。查看社区项目、检查更新、安装或更新时可能访问 GitHub 仓库、API 和原始文件地址。
+- **恶意软件特征库**。配置 abuse.ch 的 Auth-Key 后手动更新时，客户端向 MalwareBazaar 发送认证信息和查询参数，下载特征数据进行本地匹配。该查询不上传本地文件路径或文件哈希。签名文件命中特征时，macOS 可能联系 Apple 检查签名证书是否已被吊销。
+- **本地服务**。启动托管的 MinIO、Nacos 后会检查本机监听端口和回环地址上的就绪接口。服务自身的连接取决于它们各自的配置。
 
-Only the latest release on `main` is supported. Please upgrade rather than asking for backports.
+**Certificate checks.** When a signed file matches a MalwareBazaar entry, macOS may contact Apple to check whether its signing certificate was revoked. This request originates in system trust services.
 
-| Version | Supported |
-|---------|-----------|
-| `main` (latest release) | ✅ |
-| Older releases | ❌ |
+## 核验安装包
 
-## In scope
+从 [Mac Manager Releases](https://github.com/wenkesong-li/MacManager/releases/latest) 获取指定版本。对照该版本的资产摘要和签名说明。不同版本的签名方式可能不同。只有在对应发布记录明确说明 Apple 公证且验证通过时，才能按公证版本处理。
 
-Reports about the following areas get priority:
-
-- **`Sources/MacCleanKit/SafetyGuard.swift`**: bypasses of the protected-paths blocklist, the 10,000-file cap, or the symlink TOCTOU re-resolution
-- **`Sources/MacClean/Core/Cleaner/CleaningEngine.swift`**: anything that causes data loss outside the intended scan results
-- **`Sources/MacClean/Modules/Maintenance/MaintenanceModule.swift`**: anything that turns the administrator-prompt maintenance commands into arbitrary command execution
-- **Updates**: bypasses of Sparkle's pinned HTTPS feed, required feed/archive signatures, or verification before extraction; replacement racing with active file operations; a tampered third-party app feed steering the user to a malicious download
-- **Network exfiltration**: optional outbound traffic consists of Sparkle checking the feed embedded in a configured signed app and downloading its signed release notes/archives, Homebrew checks (`formulae.brew.sh`) or the GitHub releases API fallback, reading third-party apps' update feeds, and the opt-in MalwareBazaar hash download (`mb-api.abuse.ch`, only after you add an abuse.ch Auth-Key and press Update Now; each request sends only your Auth-Key and the query, never file hashes or paths, and redirects are refused so the key can't be forwarded; when a downloaded hash matches a signed file, macOS also asks Apple whether its signing certificate was revoked, the same OCSP check Gatekeeper makes). Update requests reveal normal connection metadata such as IP address and HTTP headers; Sparkle system profiling and release-note JavaScript are disabled, and scan results/file lists are not uploaded. Project/support and browser-settings links are user-initiated. Report any undisclosed network activity you observe
-- **TCC / Full Disk Access**: any path to silently gain or abuse FDA
-
-For configured direct installations, automatic update checks are on by default
-and run once a day. Each request includes the app and Sparkle versions in the
-User-Agent; checks can be turned off in Settings. Automatic downloading/installing
-is a separate setting and starts disabled. Existing choices are
-preserved when migrating to Sparkle. Homebrew installations keep their Homebrew
-update route, and builds without a configured feed/key do not start Sparkle.
-
-DMG and Homebrew users can inspect all seven bundled binaries with the
-[standalone `nm`/`strings` loop](README.md#verify-no-telemetry-yourself), without a
-source checkout or Python. The same section selects live socket observations by
-the PIDs of executables inside the chosen bundle, excluding unrelated processes
-with names such as Installer or Updater. Copied Sparkle helpers and macOS trust
-services can run elsewhere and are outside that process snapshot.
-
-To check the installed distribution, run
-`bash scripts/check-network-surface.sh "/Applications/Mac Sai.app"` from a
-matching source checkout. This inspects both Mac Sai executables and all five
-Sparkle binaries, including the Downloader/Installer XPC services and
-Autoupdate/Updater helpers. Missing or unexpected components, unlisted network
-imports/static URLs, and tracker markers fail the check. It also checks the
-bundled updater privacy/trust settings and prints the configured feed. The
-[explicit allowlists](scripts/check-network-surface.py) run in CI and packaging;
-the [README's live-process check](README.md#verify-no-telemetry-yourself) covers
-runtime destinations selected by signed feeds and user-requested app feeds.
-Apple certificate-revocation requests are performed by macOS trust services.
-
-## Out of scope
-
-- General macOS bugs not specific to Mac Sai
-- Findings that require an already-root or already-compromised machine
-- Social engineering or physical access to an unlocked Mac
-
-## What we ask of you
-
-- Give us a reasonable window to fix before public disclosure: **14 days for non-critical issues**, **immediate coordination for anything that risks user data**
-- Don't test against other people's machines
-- Don't pivot from a found vulnerability to access user data
-
-## What you get
-
-- Credit in the release notes (or stay anonymous if you prefer)
-- Acknowledgment in this file for significant findings
-- Our genuine thanks. Mac Sai is safer because of you
-
-## Verifying a release is genuine
-
-Every release is signed with our Apple **Developer ID** and **notarized by Apple**, so your own Mac can confirm it is genuinely from us and has not been modified. Verify a downloaded DMG without trusting us:
+以下命令检查安装后的应用。可将路径替换为挂载映像中的 `Mac Manager.app`。
 
 ```bash
-# 1. The DMG carries a stapled Apple notarization ticket
-xcrun stapler validate MacSai-1.9.0.dmg
-
-# 2. Signed by our Developer ID, chaining to Apple
-codesign -dvvv "Mac Sai.app"   # Authority: Developer ID Application: Iliya Mirzaei (H3XLS95QV4)
-
-# 3. Gatekeeper's own verdict
-spctl -a -vvv "Mac Sai.app"    # accepted, source=Notarized Developer ID
+app="/Applications/Mac Manager.app"
+plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist"
+plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
+codesign --verify --deep --strict --verbose=2 "$app"
+codesign -dv --verbose=4 "$app"
+spctl --assess --type execute --verbose=4 "$app"
 ```
 
-`source=Notarized Developer ID` is your Mac confirming with Apple that this exact binary was notarized and signed by team `H3XLS95QV4`. No one without our Developer ID certificate can reproduce that result.
+主程序标识符应为 `com.wenkesongli.MacManager`。代码签名完整性、系统信任和 Sparkle 更新签名分别检查不同内容。本地签名版本可能通过完整性检查，同时被系统安全策略拦截。若来源、摘要或身份与预期不符，请停止安装并核实来源。
 
-Notarization proves who signed a build, not that it matches this repo. To additionally confirm a release was built from the public source, build it yourself:
+在与安装版本匹配的源码目录执行下面的检查。
 
 ```bash
-git clone https://github.com/iliyami/MacSai.git
-cd MacSai
-git checkout v1.9.0
-bash scripts/build-dmg.sh
+bash scripts/check-network-surface.sh "/Applications/Mac Manager.app"
 ```
 
-The DMG is not bit-for-bit reproducible (signatures embed timestamps and nonces), but the source-to-binary build is straightforward and the behavior should match.
-
-## Past advisories
-
-None yet. Will be linked here when applicable.
+[检查脚本](scripts/check-network-surface.py)会核对应用组件、Sparkle 组件、网络接口、静态地址和内置更新配置。静态检查无法覆盖动态解析的地址、外部服务及 macOS 自身的联网活动。可结合[更新指南](docs/IN_APP_UPDATES.md)和[验证清单](docs/TESTING.md)复核。

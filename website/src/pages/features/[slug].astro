@@ -6,7 +6,7 @@ import Faq from '../../components/Faq.astro';
 import DownloadBand from '../../components/DownloadBand.astro';
 import { FEATURE_PAGES, type FeaturePage } from '../../data/pages';
 import { MODULES } from '../../data/modules';
-import { release } from '../../data/release';
+import { releaseLabel, release } from '../../data/release';
 import { href } from '../../lib/url';
 import { softwareApplication, faqPage, breadcrumbs } from '../../lib/schema';
 import { en } from '../../i18n/en';
@@ -25,7 +25,7 @@ const crumbs = [
   { name: 'Features', path: '/features/' },
   { name: page.h1, path },
 ];
-const meta = release.dmgSizeMB ? `Version ${release.version}, ${release.dmgSizeMB} MB` : `Version ${release.version}`;
+const meta = releaseLabel;
 ---
 <Base
   title={page.title}
@@ -35,14 +35,14 @@ const meta = release.dmgSizeMB ? `Version ${release.version}, ${release.dmgSizeM
 >
   <PageHero title={page.h1} lede={page.lede} crumbs={crumbs}>
     <div class="cta">
-      <a class="btn btn-primary" href={release.dmgURL}>Download Mac Sai, free</a>
+      <a class="btn btn-primary" href={release.dmgURL}>Download Mac Manager, free</a>
       <span class="meta">{meta}. macOS 14 or later.</span>
     </div>
   </PageHero>
 
-  <div class="wrap shot">
-    <AppWindow name={page.shot} alt={page.shotAlt} priority />
-  </div>
+  {page.shot && <div class="wrap shot">
+    <AppWindow name={page.shot} alt={page.shotAlt ?? page.h1} priority />
+  </div>}
 
   <div class="wrap body">
     <article class="prose">
@@ -67,7 +67,7 @@ const meta = release.dmgSizeMB ? `Version ${release.version}, ${release.dmgSizeM
   <Faq heading="Questions" items={page.faq} />
 
   <nav class="wrap related" aria-labelledby="related">
-    <h2 id="related">More of what Mac Sai does</h2>
+    <h2 id="related">More of what Mac Manager does</h2>
     <ul>
       {others.map((p) => (
         <li><a href={href(`/features/${p.slug}/`)}><span>{p.h1}</span><small>{p.description}</small></a></li>
@@ -78,12 +78,9 @@ const meta = release.dmgSizeMB ? `Version ${release.version}, ${release.dmgSizeM
   <DownloadBand
     heading={en.cta.heading}
     body={en.cta.body}
-    download={en.cta.download}
+    download={en.hero.download}
     meta={meta}
-    copy={en.hero.copy}
-    copied={en.hero.copied}
-    brewLabel={en.hero.brewLabel}
-  />
+    />
 </Base>
 
 <style>

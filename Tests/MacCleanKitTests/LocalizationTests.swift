@@ -615,23 +615,24 @@ final class LocalizationTests: AppLanguageTestCase {
 
     func testSupportCardIsTranslatedInEveryLanguage() {
         let expected: [AppLanguage: String] = [
-            .de: "Spendier mir einen Kaffee",
-            .fr: "Offrez-moi un café",
-            .it: "Offrimi un caffè",
-            .es: "Invítame a un café",
-            .ptBR: "Me pague um café",
-            .ja: "コーヒーをおごる",
-            .ko: "커피 한 잔 후원하기",
-            .tr: "Bana bir kahve ısmarla",
-            .fa: "برایم یک قهوه بخرید",
-            .zhHant: "請我喝杯咖啡",
-            .ru: "Угостить кофе",
+            .de: "Benutzerhandbuch",
+            .fr: "Guide d’utilisation",
+            .it: "Guida utente",
+            .es: "Guía de uso",
+            .ptBR: "Guia do usuário",
+            .ja: "ユーザガイド",
+            .ko: "사용 설명서",
+            .tr: "Kullanım kılavuzu",
+            .fa: "راهنمای کاربر",
+            .zhHant: "使用指南",
+            .ru: "Руководство пользователя",
         ]
-        for (language, cta) in expected {
+        AppLanguage.current = .en
+        let englishTip = ProjectStrings.cleanTip
+        for (language, title) in expected {
             AppLanguage.current = language
-            XCTAssertEqual(L10n.tr("请我喝杯咖啡", "Buy me a coffee", "Угостить кофе"), cta)
-            let title = L10n.tr("这次清理，你没花一分钱。", "That cleanup cost you nothing.", "Эта очистка не стоила вам ни копейки.")
-            XCTAssertNotEqual(title, "That cleanup cost you nothing.", "\(language) title is untranslated")
+            XCTAssertEqual(ProjectStrings.guide, title)
+            XCTAssertNotEqual(ProjectStrings.cleanTip, englishTip, "\(language) tip is untranslated")
         }
     }
 

@@ -1,48 +1,45 @@
 ---
 import { Image } from 'astro:assets';
-import icon from '../assets/app-icon.png';
+import icon from '../../../assets/app_icon.png';
 import { href } from '../lib/url';
-import { REPO_URL } from '../data/release';
-import { stats } from '../data/stats';
+import { CHINESE_GUIDE_URL, REPO_URL } from '../data/release';
 
 interface Props {
   overlay?: boolean;
   homePath?: string;
-  labels?: { features: string; compare: string; privacy: string; download: string; github: string; menu: string; skip?: string };
+  labels?: { features: string; guide: string; privacy: string; download: string; github: string; menu: string; skip?: string };
 }
 
 const {
   overlay = false,
   homePath = '/',
-  labels = { features: 'Features', compare: 'Compare', privacy: 'Privacy', download: 'Download', github: 'GitHub', menu: 'Menu' },
+  labels = { features: 'Features', guide: 'Guide', privacy: 'Privacy', download: 'Download', github: 'GitHub', menu: 'Menu' },
 } = Astro.props;
 
 const current = Astro.url.pathname;
 const links = [
-  { path: '/features/', label: labels.features },
-  { path: '/cleanmymac-alternative/', label: labels.compare },
-  { path: '/privacy/', label: labels.privacy },
+  { path: homePath === '/' ? href('/features/') : '#tools', label: labels.features },
+  { path: homePath === '/zh-cn/' ? CHINESE_GUIDE_URL : href('/guide/'), label: labels.guide },
+  { path: href('/privacy/'), label: labels.privacy },
 ];
-const isCurrent = (path: string) => current.startsWith(href(path));
-const stars = `${(Math.floor(stats.stars / 100) / 10).toFixed(1).replace(/\.0$/, '')}k`;
+const isCurrent = (path: string) => current.startsWith(path);
 ---
 <header class:list={['site-header', 'night', { overlay }]}>
   <div class="wrap bar">
-    <a class="brand" href={href(homePath)} aria-label="Mac Sai home">
+    <a class="brand" href={href(homePath)} aria-label="Mac Manager home">
       <Image src={icon} alt="" width={36} height={36} loading="eager" />
-      <span>Mac Sai</span>
+      <span>Mac Manager</span>
     </a>
 
     <nav aria-label="Main">
       <ul class="links">
         {links.map((l) => (
-          <li><a href={href(l.path)} aria-current={isCurrent(l.path) ? 'page' : undefined}>{l.label}</a></li>
+          <li><a href={l.path} aria-current={isCurrent(l.path) ? 'page' : undefined}>{l.label}</a></li>
         ))}
         <li>
           <a class="gh" href={REPO_URL} rel="noopener">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
             <span>{labels.github}</span>
-            <span class="stars" aria-label={`${stats.stars} stars`}>{stars}</span>
           </a>
         </li>
       </ul>
@@ -55,13 +52,31 @@ const stars = `${(Math.floor(stats.stars / 100) / 10).toFixed(1).replace(/\.0$/,
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
       </summary>
       <ul>
-        {links.map((l) => <li><a href={href(l.path)}>{l.label}</a></li>)}
+        {links.map((l) => <li><a href={l.path}>{l.label}</a></li>)}
         <li><a href={REPO_URL} rel="noopener">{labels.github}</a></li>
         <li><a href={href('/download/')}>{labels.download}</a></li>
       </ul>
     </details>
   </div>
 </header>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>('.site-header details.menu');
+  if (menu) {
+    document.addEventListener('click', (event) => {
+      const target = event.target;
+      if (menu.open && target instanceof Element && (!menu.contains(target) || target.closest('a'))) {
+        menu.open = false;
+      }
+    });
+    menu.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && menu.open) {
+        menu.open = false;
+        menu.querySelector('summary')?.focus();
+      }
+    });
+  }
+</script>
 
 <style>
   .site-header {
@@ -113,13 +128,6 @@ const stars = `${(Math.floor(stats.stars / 100) / 10).toFixed(1).replace(/\.0$/,
   }
   .links a:hover, .links a[aria-current='page'] { color: var(--starlight); background: rgb(255 255 255 / 0.07); }
   .gh svg { width: 1.05rem; height: 1.05rem; }
-  .stars {
-    font-size: 0.8rem;
-    padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    background: rgb(255 255 255 / 0.09);
-    color: var(--starlight);
-  }
   .dl { min-height: 2.5rem; padding: 0.45rem 1.1rem; font-size: 0.95rem; }
 
   .menu { display: none; position: relative; }
@@ -157,12 +165,12 @@ const stars = `${(Math.floor(stats.stars / 100) / 10).toFixed(1).replace(/\.0$/,
   }
   .menu li a:hover { background: rgb(255 255 255 / 0.08); }
 
-  @media (max-width: 52rem) {
+  @media (max-width: 61rem) {
     nav { display: none; }
     .menu { display: block; }
     .bar { gap: 0.5rem; }
   }
-  @media (max-width: 22rem) {
+  @media (max-width: 27rem) {
     .dl { display: none; }
   }
 </style>

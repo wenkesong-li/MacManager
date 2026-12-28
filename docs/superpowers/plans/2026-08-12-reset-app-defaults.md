@@ -1,6 +1,7 @@
-# Reset App to Defaults (#52) Implementation Plan
+# Reset App to Defaults (№52) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 **Goal:** Real “Reset to Defaults” in the Uninstaller: trash caches/prefs/saved state, keep the app.
 

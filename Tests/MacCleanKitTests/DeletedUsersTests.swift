@@ -8,25 +8,25 @@ final class DeletedUsersTests: XCTestCase {
 
     func testActiveUserNotFlagged() {
         XCTAssertFalse(
-            DeletedUsersCategory.isResidualHomeFolder(name: "iliya", activeUsers: ["iliya", "guest"])
+            DeletedUsersCategory.isResidualHomeFolder(name: "localuser", activeUsers: ["localuser", "guest"])
         )
     }
 
     func testInactiveUserFlagged() {
         XCTAssertTrue(
-            DeletedUsersCategory.isResidualHomeFolder(name: "deleted_user", activeUsers: ["iliya"])
+            DeletedUsersCategory.isResidualHomeFolder(name: "deleted_user", activeUsers: ["localuser"])
         )
     }
 
     func testSharedFolderNeverFlagged() {
         XCTAssertFalse(
-            DeletedUsersCategory.isResidualHomeFolder(name: "Shared", activeUsers: ["iliya"])
+            DeletedUsersCategory.isResidualHomeFolder(name: "Shared", activeUsers: ["localuser"])
         )
     }
 
     func testLocalizedFolderNeverFlagged() {
         XCTAssertFalse(
-            DeletedUsersCategory.isResidualHomeFolder(name: ".localized", activeUsers: ["iliya"])
+            DeletedUsersCategory.isResidualHomeFolder(name: ".localized", activeUsers: ["localuser"])
         )
     }
 
@@ -47,7 +47,7 @@ final class DeletedUsersTests: XCTestCase {
 
     func testEmptyActiveUsersFlagsRealLookingNames() {
         XCTAssertTrue(
-            DeletedUsersCategory.isResidualHomeFolder(name: "iliya", activeUsers: [])
+            DeletedUsersCategory.isResidualHomeFolder(name: "localuser", activeUsers: [])
         )
     }
 
@@ -60,12 +60,12 @@ final class DeletedUsersTests: XCTestCase {
         _appleevents
         _appstore
         daemon
-        iliya
+        localuser
         nobody
         root
         """
         let users = DeletedUsersCategory.parseDsclOutput(output)
-        XCTAssertTrue(users.contains("iliya"))
+        XCTAssertTrue(users.contains("localuser"))
         XCTAssertTrue(users.contains("daemon"))
         XCTAssertTrue(users.contains("nobody"))
         XCTAssertTrue(users.contains("root"))
@@ -75,9 +75,9 @@ final class DeletedUsersTests: XCTestCase {
     }
 
     func testParseDsclWithBlankLines() {
-        let output = "\niliya\n\nadmin\n\n"
+        let output = "\nlocaluser\n\nadmin\n\n"
         let users = DeletedUsersCategory.parseDsclOutput(output)
-        XCTAssertEqual(users, ["iliya", "admin"])
+        XCTAssertEqual(users, ["localuser", "admin"])
     }
 
     func testParseDsclEmpty() {
@@ -89,9 +89,9 @@ final class DeletedUsersTests: XCTestCase {
     }
 
     func testParseDsclTrimsWhitespace() {
-        let output = "  iliya  \n   admin\n"
+        let output = "  localuser  \n   admin\n"
         let users = DeletedUsersCategory.parseDsclOutput(output)
-        XCTAssertTrue(users.contains("iliya"))
+        XCTAssertTrue(users.contains("localuser"))
         XCTAssertTrue(users.contains("admin"))
     }
 }

@@ -1,11 +1,14 @@
-# Manage extensions, plug-ins, and preference panes (#53)
+# Manage extensions, plug-ins, and preference panes (№53)
+
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 Date: 2026-08-13
 Status: Design (approved — hybrid)
 
 ## Problem
 
-Issue #53 asks Mac Sai to list third-party Safari/app extensions, Internet
+Issue №53 asks Mac Manager to list third-party Safari/app extensions, Internet
 plug-ins, and preference panes, then enable, disable, or remove them. Those
 three objects do not share one lifecycle, and Apple will not let a third-party
 app flip Safari extension elections.

@@ -2,7 +2,7 @@
 import { href } from '../lib/url';
 import { LOCALES } from '../i18n/locales.mjs';
 import { FEATURE_PAGES } from '../data/pages';
-import { release, REPO_URL } from '../data/release';
+import { CHINESE_GUIDE_URL, release, REPO_URL } from '../data/release';
 
 interface Props {
   currentLang?: string;
@@ -12,27 +12,19 @@ interface Props {
 const {
   currentLang = 'en',
   labels = {
-    tagline: 'The free, open-source Mac cleaner.',
+    tagline: 'Open-source utilities for macOS.',
     noTracking: 'This website has no analytics, no cookies and loads nothing from anyone else.',
     languages: 'Languages',
   },
 } = Astro.props;
 
-const navTitles: Record<string, string> = {
-  'system-junk': 'System junk and caches',
-  'developer-cleanup': 'Developer disk space',
-  'malware-scanner': 'Malware scanner',
-  'privacy-cleaner': 'Privacy cleaner',
-  'mac-maintenance': 'Maintenance and speed',
-  uninstaller: 'Uninstaller',
-  'disk-space': 'Disk space and duplicates',
-};
+const chinese = currentLang === 'zh-Hans';
 const year = new Date().getFullYear();
 ---
 <footer class="site-footer night">
   <div class="wrap grid">
     <div class="about">
-      <p class="name">Mac Sai</p>
+      <p class="name">Mac Manager</p>
       <p>{labels.tagline}</p>
       <p class="fine">{labels.noTracking}</p>
     </div>
@@ -40,19 +32,19 @@ const year = new Date().getFullYear();
     <nav aria-label="Features">
       <h2>Features</h2>
       <ul>
-        {FEATURE_PAGES.map((p) => <li><a href={href(`/features/${p.slug}/`)}>{navTitles[p.slug]}</a></li>)}
+        {FEATURE_PAGES.map((p) => <li><a href={href(`/features/${p.slug}/`)}>{p.h1}</a></li>)}
       </ul>
     </nav>
 
-    <nav aria-label="Mac Sai">
-      <h2>Mac Sai</h2>
+    <nav aria-label="Mac Manager">
+      <h2>Mac Manager</h2>
       <ul>
-        <li><a href={href('/download/')}>Download {release.version}</a></li>
-        <li><a href={href('/cleanmymac-alternative/')}>Compare with CleanMyMac</a></li>
+        <li><a href={href('/download/')}>Download {release.version ?? ""}</a></li>
+        <li><a href={chinese ? CHINESE_GUIDE_URL : href('/guide/')}>{chinese ? '中文使用指南' : 'Getting started'}</a></li>
         <li><a href={href('/privacy/')}>Privacy and verification</a></li>
         <li><a href={REPO_URL} rel="noopener">Source code on GitHub</a></li>
         <li><a href={`${REPO_URL}/releases`} rel="noopener">Release notes</a></li>
-        <li><a href={`${REPO_URL}/blob/main/SUPPORTERS.md`} rel="noopener">Support the project</a></li>
+        <li><a href={`${REPO_URL}/blob/main/${chinese ? 'README.md' : 'README.en.md'}`} rel="noopener">{chinese ? '项目介绍' : 'Project overview'}</a></li>
       </ul>
     </nav>
 
@@ -73,8 +65,8 @@ const year = new Date().getFullYear();
     </nav>
   </div>
   <div class="wrap legal">
-    <p>© {year} Mac Sai contributors. BSD 3-Clause License.</p>
-    <p>Mac Sai is an independent open-source project, not affiliated with Apple or MacPaw. Mac and macOS are trademarks of Apple Inc. CleanMyMac is a trademark of MacPaw.</p>
+    <p>© {year} Mac Manager contributors. <a href={`${REPO_URL}/blob/main/LICENSE`}>BSD 3-Clause License</a></p>
+    <p>Mac and macOS are trademarks of Apple Inc.</p>
   </div>
 </footer>
 

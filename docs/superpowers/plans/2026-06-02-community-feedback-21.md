@@ -1,18 +1,20 @@
-# Community Feedback (#21) — Prioritized Implementation Plan
+# Community Feedback (№21) — Prioritized Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement, task-by-task. Steps use checkbox (`- [ ]`) syntax.
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
+
 >
 > **Status: PLAN FOR REVIEW — do not execute yet.** Written at the user's request to review the prioritized backlog before any code is written.
 
-**Goal:** Address the remaining, not-yet-shipped points from community issue #21 (@Anatharias bulk feedback), grouped into four reviewable PRs in priority order.
+**Goal:** Address the remaining, not-yet-shipped points from community issue №21 (@Anatharias bulk feedback), grouped into four reviewable PRs in priority order.
 
-**Source:** GitHub issue #21. The other community issue, #23 (merge with momenbasel/PureMac), is a project/collaboration decision for the maintainer, not a code task — out of scope here.
+**Source:** GitHub issue №21. The other community issue, №23 (merge with momenbasel/PureMac), is a project/collaboration decision for the maintainer, not a code task — out of scope here.
 
 **Already shipped (no work needed — relay back to the reporter):**
-- #21.2 Smart Scan review-before-clean — done in #43 (checkboxes + confirm).
-- #21.8 Space Lens hang + back navigation — done in #43 (#31 off-main scan, #38 Up/Home).
-- #21.7 Maintenance failure reason shown — done in #41 (#36, inline message + orange icon).
-- #21.1 Large/Old files not auto-selected (the 615 GB data-loss fear) — `LargeOldFilesModule` already emits `autoSelect: false`; Smart Scan only pre-checks auto-select categories. Verify + reply; no code change.
+- №21.2 Smart Scan review-before-clean — done in №43 (checkboxes + confirm).
+- №21.8 Space Lens hang + back navigation — done in №43 (№31 off-main scan, №38 Up/Home).
+- №21.7 Maintenance failure reason shown — done in №41 (№36, inline message + orange icon).
+- №21.1 Large/Old files not auto-selected (the 615 GB data-loss fear) — `LargeOldFilesModule` already emits `autoSelect: false`; Smart Scan only pre-checks auto-select categories. Verify + reply; no code change.
 
 **Tech stack:** Swift 6, SwiftUI + AppKit, XCTest. PR workflow + local-CI gate apply (`bash scripts/check-version-sync.sh && swift build && swift test`). Bump VERSION + `MCConstants.appVersion` together per PR.
 
@@ -28,11 +30,11 @@
 
 # PR A — File-list interaction: fold/unfold, whole-row click, Reveal in Finder (→ 1.7.1)
 
-Branch `feat/filelist-interaction`. Addresses #21.6, #21.13, #21.14. All in `Sources/MacClean/Views/Shared/FileListView.swift` (used by every module), so the win is global.
+Branch `feat/filelist-interaction`. Addresses №21.6, №21.13, №21.14. All in `Sources/MacClean/Views/Shared/FileListView.swift` (used by every module), so the win is global.
 
 **Current state (verified):** `FileListView` renders `List { ForEach(results) { Section { rows } header: { CategoryHeaderView } } }`. The header is a single `Toggle` wrapping the icon+name (so clicking the name toggles *select-all*, never folds). Rows (`FileRowView`) only toggle via the checkbox `Toggle`; tapping the row body does nothing. No context menu anywhere.
 
-### Task A1: Collapsible categories (#21.6)
+### Task A1: Collapsible categories (№21.6)
 
 **Files:**
 - Create: `Sources/MacClean/Views/Shared/FileListExpansion.swift` (pure collapse state)
@@ -128,7 +130,7 @@ Extract the existing toggle/toggle-all closures into private `toggle(_:)` / `tog
 
 - [ ] **Step 5: Run → PASS**, `swift build`. Commit.
 
-### Task A2: Whole-row click toggles selection (#21.13)
+### Task A2: Whole-row click toggles selection (№21.13)
 
 **Files:** Modify `FileListView.swift` (`FileRowView`).
 
@@ -140,7 +142,7 @@ Extract the existing toggle/toggle-all closures into private `toggle(_:)` / `tog
 The checkbox stays as a visual indicator (its binding still reflects `isSelected`). Verify tapping anywhere on the row toggles it.
 - [ ] **Step 2:** `swift build`; manual check. (View-only; covered behaviorally by the existing selection flow — no separate unit test.) Commit.
 
-### Task A3: Reveal in Finder context menu (#21.14)
+### Task A3: Reveal in Finder context menu (№21.14)
 
 **Files:** Modify `FileListView.swift` (`FileRowView`), add `import AppKit`.
 
@@ -169,17 +171,17 @@ On `FileRowView`'s root view:
 - [ ] **Step 3:** Test PASS, `swift build`, commit.
 
 ### Task A4: PR A version bump + ship
-- [ ] Bump VERSION + appVersion → 1.7.1; `bash scripts/check-version-sync.sh && swift build && swift test`; push; open PR (closes the #21.6/#21.13/#21.14 sub-points — reference #21).
+- [ ] Bump VERSION + appVersion → 1.7.1; `bash scripts/check-version-sync.sh && swift build && swift test`; push; open PR (closes the №21.6/№21.13/№21.14 sub-points — reference №21).
 
 ---
 
 # PR B — Uninstaller: confirm dialog, real icons, removable Apple apps (→ 1.7.2)
 
-Branch `feat/uninstaller-ux`. Addresses #21.11, #21.10, #21.12. All in `Sources/MacClean/Views/Applications/UninstallerView.swift` (+ a SafetyGuard test).
+Branch `feat/uninstaller-ux`. Addresses №21.11, №21.10, №21.12. All in `Sources/MacClean/Views/Applications/UninstallerView.swift` (+ a SafetyGuard test).
 
 **Current state (verified):** `uninstall(app)` trashes immediately on click (no confirmation — a spinner was added recently but no confirm). Rows/detail use SF Symbols (`app.fill`/`apple.logo`), not the real icon. Uninstall is gated by `if !app.isAppleApp`, so *all* Apple apps are unremovable.
 
-### Task B1: Confirmation dialog before uninstall (#21.11)
+### Task B1: Confirmation dialog before uninstall (№21.11)
 
 **Files:** Modify `UninstallerView.swift`.
 
@@ -202,7 +204,7 @@ Attach an alert on the detail view (SwiftUI `.alert` auto-centers on the window 
 The existing `isUninstalling` spinner still applies once `uninstall` runs.
 - [ ] **Step 2:** `swift build`; manual check (view-only). Commit.
 
-### Task B2: Show real app icons (#21.10)
+### Task B2: Show real app icons (№21.10)
 
 **Files:** Modify `UninstallerView.swift`.
 
@@ -214,7 +216,7 @@ Image(nsImage: NSWorkspace.shared.icon(forFile: app.path.path(percentEncoded: fa
 (Add `import AppKit` if missing.) Keep a graceful fallback if the path is gone.
 - [ ] **Step 2:** `swift build`; manual check. Commit.
 
-### Task B3: Allow removing non-critical Apple apps (#21.12)
+### Task B3: Allow removing non-critical Apple apps (№21.12)
 
 **Files:** Modify `UninstallerView.swift`; Test: `Tests/MacCleanKitTests/SafetyGuardProtectedAppTests.swift` (create or extend).
 
@@ -245,13 +247,13 @@ Optionally show a subtle "Apple app" note when `app.isAppleApp && !protected`.
 - [ ] **Step 4:** Test PASS, `swift build`, commit.
 
 ### Task B4: PR B version bump + ship
-- [ ] Bump → 1.7.2; local CI; push; open PR (reference #21.10/.11/.12).
+- [ ] Bump → 1.7.2; local CI; push; open PR (reference №21.10/.11/.12).
 
 ---
 
 # PR C — Preserve scans when switching categories (→ 1.8.0)
 
-Branch `feat/scan-persistence`. Addresses #21.3. **Architectural — higher risk.** Today each module view owns its own `@State results`, so navigating away discards the scan and its selection.
+Branch `feat/scan-persistence`. Addresses №21.3. **Architectural — higher risk.** Today each module view owns its own `@State results`, so navigating away discards the scan and its selection.
 
 **Approach:** introduce a shared, observable results store on `AppState` keyed by module, and have the module views read/write it instead of local `@State`.
 
@@ -293,7 +295,7 @@ final class ScanResultsStoreTests: XCTestCase {
 - [ ] Apply the same pattern to Trash Bins, Mail Attachments, Malware, Privacy, Large & Old Files, Duplicates (the `[ScanResult]`-based views). One commit per view; manual verification each. (Uninstaller/Optimization/Maintenance/SpaceLens hold live state, not scan results — leave as-is or cache separately if desired.)
 
 ### Task C4: PR C version bump + ship
-- [ ] Bump → 1.8.0; local CI; push; open PR (#21.3).
+- [ ] Bump → 1.8.0; local CI; push; open PR (№21.3).
 
 > Risk note: this changes state ownership across many views. Keep each view migration a separate commit; the store has unit tests, but the per-view wiring needs manual verification (scan → switch → return).
 
@@ -301,9 +303,9 @@ final class ScanResultsStoreTests: XCTestCase {
 
 # PR D — Settings & consistency polish (→ 1.8.1)
 
-Branch `feat/settings-polish`. Addresses #21.5, #21.9, #21.4.
+Branch `feat/settings-polish`. Addresses №21.5, №21.9, №21.4.
 
-### Task D1: User setting for preserved languages (#21.5)
+### Task D1: User setting for preserved languages (№21.5)
 
 **Files:**
 - Modify: `Sources/MacCleanKit/Constants.swift` or a new `LanguagePreferences` in MacCleanKit (read from `UserDefaults`)
@@ -323,23 +325,23 @@ func testEffectivePreservedMergesDefaultsAndUser() {
 - [ ] **Step 2:** Implement `LanguagePreferences` (defaults from current `preservedLanguages`, user additions from `UserDefaults` key `keptLanguages`); point `SimpleCategories` language-cleanup `excludePatterns` at `LanguagePreferences.effectivePreserved(...)`. Run → PASS.
 - [ ] **Step 3:** Add a Settings section: a list of common languages with toggles (persist to `UserDefaults`). `swift build`, manual check. Commit.
 
-### Task D2: Consistent primary-button placement (#21.9)
+### Task D2: Consistent primary-button placement (№21.9)
 - [ ] Audit module views; the `ModuleContainerView`-based ones already share a layout. Align the custom-header views (`UpdaterView`, `OptimizationView`, `MaintenanceView`, `SpaceLensView`, `UninstallerView`, `SmartScanView`) to one convention: **primary action top-right in the header**. View-only; one commit; manual visual check across modules.
 
-### Task D3: Sidebar toggle (#21.4)
+### Task D3: Sidebar toggle (№21.4)
 - [ ] Investigate the "irrelevant" control — it's the native `NavigationSplitView` sidebar toggle. Decide: keep (standard macOS), or suppress via toolbar customization. Low priority; document the decision in the PR. (May be WONTFIX if it's the standard control.)
 
 ### Task D4: PR D version bump + ship
-- [ ] Bump → 1.8.1; local CI; push; open PR (#21.4/.5/.9).
+- [ ] Bump → 1.8.1; local CI; push; open PR (№21.4/.5/.9).
 
 ---
 
 ## Self-review notes
-- **Coverage of #21's open points:** .3→PR C; .4→D3; .5→D1; .6→A1; .9→D2; .10→B2; .11→B1; .12→B3; .13→A2; .14→A3. Already shipped: .1, .2, .7, .8.
+- **Coverage of №21's open points:** .3→PR C; .4→D3; .5→D1; .6→A1; .9→D2; .10→B2; .11→B1; .12→B3; .13→A2; .14→A3. Already shipped: .1, .2, .7, .8.
 - **Risk ranking:** A low (one shared view + pure model), B low–medium (confirm flow + icon + policy), C medium–high (state ownership across views — migrate incrementally with a checkpoint), D low–medium.
 - **Unknowns to confirm at execution:**
   1. `ScanCategory` Hashable conformance (used as ForEach id, so yes) for `FileListExpansion`.
   2. Whether `AppInfo.iconPath` is populated — plan uses `NSWorkspace.icon(forFile:)` to avoid depending on it.
   3. Exact list of module views that should participate in the scan cache (PR C) — start with System Junk as the reviewed pattern.
   4. `protectedApps` completeness before enabling Apple-app removal (B3) — review the set so nothing critical becomes removable.
-- **Not a code task:** #23 (merge with PureMac) — maintainer decision; reply on the issue.
+- **Not a code task:** №23 (merge with PureMac) — maintainer decision; reply on the issue.

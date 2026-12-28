@@ -1,4 +1,4 @@
-/** Site-relative link that respects the deploy base path ("/MacSai/"). */
+/** Site-relative link that respects the deploy base path ("/MacManager/"). */
 export function href(path = '/'): string {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   const clean = path.startsWith('/') ? path : `/${path}`;

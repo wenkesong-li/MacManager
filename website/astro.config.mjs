@@ -3,11 +3,10 @@ import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import { LOCALES } from './src/i18n/locales.mjs';
 
-// The site lives at https://iliyami.github.io/MacSai/ until a custom domain
-// is set up. Switching domains means changing SITE and BASE here (or through
-// the environment) and nothing else.
-const SITE = process.env.SITE_URL ?? 'https://iliyami.github.io';
-const BASE = process.env.SITE_BASE ?? '/MacSai';
+// Default to the project's GitHub Pages path when building for deployment.
+// Other hosts can override SITE_URL and SITE_BASE.
+const SITE = process.env.SITE_URL ?? 'https://wenkesong-li.github.io';
+const BASE = process.env.SITE_BASE ?? '/MacManager';
 
 export default defineConfig({
   site: SITE,

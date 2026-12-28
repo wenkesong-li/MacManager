@@ -112,7 +112,7 @@ final class MaintenanceExecutorTests: EnglishAppLanguageTestCase {
     /// on that kind of queue — same API the runner uses.
     func testDoShellScriptWorksOffMainThread() async {
         let result: (String?, NSDictionary?) = await withCheckedContinuation { continuation in
-            DispatchQueue(label: "sai.test.applescript").async {
+            DispatchQueue(label: "macmanager.test.applescript").async {
                 var error: NSDictionary?
                 let script = NSAppleScript(source: "do shell script \"echo ok\"")
                 let descriptor = script?.executeAndReturnError(&error)

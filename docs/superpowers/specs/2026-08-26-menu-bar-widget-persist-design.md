@@ -1,11 +1,14 @@
-# Menu-bar widget persist (#138)
+# Menu-bar widget persist (№138)
+
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 Date: 2026-08-26
 Status: Design (approved for implementation)
 
 ## Problem
 
-Issue #138: on Sonoma 14.8.9 / Intel MacBook Air, after setting the extra to
+Issue №138: on Sonoma 14.8.9 / Intel MacBook Air, after setting the extra to
 RAM usage, the menu-bar widget disappears and stays gone.
 
 The RAM metric itself does not hide the icon. `MacCleanMenuApp` always renders
@@ -30,7 +33,7 @@ Two code-level failure modes, both already present:
 
 ## Goal
 
-Keep exactly one `com.macclean.menu` process alive while the Settings toggle is
+Keep exactly one `com.wenkesongli.MacManager.menu` process alive while the Settings toggle is
 on, without fighting an explicit Quit from the extra, and without promising
 that macOS will not hide extras in Control Center overflow.
 
@@ -38,7 +41,7 @@ that macOS will not hide extras in Control Center overflow.
 
 - Do not claim to fix Control Center / menu-bar overflow hiding.
 - Do not change `MenuBarMetric` or RAM collection (`host_statistics64`).
-- Do not mix in #137 (`task_for_pid` / process list memory).
+- Do not mix in №137 (`task_for_pid` / process list memory).
 - Do not add a LaunchAgent `KeepAlive` plist (new launch mechanism).
 - Do not relaunch the helper when the main app is not running.
 - Do not call `register()` / `unregister()` from unit tests.
@@ -62,8 +65,8 @@ Thin wiring:
   the extra, same as today).
 - `MenuBarLauncher` waits a short grace after `register()` before opening.
 - Main app observes `NSWorkspace.didTerminateApplicationNotification` for
-  `com.macclean.menu` and relaunches only when the policy says so. Hop onto
-  the main actor with `Task { @MainActor in }` (issue #58: never a
+  `com.wenkesongli.MacManager.menu` and relaunches only when the policy says so. Hop onto
+  the main actor with `Task { @MainActor in }` (issue №58: never a
   completion handler that touches `@MainActor` state off-main).
 
 ## Honest product copy

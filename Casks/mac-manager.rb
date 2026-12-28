@@ -1,8 +1,6 @@
 cask "mac-manager" do
-  version "1.9.0"
-  # Set to the published DMG's hash at release time. build-dmg.sh prints
-  # "SHA256:" at the end; the release workflow fills this in automatically.
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  version "1.38.22"
+  sha256 "4a678ba4a164b7821b02de711c458a2267dc947912f0bf2299df62469805dfe5"
 
   # Homebrew dropped the optional URL hostname check (Homebrew/brew#23280);
   # keeping it only produced a brew-update warning (issue #147). url and
@@ -20,6 +18,7 @@ cask "mac-manager" do
   # Symbol form means "this release or newer"; the old comparison-string
   # form (">= :sonoma") is deprecated by Homebrew and warns on every install.
   depends_on macos: :sonoma
+  depends_on arch: :arm64
 
   app "Mac Manager.app"
 

@@ -2,89 +2,55 @@
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/PageHero.astro';
 import InstallCommand from '../components/InstallCommand.astro';
-import { release, REPO_URL, RELEASES_URL } from '../data/release';
+import { release, releaseLabel, REPO_URL, RELEASES_URL } from '../data/release';
 import { softwareApplication, breadcrumbs } from '../lib/schema';
+import { href } from '../lib/url';
 
-const title = 'Download Mac Sai for macOS, free';
-const description = `Download Mac Sai ${release.version}, the free and open-source Mac cleaner. Notarized by Apple, for macOS 14 or later on Apple silicon and Intel.`;
+const title = 'Download Mac Manager for macOS';
+const description = 'Get Mac Manager for Apple silicon on macOS 14 or later. Read the release notes and check the installer before replacing an older copy.';
 const crumbs = [{ name: 'Home', path: '/' }, { name: 'Download', path: '/download/' }];
-const installer = 'curl -fsSL https://raw.githubusercontent.com/iliyami/MacSai/main/scripts/install.sh | bash';
-const dateText = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${release.publishedAt}T00:00:00Z`));
 ---
 <Base title={title} description={description} path="/download/" jsonld={[softwareApplication(description), breadcrumbs(crumbs)]}>
-  <PageHero
-    title="Download Mac Sai"
-    lede="Free, signed with an Apple Developer ID and notarized by Apple. It opens like any other app: no warnings, no right-click tricks, no Terminal."
-    crumbs={crumbs}
-  >
+  <PageHero title="Download Mac Manager" lede="Choose the DMG from the latest GitHub release. Review its notes for supported features and changes since your installed version." crumbs={crumbs}>
     <div class="cta">
-      <a class="btn btn-primary" href={release.dmgURL}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-        Download Mac Sai {release.version}
-      </a>
-      <p class="meta">
-        {release.dmgSizeMB && <>{release.dmgSizeMB} MB disk image, </>}released {dateText}.<br />
-        macOS 14 Sonoma or later, Apple silicon and Intel.
-      </p>
+      <a class="btn btn-primary" href={release.dmgURL}>{release.version ? 'Download Mac Manager ' + release.version : 'Get the latest release'}</a>
+      <p class="meta">{releaseLabel}<br />Apple silicon · macOS 14+</p>
     </div>
   </PageHero>
 
   <div class="wrap grid">
-    <section aria-labelledby="dmg">
-      <h2 id="dmg">Install from the disk image</h2>
+    <section>
+      <h2>Install from the disk image</h2>
       <ol class="steps">
-        <li>Open <strong>MacSai-{release.version}.dmg</strong> from your Downloads folder.</li>
-        <li>Drag <strong>Mac Sai</strong> onto the Applications folder.</li>
-        <li>Open Mac Sai from Applications or Spotlight.</li>
+        <li>Open <strong>MacManager-{release.version ?? '<version>'}.dmg</strong> in Downloads.</li>
+        <li>Drag <strong>Mac Manager</strong> to Applications.</li>
+        <li>Open the app from Applications or Spotlight.</li>
       </ol>
-      <p class="hint">Updating from an older version? Quit Mac Sai first, then replace the old copy. From version 1.32, Mac Sai can update itself from inside the app.</p>
+      <p class="hint">The current release is locally signed. It has no Apple Developer ID notarization. macOS may display a security warning. Verify the source before proceeding.</p>
     </section>
-
-    <section aria-labelledby="brew">
-      <h2 id="brew">Install with Homebrew</h2>
-      <p>Mac Sai is in the official Homebrew cask, so no tap is needed.</p>
-      <InstallCommand />
-      <p class="hint">Update later with <code>brew upgrade --cask mac-sai</code>. Homebrew usually picks up a new release within a day or two.</p>
+    <section>
+      <h2>Upgrade an existing copy</h2>
+      <p>Open Settings → About &amp; Updates and check for updates. When supported, the app verifies the signed feed and chooses a compatible delta or the full download.</p>
+      <p class="hint">Finish recordings and save any temporary clipboard history you need before restarting. Services managed by Mac Manager stop when it quits.</p>
     </section>
-
-    <section aria-labelledby="script">
-      <h2 id="script">One-line installer</h2>
-      <p>Downloads the latest disk image and installs Mac Sai to Applications. <a href={`${REPO_URL}/blob/main/scripts/install.sh`} rel="noopener">Read the script</a> before you run it.</p>
-      <InstallCommand command={installer} label="Install with the script" />
+    <section>
+      <h2>Choose permissions by task</h2>
+      <p>In System Settings → Privacy &amp; Security, check Screen Recording before capturing your display, Accessibility for supported menu bar controls and Full Disk Access for protected folders.</p>
+      <p class="hint">You can review these permissions inside Mac Manager. To use the Finder context menu, enable its Finder extension in System Settings.</p>
     </section>
-
-    <section aria-labelledby="fda">
-      <h2 id="fda">Full Disk Access, if you want it</h2>
-      <p>Mail Attachments, Privacy and Malware Removal look inside folders macOS protects. To let them:</p>
-      <ol class="steps">
-        <li>Open System Settings, then Privacy &amp; Security, then Full Disk Access.</li>
-        <li>Click the add button and choose Mac Sai in Applications.</li>
-        <li>Quit and reopen Mac Sai.</li>
-      </ol>
-      <p class="hint">Everything else works without it.</p>
-    </section>
-
-    <section aria-labelledby="verify">
-      <h2 id="verify">Check the signature yourself</h2>
-      <p>macOS checks this every time you open the app. To see it for yourself, run:</p>
-      <InstallCommand command={'spctl --assess --type execute -vv "/Applications/Mac Sai.app"'} label="Check the notarization" />
-      <p class="hint">The answer should include <code>accepted</code> and <code>source=Notarized Developer ID</code>.</p>
-    </section>
-
-    <section aria-labelledby="remove">
-      <h2 id="remove">Uninstall</h2>
-      <p>With Homebrew:</p>
-      <InstallCommand command="brew uninstall --zap --cask mac-sai" label="Uninstall with Homebrew" />
-      <p>Otherwise, run the uninstall script. It removes the app and its preferences, caches, logs and database.</p>
-      <InstallCommand command="curl -fsSL https://raw.githubusercontent.com/iliyami/MacSai/main/scripts/uninstall.sh | bash" label="Uninstall with the script" />
+    <section>
+      <h2>Inspect your installation</h2>
+      <p>In Terminal, check whether the app bundle still matches its signature.</p>
+      <InstallCommand command={'codesign --verify --deep --strict --verbose=2 "/Applications/Mac Manager.app"'} label="Verify bundle integrity" />
+      <p class="hint">This verifies bundle integrity. It does not establish Apple notarization or the identity of the publisher.</p>
     </section>
   </div>
-
   <section class="wrap more" aria-label="More downloads">
     <p>
-      <a href={RELEASES_URL} rel="noopener">Release notes for {release.version}</a>
+      <a href={RELEASES_URL} rel="noopener">Latest release notes</a>
       <a href={`${REPO_URL}/releases`} rel="noopener">All versions</a>
-      <a href={`${REPO_URL}#installation`} rel="noopener">Build from source</a>
+      <a href={href('/guide/')}>Getting started</a>
+      <a href={REPO_URL} rel="noopener">Source code</a>
     </p>
   </section>
 </Base>
@@ -107,5 +73,5 @@ const dateText = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'U
   .more { padding-bottom: clamp(4rem, 8vw, 6rem); }
   .more p { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
   .more a { font-weight: 600; }
-  @media (max-width: 52rem) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 52rem) { .grid { grid-template-columns: minmax(0, 1fr); } }
 </style>

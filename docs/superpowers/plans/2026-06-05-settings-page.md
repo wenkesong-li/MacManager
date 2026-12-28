@@ -1,6 +1,7 @@
 # In-App Settings Page Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 **Goal:** Replace the separate Settings window with an in-app Settings page (sidebar footer button, Cmd-comma, deep link) adding appearance override, launch at login, Homebrew-aware update check, and an About section.
 
@@ -207,11 +208,11 @@ final class UpdateCheckerTests: XCTestCase {
 
     func testParseValidPayload() throws {
         let json = """
-        {"tag_name": "v1.10.0", "html_url": "https://github.com/iliyami/MacSai/releases/tag/v1.10.0", "name": "1.10.0"}
+        {"tag_name": "v1.10.0", "html_url": "https://example.org/releases/tag/v1.10.0", "name": "1.10.0"}
         """
         let parsed = try XCTUnwrap(UpdateChecker.parseLatestRelease(Data(json.utf8)))
         XCTAssertEqual(parsed.version, "1.10.0")
-        XCTAssertEqual(parsed.url.absoluteString, "https://github.com/iliyami/MacSai/releases/tag/v1.10.0")
+        XCTAssertEqual(parsed.url.absoluteString, "https://example.org/releases/tag/v1.10.0")
     }
 
     func testParseRejectsGarbage() {
@@ -230,7 +231,7 @@ final class UpdateCheckerTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: tmp) }
 
         XCTAssertTrue(UpdateChecker.isHomebrewInstall(caskroomPaths: [tmp.path]))
-        XCTAssertFalse(UpdateChecker.isHomebrewInstall(caskroomPaths: ["/nonexistent/caskroom/mac-sai"]))
+        XCTAssertFalse(UpdateChecker.isHomebrewInstall(caskroomPaths: ["/nonexistent/caskroom/mac-manager"]))
     }
 }
 ```
@@ -247,10 +248,10 @@ In `Sources/MacCleanKit/Constants.swift`, immediately before the `// MARK: - App
 ```swift
     // MARK: - Project links
 
-    public static let repoURL = URL(string: "https://github.com/iliyami/MacSai")!
-    public static let issuesURL = URL(string: "https://github.com/iliyami/MacSai/issues/new/choose")!
-    public static let releasesURL = URL(string: "https://github.com/iliyami/MacSai/releases")!
-    public static let latestReleaseAPI = URL(string: "https://api.github.com/repos/iliyami/MacSai/releases/latest")!
+    public static let repoURL = URL(string: "https://github.com/wenkesong-li/MacManager")!
+    public static let issuesURL = URL(string: "https://github.com/wenkesong-li/MacManager#readme")!
+    public static let releasesURL = URL(string: "https://github.com/wenkesong-li/MacManager/releases")!
+    public static let latestReleaseAPI = URL(string: "https://api.github.com/repos/wenkesong-li/MacManager/releases/latest")!
 
 ```
 
@@ -306,12 +307,12 @@ public enum UpdateChecker {
 
     /// Caskroom locations for Apple Silicon and Intel Homebrew prefixes.
     public static let defaultCaskroomPaths = [
-        "/opt/homebrew/Caskroom/mac-sai",
-        "/usr/local/Caskroom/mac-sai",
+        "/opt/homebrew/Caskroom/mac-manager",
+        "/usr/local/Caskroom/mac-manager",
     ]
 
     /// True when the app was installed via the Homebrew cask. The Settings
-    /// UI then shows `brew upgrade --cask mac-sai` instead of a DMG link,
+    /// UI then shows `brew upgrade --cask mac-manager` instead of a DMG link,
     /// so brew's receipt and the installed app never drift.
     public static func isHomebrewInstall(
         caskroomPaths: [String] = defaultCaskroomPaths,
@@ -433,7 +434,7 @@ public enum AppearanceMode: String, CaseIterable, Identifiable {
 /// Applies the stored mode at launch and on picker changes. @MainActor
 /// because `NSApp.appearance` is main-thread state; both call sites
 /// (applicationDidFinishLaunching, SwiftUI onChange) are already on main.
-/// Do NOT call from completion handlers (macOS 26 SIGTRAP, issue #58).
+/// Do NOT call from completion handlers (macOS 26 SIGTRAP, issue №58).
 @MainActor
 public enum AppearanceManager {
     public static let defaultsKey = "appearanceMode"
@@ -559,7 +560,7 @@ import MacCleanKit
 
 /// In-app Settings page rendered in the detail pane. Opened from the
 /// pinned sidebar footer, the Cmd-comma "Settings…" menu item, or
-/// macclean://module/settings. Replaced the separate Settings window
+/// macmanager://module/settings. Replaced the separate Settings window
 /// (spec: docs/superpowers/specs/2026-06-05-settings-page-design.md).
 struct SettingsPageView: View {
     enum UpdateUIState: Equatable {
@@ -688,7 +689,7 @@ struct SettingsPageView: View {
         }
     }
 
-    static let brewUpgradeCommand = "brew upgrade --cask mac-sai"
+    static let brewUpgradeCommand = "brew upgrade --cask mac-manager"
 
     @MainActor
     private func startUpdateCheck() {
@@ -1096,7 +1097,7 @@ No AI attribution, no Co-Authored-By, no em dashes in the PR body:
 ```bash
 gh pr create --title "In-app Settings page: appearance override, launch at login, update check, About (1.10.0)" --body "## What
 
-- Settings now lives in the main window as a full page (pinned sidebar footer button, Cmd-comma, and macclean://module/settings all route to it). The separate Settings window is gone.
+- Settings now lives in the main window as a full page (pinned sidebar footer button, Cmd-comma, and macmanager://module/settings all route to it). The separate Settings window is gone.
 - New: Appearance override (Light / Dark / System).
 - New: Launch at login toggle (SMAppService.mainApp), with the same status/error surfacing pattern as the widget toggle.
 - New: Check for updates against GitHub releases. Homebrew installs get a copyable brew upgrade command; direct installs get a link to the release page. Manual only, no network at launch.

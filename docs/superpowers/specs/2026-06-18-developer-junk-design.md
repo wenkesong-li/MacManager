@@ -1,11 +1,14 @@
 # Developer and AI tool junk cleanup
 
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
+
 Date: 2026-06-18
 Status: Design (approved, ready for plan)
 
 ## Problem
 
-Developers accumulate large regenerable caches that Mac Sai does not currently
+Developers accumulate large regenerable caches that Mac Manager does not currently
 clean: package-manager caches (npm, Cargo, Gradle, pip, Homebrew) and the caches
 of AI coding tools (Claude, Codex, Antigravity, Cursor). On a real machine these
 run to several GB. There is no grouped place to manage them.

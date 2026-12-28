@@ -883,21 +883,17 @@ struct SettingsPageView: View {
                      title: L10n.tr("源代码", "Source code", "Исходный код"), caption: L10n.tr("在 GitHub 上浏览代码库", "Browse the codebase on GitHub", "Открыть репозиторий на GitHub"),
                      url: MCConstants.repoURL)
             Divider().padding(.leading, 42)
-            aboutRow(icon: "exclamationmark.bubble", tint: .blue,
-                     title: L10n.tr("报告问题", "Report an issue", "Сообщить о проблеме"), caption: L10n.tr("提交错误报告和功能请求", "Bug reports and feature requests", "Отчёты об ошибках и предложения"),
-                     url: MCConstants.issuesURL)
+            aboutRow(icon: "book", tint: .blue,
+                     title: ProjectStrings.guide, caption: ProjectStrings.guideCaption,
+                     url: MCConstants.guideURL)
             Divider().padding(.leading, 42)
             aboutRow(icon: "tag", tint: .green,
                      title: L10n.tr("发行说明", "Release notes", "Примечания к выпуску"), caption: L10n.tr("更新日志和历史版本", "Changelog and previous versions", "История изменений и предыдущие версии"),
                      url: MCConstants.releasesURL)
             Divider().padding(.leading, 42)
-            aboutRow(icon: "cup.and.saucer.fill", tint: .yellow,
-                     title: L10n.tr("支持上游项目 Mac Sai", "Support the upstream Mac Sai project"), caption: SupporterStrings.supportCaption,
-                     url: MCConstants.supportURL)
-            Divider().padding(.leading, 42)
-            aboutRow(icon: "heart.fill", tint: .pink,
-                     title: SupporterStrings.title, caption: SupporterStrings.caption(for: Supporters.names),
-                     url: MCConstants.membershipURL)
+            aboutRow(icon: "doc.text", tint: .indigo,
+                     title: ProjectStrings.license, caption: "BSD 3-Clause",
+                     url: MCConstants.licenseURL)
         }
     }
 

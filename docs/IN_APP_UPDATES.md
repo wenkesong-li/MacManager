@@ -1,235 +1,97 @@
-# Signed in-app updates
+# Mac Manager 应用内更新
 
-Configured direct-install builds use Sparkle 2.10.1 for release notes, download
-progress, signature validation, installation and relaunch. Automatic checks are
-on by default and run once a day (86,400 seconds). Each request includes the app
-and Sparkle versions in the User-Agent; checks can be turned off in Settings.
-Automatic downloading/installing is a separate setting and starts disabled.
-Existing `automaticUpdateChecks` choices migrate on the first launch; later
-choices made in Sparkle's window are respected. Homebrew installations retain
-their Homebrew route.
+[最新发布](https://github.com/wenkesong-li/MacManager/releases/latest) · [打包与发布](RELEASING.md) · [安全与隐私](../SECURITY.md)
 
-The first version containing Sparkle must be installed normally. Earlier Mac Sai
-versions only open a release page and cannot install their own bootstrap update.
+## 检查版本
 
-## Trust and configuration
+打开「设置 → 关于与更新 → 检查更新」。此页更新 Mac Manager 本身，侧栏的「应用更新」负责其他软件。
 
-The build has no default feed or signing key. A build without both values keeps
-the previous release-page fallback and clearly labels in-app installation as
-unconfigured. Partial/invalid configuration fails the package build.
+| 安装类型 | 更新方式 |
+| --- | --- |
+| 写入有效清单地址和公钥的直接安装版 | Sparkle 检查版本、展示更新说明、验证下载并安装。优先使用适配当前版本的增量包，必要时回退到完整包。 |
+| 未内置更新配置的构建 | 通过发布页获取完整 DMG。首次使用签名更新前，先安装带有正确更新配置的版本。 |
+| 检测到 Homebrew 安装记录 | 交由对应的包管理渠道升级。具体可用性取决于实际安装来源。 |
 
-Set these public build values together:
+签名更新默认每天检查一次。自动下载并安装默认关闭，可与自动检查分别调整。首次启用 Sparkle 时，会迁移原有的检查选项。更新需要退出并重新启动应用，临时剪贴板历史会清空。请先结束录屏、保存编辑结果并妥善处理正在运行的开发服务。登录自启只在登录事件触发时执行。
 
-- `SPARKLE_FEED_URL`: an HTTPS appcast URL without URL credentials.
-- `SPARKLE_PUBLIC_ED_KEY`: a base64 Ed25519 public key, exactly 32 decoded bytes.
-- `BUILD_NUMBER`: a monotonically increasing numeric `CFBundleVersion`. The
-  release workflow uses its run number; never mix numbering schemes in one feed.
-  A manual build defaults to the numeric part of `VERSION`.
-- Optional `UPDATE_CHANNEL_NAME`: a visible channel label, useful for private
-  previews. Changing this label does not grant trust or select a Sparkle channel.
+## 配置与信任边界
 
-Both update archives and feed/release-note metadata must be signed. Signature
-validation occurs before extraction; signed-feed failures never expire into an
-unsigned fallback. The feed is pinned to the value sealed in the app bundle,
-even if old preferences contain a different `SUFeedURL`. System profiling and
-JavaScript in release notes are disabled. Keys and URLs are never fetched from
-an untrusted configuration service at runtime.
+本项目在 [macmanager-channel.sh](../scripts/macmanager-channel.sh) 中维护 GitHub 稳定渠道的公开配置。
 
-The Sparkle private key is a separate secret. Generate and retain it using
-Sparkle's `generate_keys` tool in the login Keychain, or put the exported value
-in a protected CI secret. Never commit it, include it in `Info.plist`, paste it
-into command arguments, or distribute it with an archive.
+| 项目 | 含义 |
+| --- | --- |
+| `SPARKLE_FEED_URL` | `https://github.com/wenkesong-li/MacManager/releases/latest/download/appcast.xml` |
+| `SPARKLE_PUBLIC_ED_KEY` | Base64 编码的 Ed25519 公钥，解码后为 32 字节。 |
+| `SPARKLE_KEY_ACCOUNT` | 维护者钥匙串中用于签名的账号名。仅签名环境需要对应的私钥。 |
+| `UPDATE_CHANNEL_NAME` | 设置页面显示的渠道名称。信任关系由内置地址、公钥和验证选项决定。 |
+| `BUILD_NUMBER` | 写入 `CFBundleVersion` 的构建号，需在同一渠道内递增。手动打包默认使用版本号的数字部分。 |
 
-## Official release setup
+使用本项目本地签名钥匙串且没有显式传入更新变量时，[构建脚本](../scripts/build-dmg.sh)会自动载入项目渠道。其他构建可在打包前显式加载该文件。两个更新变量均未配置时，[配置脚本](../scripts/configure-updates.py)保留发布页路径。缺少其中一项或内容无效会导致打包失败。
 
-1. Configure repository variables `SPARKLE_FEED_URL` and
-   `SPARKLE_PUBLIC_ED_KEY`. For the existing GitHub release workflow the feed can
-   be `https://github.com/iliyami/MacSai/releases/latest/download/appcast.xml`.
-   This is a suggested deployment location, not a claim that it is already live.
-2. The release owner creates the GitHub Actions environment `sparkle-release`,
-   restricts its deployment branches to `main`, and enables a required reviewer.
-   They generate and retain their own EdDSA key pair, with the private key in
-   their login Keychain and an offline backup, then add the matching
-   `SPARKLE_PRIVATE_KEY` secret to that environment. Do not keep a second copy as
-   a repository or organization secret. The publication job names this
-   environment; GitHub releases its secret to the job only after its configured
-   protection rules pass. The owner configures these rules in GitHub, not in the
-   workflow file, and reviews the selected workflow revision before approving.
-   Nobody needs to share a private key with contributors. The ordinary Release
-   workflow uses the two public repository variables, not this private key.
-   Existing Developer ID and notarization secrets remain required for building
-   official releases.
-3. Build/publish the stable release through the existing **Release** workflow,
-   then finish editing its GitHub release notes. The app/DMG is already signed,
-   notarized and publicly downloadable at this point. **A new latest stable
-   release does not offer itself until the next required step succeeds.**
-   Release attaches an untouched copy of the previous latest release's signed
-   `appcast.xml`, so `/releases/latest/download/appcast.xml` keeps answering and
-   clients report no update instead of failing to load the feed (#278). If the
-   previous release had no appcast, the URL returns 404 until the next step
-   runs. Run it soon after curation: the job waits for the `sparkle-release`
-   reviewer, and a waiting run is cancelled after 30 days.
-4. Run **Publish curated update feed** (`publish-update-feed.yml`) manually from
-   `main`, enter the current published stable `vX.Y.Z` tag, and have the required
-   reviewer approve the `sparkle-release` deployment. This is required for
-   the first official feed and every later stable release. The workflow reads
-   that release's final body, downloads its existing DMG, and verifies its
-   published SHA-256/size. It mounts the DMG read-only and checks the single
-   top-level `Mac Sai.app`: its identity, release version, embedded feed URL and
-   public key must match the selected release and current configuration, and
-   required signature/privacy settings must be intact. An ambiguous app,
-   escaping symlink, configuration drift or mount failure stops the job before
-   signing or upload. It then embeds those exact curated notes before signing.
-   It does not call `releases/generate-notes`. It uses the existing `GITHUB_TOKEN` and
-   environment-scoped `SPARKLE_PRIVATE_KEY`; no personal token is needed. The
-   private key reaches Sparkle through stdin, never argv or a generated source
-   file. Dispatching from another branch must be rejected by the environment's
-   deployment-branch rule; do not relax that rule to make a run proceed.
-5. Before any feed replacement, the generator verifies every archive against
-   the configured public key, its HTTPS URL and exact size, and the signed feed
-   with the same signing-key source. A warning-only signing failure cannot
-   publish an unsigned or mismatched update. The workflow rejects draft,
-   prerelease, non-latest, empty-notes and missing-archive releases. It rechecks
-   the latest release, exact notes, archive identity and old feed after signing
-   and again before promotion. If anything changed, finish curation and rerun.
-6. Download the published feed and archive and test an old configured build
-   updating to the new version before announcing automatic updates as available.
+客户端使用程序包中写入的 HTTPS 地址，要求更新清单和下载包均有签名，在解包前验证签名，不允许签名失败后自动降级。Sparkle 的系统画像和更新说明 JavaScript 已关闭。应用代码签名、Apple 公证和 Sparkle 签名各自独立，核验方式见[发布指南](RELEASING.md)。
 
-After editing published release notes, rerun **Publish curated update feed**
-for the same latest stable tag. Do not rerun **Release** to refresh the appcast:
-feed regeneration never rebuilds/recreates the release or tag. Old signed feed
-bytes remain untouched until the new candidate has passed all checks. The
-archive is published first, and `appcast.xml` is promoted last. A custom-domain
-operator must mirror the exact signed bytes after publication, without editing
-the XML. Automatic checks and automatic download/install remain separate;
-automatic installation starts disabled.
+签名私钥保存在维护者钥匙串或受保护的 CI 环境中。不要将私钥复制到命令参数、源码、配置模板、日志、应用包或发布附件。测试渠道使用单独的密钥与清单地址。
 
-## Feed publication recovery
+## 生成与验证增量包
 
-Publication is serialized (`cancel-in-progress: false`). A uniquely named
-`appcast-candidate-<id>.xml` is uploaded and downloaded again; its bytes must
-exactly match the locally verified signed feed. The previous `appcast.xml`, if
-present, is renamed to `appcast-previous-<id>.xml`, then the candidate is renamed
-to `appcast.xml`. **This is not an atomic swap:** GitHub can briefly return no
-feed between the two renames. A failed promotion attempts to restore the old
-name; previous signed bytes and candidates are retained for recovery, never
-deleted by this workflow. Neither historical assets nor tags are deleted.
+[prepare-signed-update.sh](../scripts/prepare-signed-update.sh) 是本地稳定版的入口。准备好当前版本的完整 DMG 后，将最终说明和零到三个旧版本的原始 DMG 传入脚本。脚本使用 Sparkle 2.10.1 工具生成签名更新，处理 GitHub 附件名称，核对每个请求的起始版本，最后输出可上传的目录。
 
-If the job is interrupted during promotion, inspect the release assets first:
+例如，目标为 1.38.22、基线为 1.38.21 时，目录中应有以下三个文件。
 
-```sh
-gh release view vX.Y.Z --repo OWNER/MacSai --json assets
+```text
+MacManager-1.38.22.dmg
+MacManager-1.38.22-1.38.21.delta
+appcast.xml
 ```
 
-Use the previous asset ID printed in the job log to restore its name if no
-`appcast.xml` exists:
+清单的完整包和增量包链接应指向同一个版本的发布目录。检查每个 `sparkle:deltaFrom`、版本、地址、长度和签名。需要复核时，在包含签名工具和维护者钥匙串的机器上，将下列路径替换为生成脚本输出的实际路径。
 
-```sh
-gh api --method PATCH repos/OWNER/MacSai/releases/assets/PREVIOUS_ASSET_ID \
-  -f name=appcast.xml
+```bash
+source scripts/macmanager-channel.sh
+release_dir="/path/to/signed-update/release"
+version="$(tr -d '[:space:]' < VERSION)"
+prefix="https://github.com/wenkesong-li/MacManager/releases/download/v$version/"
+xcrun swift scripts/verify-update-feed.swift \
+  "$release_dir/appcast.xml" "$release_dir" "$SPARKLE_PUBLIC_ED_KEY" "$prefix"
+.build/artifacts/sparkle/Sparkle/bin/sign_update \
+  --account "$SPARKLE_KEY_ACCOUNT" --verify "$release_dir/appcast.xml"
 ```
 
-If a candidate already has that name, first verify which signed bytes it holds.
-Keep the previous backup until the new feed is confirmed. Do not blindly delete
-assets or repeat a rename after an ambiguous API error. When notes/latest have
-changed, rerun the publication workflow for the current latest stable release.
+第一条验证命令核对清单引用的包，第二条验证清单本身。还应在临时目录中使用 `BinaryDelta apply` 从旧版副本还原新应用，检查还原结果的签名、文件内容、符号链接和版本。不要将补丁直接应用到日常使用的程序上。
 
-Archive inspection always attempts to detach its temporary read-only mount,
-including after validation errors. A failed detach stops publication and prints
-the unique mount path for recovery; detach that path before retrying. The script
-never recursively deletes a possibly mounted directory. Keep the public feed
-URL and key unchanged between building the release and publishing its feed, or
-build a new correctly configured release instead of signing mismatched bytes.
+发布后从公开地址重新下载清单，比较它与本地签名文件的内容。签名后不要手工修改 XML、说明或附件。若更新说明发生变化，需重新生成和验证清单，并保留增量包的引用。
 
-Prereleases do not replace the stable appcast. A preview channel needs its own
-feed URL and explicit build configuration. A custom-domain feed must be mirrored
-by its operator; this workflow only uploads GitHub release assets.
+## 维护 GitHub Actions 的更新清单
 
-## Building and testing locally
+[Publish curated update feed](../.github/workflows/publish-update-feed.yml) 面向已经公开且标为最新稳定版的 Release。配置仓库变量 `SPARKLE_FEED_URL` 和 `SPARKLE_PUBLIC_ED_KEY`，在受保护的 `sparkle-release` 环境设置 `SPARKLE_PRIVATE_KEY`。维护者应核对允许发布的分支、审批人和工作流版本。不要为同一密钥另建范围更宽的副本。
 
-For a DMG or Homebrew installation, the [README's standalone verification
-commands](../README.md#verify-no-telemetry-yourself) inspect all seven binaries
-without a source checkout or Python. The PID-based socket snapshot matches
-executable paths within the selected app bundle. Sparkle can copy helpers to
-other locations, so use a process-aware firewall when observing those helpers;
-the snapshot does not claim to cover every updater or system trust process.
+工作流读取最终发布说明，下载对应的完整 DMG，验证 SHA-256、大小、应用标识符、构建信息、内置公钥和更新配置，再生成签名清单。该任务只处理当前 DMG。若当前清单含增量包，直接覆盖将丢失增量引用，请使用带旧版基线的本地流程。
 
-`scripts/build-dmg.sh --app-only` packages both the main app and menu helper,
-embeds Sparkle, and signs nested components inside out. `LOCAL_SIGNING_IDENTITY`
-optionally selects a stable local signing certificate for a non-notarized test
-build; absent this value, signing is ad hoc. A local certificate is not an Apple
-Developer ID and does not make a build notarized or suitable for public release.
-`--notarize` always uses `APPLE_DEVELOPER_ID` instead.
+[发布脚本](../scripts/publish-update-feed.py)在上传和切换前复核发布快照。候选清单上传后会回读比对。已有清单会先改名为 `appcast-previous-<id>.xml`，候选再改名为 `appcast.xml`。两次改名之间可能短暂无法访问。若任务中断，请先读回附件状态。
 
-If a synced Documents folder continually adds FinderInfo metadata and breaks
-codesigning, set `DMG_STAGING_ROOT=/private/tmp` to create a fresh staging
-directory outside that folder. `.build/last-app-path` records the resulting
-bundle path after `--app-only`. `SWIFT_BUILD_SYSTEM=native` is an optional
-compatibility override for toolchains with resource-signing issues.
-
-For a test feed, place the archive and matching-basename `.md` notes in a fresh
-directory, then run:
-
-```sh
-SPARKLE_KEY_ACCOUNT=your-keychain-account \
-SPARKLE_PUBLIC_ED_KEY=your-base64-public-key \
-  bash scripts/generate-update-feed.sh path/to/archives https://your-host/path/
+```bash
+gh release view "v$(tr -d '[:space:]' < VERSION)" \
+  --repo wenkesong-li/MacManager --json tagName,isDraft,assets
 ```
 
-The script can alternatively read `SPARKLE_PRIVATE_KEY` from its environment for
-CI. Do not modify the generated XML or notes after signing. Only publish a feed
-after its referenced archive is available.
+核对正式、候选和上一份清单各自的资产 ID、摘要、签名和目标版本。仅当正式文件缺失且上一份签名文件已核实时，才将上一份改回正式文件名。保留最近可用的签名版本，不要通过重发整个 Release 来修复单个附件。只读挂载检查中断时，先确认并卸载映像，再清理临时目录。
 
-Required acceptance checks include old-to-new installation/relaunch, helper
-relaunch, unchanged settings, active cleanup/maintenance/shred/restore finishing
-before replacement, cancellation, skipped versions, automatic install on Quit,
-offline/retry behavior, and rejection of tampered feed/archive signatures.
+## 安装与文件操作的协调
 
-## File-operation and helper lifecycle
+[AppOperationActivity](../Sources/MacCleanKit/AppOperationActivity.swift) 跟踪清理、维护、粉碎、恢复等操作。准备安装时暂停接收新任务，等现有任务完成。外层任务持有操作令牌时不要在内层重复申请，以免更新等待和任务等待相互阻塞。
 
-Outer cleanup, maintenance, shred and restore operations hold an
-`AppOperationActivity` token. Preparing an update atomically closes the gate to
-new operations, then waits asynchronously for existing tokens to finish. Do not
-acquire a second token inside a token-holding operation: that can deadlock if an
-update closes the gate between the two acquisitions. Aborting an update reopens
-the gate and resumes queued operations. Acquiring an operation token is
-cancellation-aware: a cancelled waiter throws `CancellationError`, leaves the
-queue promptly, and never becomes an active operation later. Cancelling an
-update wait releases only that request, keeping any other update's gate closed.
-No timeout permits installation over active file operations.
+[SelfUpdateController](../Sources/MacClean/Services/SelfUpdateController.swift) 协调手动安装和退出时安装。安装前会暂停菜单栏助手的自动拉起，等待助手退出。助手未及时退出时保留更新并提供重试。取消准备会恢复操作队列与监视器，正在进行的文件操作继续执行。交给 Sparkle 安装后无法再通过等待界面撤销。
 
-Before replacement, Mac Sai suspends its menu-helper watchdog, requests the
-helper to exit, and waits for its exit. A timed-out helper stop leaves the update
-pending with a retry action; it never force-kills unrelated applications. Normal
-Quit also prepares the helper when Sparkle has staged an install-on-quit update.
-Skipping the update or an installer failure clears its prepared state. The newly
-launched app reuses the saved menu preference and launches its newly embedded
-helper through the usual path.
+有待安装更新时，AppKit 当前退出请求可能先被取消，准备完成后再由应用发起退出。若初次请求由系统注销、关机或重新启动引起，应核实系统操作是否仍需重新发起。
 
-Without a staged update, Quit retains the existing application behavior
-(`.terminateNow`). With a staged update, Mac Sai returns `.terminateCancel` for
-the current AppKit request while it prepares installation asynchronously. If an
-operation is still running, the user can choose to wait and quit afterwards or
-keep the app open. Once the operations and helper are ready, the app requests
-termination again. It does not leave a `.terminateLater` request pending: a
-second AppKit termination request can bypass the delegate in that state.
+## 验证实际安装结果
 
-Manual installation and ordinary Quit share one preparation owner. A duplicate
-Quit cannot replace a manual installation's pending task; cancellation
-invalidates the owner before waking suspended work, so stale helper completion
-cannot invoke an old install handler.
+```bash
+app="/Applications/Mac Manager.app"
+plutil -extract CFBundleVersion raw "$app/Contents/Info.plist"
+plutil -extract SUFeedURL raw "$app/Contents/Info.plist"
+defaults read com.wenkesongli.MacManager signedUpdateDownload
+codesign --verify --deep --strict "$app"
+```
 
-While preparation is waiting, the overlay's Cancel button (or Escape) keeps the
-app open, reopens the operation gate and resumes the helper watchdog. It does
-not cancel the running cleanup/maintenance operation or discard the prepared
-update. The user can return to the operation's controls; the next Quit starts
-preparation again. A pending manual installation also remains available through
-Retry Installation. Cancellation is disabled once preparation has handed the
-installation to Sparkle; it cannot undo an installation already started. An
-installer abort/skip uses a separate reset path. No AppKit termination reply is
-left pending after cancelling preparation.
-
-If the original request came from macOS logout, restart or shutdown, waiting for
-a staged update can cancel that system request. Mac Sai finishing its own Quit
-later does not resume the original logout, restart or shutdown. Start the
-system action again after the app has finished; Mac Sai does not reissue it.
+下载回执里的 `build` 必须与重启后的实际构建号匹配，才能据此判断 `delta` 和 `bytes`。完整包回退会覆盖原来的补丁下载记录。首次手动安装或还未通过 Sparkle 下载过更新时，回执可能不存在。最后检查访达扩展、菜单栏偏好和实际进程路径，确认运行的是目标版本。

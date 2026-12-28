@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Report a bug to help us improve Mac Sai
+about: Report a bug to help us improve Mac Manager
 title: '[Bug] '
 labels: bug
 ---
@@ -21,14 +21,14 @@ What actually happened.
 
 ## Environment
 - macOS version:
-- Mac Sai version:
+- Mac Manager version:
 - Mac model:
 - Full Disk Access granted: Yes / No
 
 ## Console Output
 ```
-Paste any relevant console output here.
+Include relevant messages only. Remove credentials, account names, and private file paths.
 ```
 
 ## Screenshots
-If applicable, add screenshots.
+If applicable, attach a screenshot with personal details hidden.

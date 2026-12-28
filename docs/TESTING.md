@@ -1,376 +1,81 @@
-# Mac Sai Testing Plan
+# Mac Manager 验证清单
 
-This document is the engineering plan for getting Mac Sai from "65 tests passing" to "real, defensible test coverage." It's both a roadmap for contributors and a public commitment to safety standards.
+这份清单用于代码评审和发布前验收。执行时记录源码提交、应用版本、macOS 版本、处理器架构和签名类型。每一项分别记录通过、失败或未验证的原因。
 
-## TL;DR
+## 基础检查
 
-**Today:** 65 tests, ~15–20% real coverage. The most safety-critical files (`SafetyGuard`, `CleaningEngine`) are barely tested. There are zero end-to-end tests. The "tests passing" badge is misleading.
+在项目根目录执行。Swift 工具链和测试目标见 [Package.swift](../Package.swift)，CI 对应步骤见 [ci.yml](../.github/workflows/ci.yml)。
 
-**Target:** 85%+ coverage overall, **100% on safety-critical paths** (`SafetyGuard`, `CleaningEngine`, `XPCClient`). Real e2e tests that build a synthetic home directory, run a scan, and verify the cleanup behavior in a sandboxed temp dir. Coverage enforced by CI.
-
-**Effort:** ~15–20 days of focused work, broken into 7 phases that can be tackled independently or by parallel contributors.
-
----
-
-## The brutal honest baseline
-
-```
-Source                        Lines     Tests  Real coverage
-─────────────────────────────────────────────────────────────
-MacCleanKit                     511      ~50         ~70%
-MacClean/Core/Cleaner          208       3          <10%   ← SafetyGuard + CleaningEngine
-MacClean/Core/Scanner          420       0           0%
-MacClean/Core/Cache            273       0           0%
-MacClean/Core/FSMonitor        185       0           0%
-MacClean/Modules               2454      0           0%    ← 13 modules + 16 categories
-MacClean/Services              110       0           0%
-MacClean/ViewModels            113       0           0%
-MacCleanMenu                   500       0           0%
-MacCleanHelper                 165       0           0%
-─────────────────────────────────────────────────────────────
-TOTAL                         ~5100     ~65         ~17%
+```bash
+git diff --check
+bash scripts/check-version-sync.sh
+python3 scripts/test-update-configuration.py
+python3 scripts/test-update-feed.py
+python3 scripts/test-publish-update-feed.py
+python3 scripts/test-network-surface.py
+swift build
+swift test --enable-code-coverage
 ```
 
-What the existing 65 tests actually cover:
-- Basic model equality and formatting (FileItem, ScanResult, ScanCategory, AppInfo)
-- Path constants (verifying file paths exist and look reasonable)
-- Protected-paths blocklist contents (verifying the list, not the gate logic)
-- The 10,000-file cap math
-- Live filesystem sanity (your `~/Library/Caches` is readable)
-- `PlistJunkFilter` (added during the May 2026 bug fix that exposed the false-positive issue)
+Python 脚本检查更新配置、签名清单、发布异常和网络规则。Swift 测试覆盖应用逻辑。缺少 XCTest 或工具链不匹配时，单独记录受影响的步骤。编译成功只能说明完成了构建。
 
-What's **not** tested (incomplete list):
-- `SafetyGuard.validatePath` adversarial inputs (symlinks, traversal, NULL bytes, SIP paths)
-- `CleaningEngine.clean` — the actual deletion engine. Dry-run vs trash vs permanent. Error handling.
-- Any of the 13 scan modules end-to-end
-- 15 of 16 System Junk categories
-- `DuplicatesModule`'s progressive hash pipeline
-- `SquarifiedTreemap` layout algorithm
-- `AppPathFinder`'s 10-level matching engine
-- `FSEventMonitor` incremental replay
-- GRDB cache layer (migrations, CRUD, WAL behavior)
-- XPC privileged helper
-- Menu bar Mach API collectors
-- Any e2e cycle (scan → results → clean)
+定位特定问题时，可选择与改动有关的现有测试。
 
----
-
-## Architectural approach: "Sandboxed Logic"
-
-The root cause of low coverage isn't lack of tests — it's that **business logic is tangled with system dependencies**. `FileManager`, `NSWorkspace`, `Process`, Mach APIs, and the actual filesystem are scattered through every module. That makes pure unit testing impossible without spinning up real macOS state.
-
-The fix is the same pattern used for `PlistJunkFilter` during the May 2026 bug fix:
-
-```
-┌─────────────────────────────────────────────────┐
-│  MacClean target (thin shell)                   │
-│  ─────────────────────────                       │
-│  - Wires up real system implementations         │
-│  - SwiftUI views                                │
-│  - View models                                  │
-└──────────────┬──────────────────────────────────┘
-               │ calls into
-               ▼
-┌─────────────────────────────────────────────────┐
-│  MacCleanKit (pure, testable library)           │
-│  ──────────────────────────────────             │
-│  - All business logic as pure functions         │
-│  - System interactions injected as closures     │
-│  - No FileManager / NSWorkspace / Process       │
-│  - 100% testable from XCTest                    │
-└─────────────────────────────────────────────────┘
+```bash
+swift test --filter SafetyGuardTests
+swift test --filter CleaningEngineTests
+swift test --filter AppOperationActivityTests
+swift test --filter SelfUpdatePreparationTests
+swift test --filter ReadmeTelemetrySectionTests
 ```
 
-**Rule:** any new business logic added to the project must be:
-- A pure function in `MacCleanKit`, OR
-- A thin wrapper in `MacClean` that calls into a pure Kit function with injected system closures
+## 隔离环境
 
-This is a strict architectural constraint enforced by code review.
+- 在独立 macOS 测试账户或虚拟机内测试清理、卸载、权限、系统扩展、登录项和更新。使用测试文件与临时账号，避免访问个人文档、真实剪贴板、常用浏览器资料和生产服务。
+- 文件场景可复用 [TestFixtures.swift](../Tests/MacCleanTestSupport/TestFixtures.swift) 中的临时目录、虚拟主目录、应用包和 plist。覆盖空目录、权限拒绝、符号链接、同名文件与扫描后换入的文件。
+- 测试废纸篓操作时，先记录样例文件的路径和摘要。核对系统返回的目标地址，恢复样例并比对摘要。不要清空整台机器的废纸篓。
+- 录制结果或制作示例图前，清除敏感画面，关闭通知，使用虚构文件名、演示项目和无个人信息的路径。
 
----
+## 完整应用
 
-## Test pyramid
+菜单栏、登录项、访达扩展、签名更新与权限提示依赖完整应用包。
 
-| Layer | % | Where | Speed | Purpose |
-|---|---|---|---|---|
-| **Unit** (pure logic) | 80% | `Tests/MacCleanKitTests/` | <10 ms per test | Catch logic bugs |
-| **Integration** (real FS in tmp dir) | 15% | `Tests/MacCleanIntegrationTests/` | <1 s per test | Catch wiring bugs |
-| **End-to-end** (full scan→clean cycle) | 5% | `Tests/MacCleanE2ETests/` | <30 s per test | Catch interaction bugs |
-
-UI tests are deliberately out of scope. SwiftUI views are tested by visual inspection during development and by the SwiftUI framework itself.
-
----
-
-## Test framework choice
-
-**Migrate from custom `MacCleanTestRunner` executable to XCTest.**
-
-| | Current (`MacCleanTestRunner`) | After (`XCTest`) |
-|---|---|---|
-| Test discovery | Manual via `test()` calls | Automatic via XCTest |
-| Code coverage | None | Built-in via `swift test --enable-code-coverage` |
-| Xcode integration | None | Full (run-on-fail, breakpoints, etc.) |
-| Parallel execution | No | Yes |
-| Fixture support | DIY | XCTest setUp/tearDown |
-| CI integration | Custom | Standard `swift test` |
-
-The `MacCleanTestRunner` target was built when only command-line tools were installed (no Xcode). Now that Xcode 16+ is installed and CI uses macos-15, XCTest is unblocked. `MacCleanTestRunner` will be removed after migration.
-
----
-
-## Phase plan
-
-Each phase produces independently shippable value. Phases can be reordered if priorities change. Phases 0 and 2 must come first; everything else can parallelize.
-
-### Phase 0 — Test infrastructure (1–2 days)
-
-**Goal:** XCTest works end-to-end. Coverage is measurable.
-
-- [ ] Fix the existing broken `Tests/MacCleanTests/SafetyGuardTests.swift` and `Tests/MacCleanKitTests/FileItemTests.swift` so `swift test` runs cleanly
-- [ ] Create `Tests/Shared/TestFixtures.swift` with helpers:
-  - `withTempHome { fakeHome in ... }` — creates a tmp dir mimicking `~/Library/...` structure, cleans up after
-  - `withFakeApp(bundleID:version:at:) { url in ... }` — synthesizes a `.app` bundle on disk
-  - `withFakePlist(name:contents:at:) { url in ... }` — writes a plist for tests
-  - `withFakeCacheTree(specs:) { ... }` — builds a synthetic `~/Library/Caches` tree
-- [ ] Add `Tests/Shared/MockClock.swift` — controllable time for tests of date-based logic
-- [ ] Configure `swift test --enable-code-coverage` and document how to view coverage locally
-- [ ] Wire `swift test` into CI workflow (`.github/workflows/ci.yml`) — replaces the `MacCleanTestRunner` invocation
-- [ ] Add coverage threshold check: PR fails if total coverage drops below 80% on safety-critical files
-
-**Acceptance:** `swift test` runs all tests with coverage report. CI runs them on every push.
-
-### Phase 1 — Refactor for testability (3–4 days)
-
-**Goal:** Pure logic from `MacClean/` moved into `MacCleanKit/`. System dependencies injected.
-
-Pattern (apply to every category and module):
-
-```swift
-// Before: tangled
-struct UserCacheCategory: JunkCategory {
-    func filter(_ items: [FileItem]) -> [FileItem] {
-        items.filter { FileManager.default.fileExists(atPath: $0.url.path) }
-    }
-}
-
-// After: pure logic + injection
-public enum UserCacheFilter {
-    public static func filter(
-        _ items: [FileItem],
-        fileExists: (URL) -> Bool
-    ) -> [FileItem] {
-        items.filter { fileExists($0.url) }
-    }
-}
-
-struct UserCacheCategory: JunkCategory {
-    func filter(_ items: [FileItem]) -> [FileItem] {
-        UserCacheFilter.filter(items, fileExists: { FileManager.default.fileExists(atPath: $0.path) })
-    }
-}
+```bash
+BUILD_ARCHS="--arch $(uname -m)" bash scripts/build-dmg.sh --app-only
+app="$(cat .build/last-app-path)"
+codesign --verify --deep --strict --verbose=2 "$app"
+bash scripts/check-network-surface.sh "$app"
 ```
 
-- [ ] Extract pure logic from all 16 System Junk categories → `MacCleanKit/CategoryFilters/`
-- [ ] Extract pure logic from each of 13 scan modules → `MacCleanKit/ModuleLogic/`
-- [ ] Extract `SquarifiedTreemap` algorithm into Kit (currently in `SpaceLensModule`)
-- [ ] Extract `AppPathFinder` matching engine into Kit
-- [ ] Extract `DuplicatesModule` pipeline into Kit (the hash logic; FileHandle stays in the thin wrapper)
-- [ ] Document the pattern in `CONTRIBUTING.md`
+先确认运行的是刚打包的版本。使用「设置 → 关于与更新」核对版本，避免同一账户中存在多个相同标识符的副本。
 
-**Acceptance:** ≥80% of business logic lives in `MacCleanKit` and is referenced by the thin shells in `MacClean/Modules/`.
+| 区域 | 执行步骤 | 验收重点 |
+| --- | --- | --- |
+| 首页与菜单栏 | 核对内存、磁盘和废纸篓状态。单击、双击、右键 M。调整快捷入口后重开。 | 面板、主窗口和功能菜单分别出现。排序和显示选项保留。取消清空不会删除文件。 |
+| 清理、重复文件与卸载 | 扫描样例，点击行内空白，取消部分选择。替换一个候选，移动另一个目标后再确认。 | 只有仍有效且已选择的项目进入操作。分别展示跳过、失败和成功数量。 |
+| 截图与录屏 | 在屏幕上边缘拖选、自动识别窗口、标注、撤销，再切换到录屏。测试取消倒计时和停止快捷键。 | 蒙层、工具栏和快捷键提示可见。确认输出、剪贴板和保存选项。拒绝权限时有明确反馈。 |
+| 访达与效率工具 | 从独立窗口、程序坞和访达右键进入。用样例文件做压缩和解压，测试剪贴板纯文本粘贴。 | 操作目标与选择一致。重名项目有处理反馈。系统扩展未授权时提供指引。 |
+| 开发者管理 | 切换开发工具、环境控制、Skill 管理、AI 缓存与构建。测试旧的快捷入口和深链接。 | 侧栏高亮一致。扫描可刷新，失败有原因，空结果仍能重新操作。 |
+| 登录与唤醒 | 分别选择后台启动和打开窗口。检查时长、停止、到期与电源状态变化。 | 普通重开应用与登录启动分开记录。合盖场景需物理设备验证，模拟结果单独记录。 |
 
-### Phase 2 — Safety-critical tests (highest priority) (2–3 days)
+## 容易误判的场景
 
-**Goal:** 100% coverage on the death-and-life files: `SafetyGuard`, `CleaningEngine`. These deserve adversarial testing.
+### 旧版本清理
 
-#### `SafetyGuard` adversarial test suite
+准备同项目的 1.9.0、1.9.2、1.10.0 安装包，以及同名不同格式、平台和目录的样例。对一个旧文件保持打开状态，加入伪造扩展名和符号链接。核对版本顺序、分组、受保护项和清理回执。文件进入废纸篓后，磁盘可用空间可能暂时不变。
 
-- [ ] `/System/Library` — rejected (SIP)
-- [ ] `/usr/bin/ls` — rejected (protected)
-- [ ] `/etc/passwd` — rejected
-- [ ] `/Applications/Safari.app` — rejected (Apple system app)
-- [ ] `/Applications/Mail.app` — rejected
-- [ ] `~/Library/Caches/com.test.foo` — allowed
-- [ ] Symlink in tmp pointing at `/System` — rejected after resolve
-- [ ] Symlink chain (a→b→/System) — rejected
-- [ ] Path with `..` traversal: `/tmp/x/../etc/passwd` — rejected after resolve
-- [ ] Path with NULL byte — rejected (security)
-- [ ] Empty path — rejected
-- [ ] Unicode-tricky paths (RTL override, zero-width chars) — handled, not crashed
-- [ ] 10,000 files in one batch — allowed
-- [ ] 10,001 files — rejected entirely
-- [ ] Mixed batch: 10 safe + 1 unsafe → unsafe one rejected, others continue
-- [ ] `validatePath` is idempotent (calling twice gives same result)
-- [ ] `isProtectedApp("com.apple.Safari")` — true
-- [ ] `isProtectedApp("com.spotify.client")` — false
-- [ ] `isSafeForOrphanDeletion` on `~/Library/Caches/x` — true
-- [ ] `isSafeForOrphanDeletion` on `~/Library/Preferences/x` — false
+### 环境控制
 
-#### `CleaningEngine` test suite
+1. 在测试账户中使用独立安装目录、新建的服务数据、随机测试凭据和空闲端口。分别验证扫描结果、可用操作及限制原因。
+2. 启动 MinIO 和 Nacos。确认实际子进程拥有预期的监听端口，就绪检查通过后出现控制台入口。Nacos 按目标 JAR 识别，同机另一个 Java 进程应保持不受影响。
+3. 点击重启，核对新进程号、旧进程退出和端口恢复。停止后核对端口释放。确认外部启动的独立实例不会被误停。
+4. 测试登录自启时先确认 Mac Manager 自身的登录项。分别验证取消、开启、真实注销后重新登录、关闭，以及修改配置后重新确认。仅打开确认框不代表登录时已经执行。
+5. 核对测试服务已退出，再移除本次临时数据。保留真实数据库、对象目录、配置、密钥和其他用户的服务。
 
-Setup: each test uses `withTempHome` to create a tmp tree with known files.
+### 更新与重启
 
-- [ ] `dryRun` mode: file still exists after clean, count returned correctly
-- [ ] `trash` mode: file moved to `~/.Trash`, count and bytes returned correctly
-- [ ] `permanent` mode: file no longer exists
-- [ ] File missing between scan and clean → graceful skip, error logged
-- [ ] Permission denied on file → graceful skip, listed in errors
-- [ ] 10,001 items submitted → entire batch fails safety validation, nothing deleted
-- [ ] Mid-cleanup cancellation (`Task.cancel()`) → respects cancellation, partial result returned
-- [ ] Operation log file written for every action
-- [ ] Operation log includes ISO8601 timestamp
-- [ ] Operation log path is inside `~/Library/Logs/MacClean/` and never escapes
-- [ ] Operation log line distinguishes `[DRY-RUN]` from `[REMOVED]`
-- [ ] `clean([])` (empty input) → zero counts, no errors, no log entries
-- [ ] Mixed safe/unsafe items: safe ones cleaned, unsafe ones skipped with errors
+使用独立测试渠道验证[签名更新](IN_APP_UPDATES.md)。核对旧版本到新版本的补丁、完整包回退、无网络重试、签名错误拒绝和清理任务占用。完成后比较版本、签名、扩展状态、菜单栏偏好、系统剪贴板以及更新回执。应用内临时历史会随进程退出清空。
 
-**Acceptance:** ≥95% line coverage on `SafetyGuard.swift` and `CleaningEngine.swift`. All adversarial cases above pass. No `XCTSkip` allowed in this suite.
+## 报告结果
 
-### Phase 3 — Scan modules (4–5 days)
-
-**Goal:** Every module has integration tests against synthetic fixtures.
-
-For each module (`SystemJunk`, `Malware`, `Privacy`, `Optimization`, `Maintenance`, `Uninstaller`, `Updater`, `SpaceLens`, `LargeOldFiles`, `Duplicates`, `Shredder`, `MailAttachments`, `TrashBins`):
-
-- [ ] Unit tests for the pure filter logic (after Phase 1 extraction)
-- [ ] Integration test: build a synthetic fixture matching what the module scans, run the module, assert it finds the expected items and ignores files outside its scope
-- [ ] Negative test: scan a clean tree, assert empty result (not a false positive)
-
-For all 16 System Junk categories:
-
-- [ ] Build a category-specific fixture (e.g., for `XcodeJunkCategory`: fake `~/Library/Developer/Xcode/DerivedData/...`)
-- [ ] Verify the category finds the right files
-- [ ] Verify it ignores files outside its scope
-- [ ] Verify `autoSelect` defaults match the safety expectations
-
-**Acceptance:** every module file has a corresponding test file. Coverage ≥80% per module.
-
-### Phase 4 — Algorithms (1–2 days)
-
-**Goal:** The interesting algorithms have property-based tests.
-
-- [ ] **SquarifiedTreemap**: given N nodes with known sizes, assert (a) total output area ≈ container area, (b) aspect ratio of every rect ≤ configurable threshold for top-K, (c) order preserved, (d) empty input returns empty output without crashing, (e) single node fills the entire container
-- [ ] **Progressive duplicate detection**: given files with known contents, assert (a) duplicates correctly identified, (b) hard links recognized via inode and not flagged, (c) files >500 MB skipped, (d) parallelism gives same result as sequential
-- [ ] **AppPathFinder 10-level matching**: build synthetic apps with various bundle IDs and verify each level catches its case
-
-**Acceptance:** each algorithm has a dedicated test file with property-based assertions.
-
-### Phase 5 — End-to-end (1–2 days)
-
-**Goal:** Real scan→clean cycles in tmp directories.
-
-- [ ] `withTempHome { ... }` setup → register modules → run `ScanCoordinator.scanAll()` → verify results aggregation
-- [ ] Smart Scan e2e: synthetic home with junk in 8 categories → run Smart Scan → verify each category found correctly
-- [ ] Clean cycle: scan finds N items → cleaning engine removes them in `trash` mode → verify Trash receives them
-- [ ] Dry-run e2e: same flow but `dryRun` mode → verify NOTHING deleted, but counts match
-- [ ] Cancellation: start scan → cancel mid-way → state returns to `.idle`, no leaked tasks
-- [ ] Coordinator state machine: idle → scanning → completed → idle (and failure path)
-
-**Acceptance:** at least one e2e test for the full Smart Scan flow.
-
-### Phase 6 — Adjacent systems (2–3 days)
-
-**Goal:** Subsystems beyond the scan/clean core.
-
-- [ ] **GRDB cache** (`Database.swift`): migrations run forward and back, CRUD on each table works, WAL mode behavior verified, schema version recorded correctly
-- [ ] **FSEventMonitor**: receives events when a file is created/modified/deleted in a watched dir, `invalidatedPaths` computes correctly, `getChangesSince` returns historical events
-- [ ] **ProcessMonitorAdvanced**: returns reasonable values for self process (we know our own PID), handles missing processes gracefully
-- [ ] **NetworkMonitor**: byte counters increase over time, delta computation correct
-- [ ] **SystemStatsCollector**: returns reasonable values (CPU 0–100%, memory non-zero, etc.)
-- [ ] **XPC helper protocol**: protocol conformance, code signature validation logic
-- [ ] **SystemJunkViewModel** state machine: idle → scanning → results → cleaning → done → idle
-
-**Acceptance:** each subsystem has a smoke test verifying it doesn't crash and returns sensible values.
-
-### Phase 7 — Hygiene, CI, badges (1 day)
-
-**Goal:** Make the work visible and enforced.
-
-- [ ] Replace the misleading "tests-65 passing" README badge with an honest **coverage** badge (Codecov or self-hosted)
-- [ ] Add a "good first issue: increase coverage for X" template
-- [ ] Update `CONTRIBUTING.md` with the testing pattern, fixture helpers, and the architectural rule
-- [ ] Delete the `MacCleanTestRunner` target once migration is complete
-- [ ] Document how to add new tests in the README
-- [ ] Add the coverage threshold check (PR blocker if total drops below 80%)
-- [ ] Optional: add mutation testing pass (e.g., [muter](https://github.com/muter-mutation-testing/muter)) to validate test quality
-
-**Acceptance:** README badge is honest. CI fails when coverage regresses.
-
----
-
-## Coverage targets per file
-
-Not all code deserves equal coverage. This table is the contract:
-
-| File / Area | Target | Rationale |
-|---|---|---|
-| `SafetyGuard.swift` | **100%** | Deletes user data; bugs here cause real loss |
-| `CleaningEngine.swift` | **100%** | Same |
-| `XPCClient.swift` | **95%** | Privileged operations; code-signature critical |
-| `MacCleanHelper/*` | **95%** | Runs as root |
-| `MacCleanKit/*` | **90%** | Pure logic; easiest to test |
-| `Core/Scanner/*` | **90%** | Foundation of every module |
-| `Core/Cache/Database.swift` | **85%** | Data persistence |
-| `Core/FSMonitor/*` | **85%** | Incremental update logic |
-| Each Module file | **80%** | User-facing scan logic |
-| Each Category file | **80%** | Same |
-| `ViewModels/*` | **75%** | State machines |
-| SwiftUI Views | **0% (excluded)** | Visual; tested by inspection |
-| `MacCleanMenu/*` system stats | **70%** | Mach API wrappers |
-| **Project total** | **≥85%** | |
-
----
-
-## Acceptance criteria for "done"
-
-A reasonable observer can run these checks and conclude the project is well-tested:
-
-1. ✅ `swift test --enable-code-coverage` runs cleanly, no skipped tests
-2. ✅ Coverage report shows ≥85% line coverage overall
-3. ✅ `SafetyGuard.swift` and `CleaningEngine.swift` show 100% line coverage
-4. ✅ The README badge displays a real coverage percentage (not just "tests passing")
-5. ✅ CI enforces the coverage threshold and blocks PRs that regress
-6. ✅ At least one e2e test exercises the full scan→results→clean cycle in a tmp dir
-7. ✅ The "architectural rule" (pure logic in Kit, system deps injected) is documented in `CONTRIBUTING.md`
-8. ✅ The `MacCleanTestRunner` executable target has been removed (migration complete)
-
----
-
-## Anti-patterns to avoid
-
-The following are tempting but make tests less valuable:
-
-- **Mocking the filesystem entirely.** Real filesystem behavior in a tmp dir is more honest than mocks. Use `withTempHome` instead of stubbing `FileManager`.
-- **Testing the framework, not your logic.** Don't test that `FileManager.default.createDirectory` works. Test that *your code calls it correctly with the right args*.
-- **One-assertion-per-test cargo cult.** Group related assertions; favor clarity.
-- **`XCTAssertNotNil(result)` without checking what `result` is.** Always assert the actual expected value.
-- **Snapshot tests for backend logic.** Snapshots are for UI. For logic, assert the actual fields/values.
-- **Test code that hides bugs.** If a fixture has to bend over backwards to make a test pass, the production code probably has a design problem worth fixing instead.
-
----
-
-## Tracking progress
-
-Open one GitHub issue per phase (labeled `testing`, `phase-0` through `phase-7`). Each issue lists the phase's checklist as a task list so progress is visible in the issue view.
-
-Contributors can claim individual checkboxes within a phase rather than the whole phase.
-
----
-
-## Why this is worth doing
-
-For a Mac utility that deletes user files, **test coverage is a safety story, not a vanity metric**. Right now, the project's safety claims rest on:
-
-- A blocklist of protected paths (well-defined, easy to verify)
-- A `SafetyGuard` that we *believe* validates paths correctly (but is barely tested)
-- A `CleaningEngine` that we *believe* respects dry-run mode (but is barely tested)
-
-After this plan executes, the safety claims rest on:
-
-- A blocklist of protected paths
-- A `SafetyGuard` with 100% coverage and adversarial test cases for symlinks, traversal, NULL bytes, SIP paths, and protected apps
-- A `CleaningEngine` with 100% coverage and tests that verify dry-run never deletes, trash mode moves correctly, permanent mode does what it says, errors are handled gracefully, and operations are logged
-- End-to-end tests that exercise the full scan→clean cycle against synthetic file trees
-- A CI gate that prevents regressions
-
-That's the difference between *claiming* a project is safe and *being able to prove it*.
+报告写明处理了哪一版、使用哪些样例、执行了哪些步骤、结果和限制。可用覆盖率报告辅助定位遗漏，不将历史统计、模拟验证或其他构建的测试结果计入本次验收。早期设计资料位于 `docs/superpowers/`，其中的版本号和任务编号仅供回溯。

@@ -1,236 +1,60 @@
-# Contributing to Mac Sai
+# 参与 Mac Manager 开发
 
-Thank you for your interest in contributing! Mac Sai is a community-driven project and we welcome contributions of all kinds — bug fixes, new features, documentation improvements, and more.
+[项目首页](https://github.com/wenkesong-li/MacManager#readme) · [合并请求](https://github.com/wenkesong-li/MacManager/pulls) · [安全反馈](SECURITY.md) · [验证清单](docs/TESTING.md)
 
-## Code of Conduct
+欢迎改进功能、修复问题、补充操作说明和更新示例图。先在合并请求中描述遇到的场景、原有行为和预期结果。涉及个人文件、账号信息或安全问题时，请先阅读[安全反馈说明](SECURITY.md)。
 
-Be respectful, constructive, and inclusive. We're building software together.
+## 本地准备
 
-## Getting Started
-
-1. **Fork** the repository
-2. **Clone** your fork: `git clone https://github.com/YOUR_USERNAME/MacSai.git`
-3. **Build**: `swift build`
-4. **Run tests**: `swift test` (must pass with 0 failures)
-5. **Create a branch**: `git checkout -b feature/your-feature`
-
-## Pull Request Guidelines
-
-### Before Submitting
-
-- [ ] Your code compiles with `swift build` (zero errors)
-- [ ] All tests pass (`swift test`)
-- [ ] You've added tests for new functionality (see "Testing pattern" below)
-- [ ] No new compiler warnings introduced
-- [ ] You've tested the feature in the running app (not just compilation)
-- [ ] Safety-critical changes (`SafetyGuard.swift`, `CleaningEngine.swift`, `PlistJunkFilter.swift`) come with adversarial test cases
-
-### PR Format
-
-```
-## Summary
-Brief description of what this PR does and why.
-
-## Changes
-- Bullet list of specific changes
-
-## Test Plan
-- How you tested this
-- Edge cases considered
-
-## Screenshots
-If UI changes, include before/after screenshots.
-```
-
-### PR Size
-
-- Keep PRs focused — one feature or fix per PR
-- Large features should be broken into smaller, reviewable chunks
-- Refactors should be separate from feature work
-
-### Commit Messages
-
-- Use present tense: "Add feature" not "Added feature"
-- First line under 72 characters
-- Reference issues when applicable: "Fix #42: handle empty scan results"
-
-## Testing pattern
-
-This is the architectural rule that every PR must follow. It's how the
-codebase stays testable without dragging in real filesystem state.
-
-**Rule:** *Business logic lives in `MacCleanKit` as pure functions; system
-dependencies (`FileManager`, `NSWorkspace`, `Process`, Mach APIs) are injected
-as closures at the boundary.* The thin wrappers in the `MacClean` target are
-where real implementations get wired up.
-
-### Example: the `PlistJunkFilter` pattern
-
-```swift
-// ❌ Don't do this — untestable, mixes logic with FS calls
-struct BrokenPreferencesCategory: JunkCategory {
-    func filterBroken(_ items: [FileItem]) -> [FileItem] {
-        items.filter { item in
-            guard let data = try? Data(contentsOf: item.url) else { return true }
-            // ... decision logic mixed with FS state ...
-        }
-    }
-}
-
-// ✅ Do this — pure function in Kit, injected loader, fully testable
-public enum PlistJunkFilter {
-    public static func isLikelyBroken(
-        at url: URL,
-        loadData: (URL) -> Data?,                  // injected
-        appExistsForBundleID: (String) -> Bool     // injected
-    ) -> Bool {
-        // pure decision logic — no I/O
-    }
-}
-
-// And the thin wrapper in MacClean target
-struct BrokenPreferencesCategory: JunkCategory {
-    func filterBroken(_ items: [FileItem]) -> [FileItem] {
-        items.filter { item in
-            PlistJunkFilter.isLikelyBroken(
-                at: item.url,
-                loadData: { try? Data(contentsOf: $0) },
-                appExistsForBundleID: { NSWorkspace.shared.urlForApplication(...) != nil }
-            )
-        }
-    }
-}
-```
-
-### Available test fixtures
-
-Use these helpers from `Tests/MacCleanTestSupport/` so your tests don't touch
-the real home directory:
-
-- `TestFixtures.withTempDir { dir in ... }` — temp dir, auto-cleaned
-- `TestFixtures.withTempHome { fakeHome in ... }` — synthetic `~/Library/...` tree
-- `TestFixtures.writeFakeApp(at:bundleIdentifier:name:)` — synthetic `.app` bundle
-- `TestFixtures.writePlist(_:to:)` and `writeCorruptPlist(at:)` — synthetic plists
-- `TestFixtures.writeFile(at:size:modificationDate:contents:)` — synthetic files
-- `MockClock` — controllable time for date-based logic
-
-### Where tests live
-
-- `Tests/MacCleanKitTests/` — pure unit tests against `MacCleanKit` only
-- `Tests/MacCleanTests/` — integration tests that exercise the `MacClean` shell
-- `Tests/MacCleanTestSupport/` — shared fixture helpers (don't add test cases here)
-
-## Code Style
-
-### Swift Conventions
-
-- **Swift 6** with strict concurrency — use actors, `@Sendable`, `async/await`
-- Use `@Observable` for view models (not `ObservableObject`)
-- Prefer `async/await` over completion handlers
-- Use `TaskGroup` for parallel work
-- No force unwrapping (`!`) except in tests
-
-### Architecture
-
-- **Modules** implement the `ScanModule` protocol
-- **Views** use `ModuleContainerView` for consistent scan/results/done flow
-- **Safety first** — all file operations go through `SafetyGuard` and `CleaningEngine`
-- Keep scanning logic in modules, not in views
-
-### File Organization
-
-```
-New module? Follow this structure:
-Sources/MacClean/Modules/YourModule/
-├── YourModuleModule.swift      # Implements ScanModule
-└── (optional helpers)
-
-Sources/MacClean/Views/YourSection/
-└── YourModuleView.swift        # SwiftUI view
-```
-
-### What NOT to Do
-
-- Don't bypass `SafetyGuard` for file operations
-- Don't add network calls without discussion (Mac Sai is offline-first)
-- Don't add telemetry or analytics
-- Don't add third-party dependencies without an issue discussion first
-- Don't modify protected paths lists without security review
-
-## Types of Contributions
-
-### Bug Reports
-
-Open an issue with:
-- macOS version
-- Steps to reproduce
-- Expected vs actual behavior
-- Console output (if relevant)
-
-### Feature Requests
-
-Open an issue describing:
-- What the feature does
-- Why it's useful
-- How CleanMyMac (or similar tools) handle it (if applicable)
-
-### New Scan Categories
-
-To add a new System Junk category:
-1. Create a new file in `Sources/MacClean/Modules/SystemJunk/Categories/`
-2. Implement the `JunkCategory` protocol
-3. Add it to the `SystemJunkModule` categories array
-4. Add a corresponding `ScanCategory` enum case
-5. Add tests in `Tests/`
-
-### New Modules
-
-To add a new scan module:
-1. Create `Sources/MacClean/Modules/YourModule/YourModuleModule.swift`
-2. Implement `ScanModule` protocol
-3. Create the view in `Sources/MacClean/Views/`
-4. Add sidebar entry in `SidebarView.swift`
-5. Wire it up in `ContentView.swift`
-6. Register in `AppState.swift`
-7. Add tests
-
-## Security
-
-If you discover a security vulnerability, please **do not** open a public issue. Instead, email the maintainers directly. We take security seriously and will respond promptly.
-
-### Security Review Required For
-
-- Changes to `SafetyGuard.swift`
-- Changes to protected paths in `Constants.swift`
-- Changes to `CleaningEngine.swift`
-- Changes to XPC helper operations
-- Any new file deletion logic
-
-## Development Tips
-
-### Running the App
+需要 macOS 14 或更高版本、支持 Swift 6 的工具链及 Python 3。运行 XCTest 和检查签名建议使用完整 Xcode。第一次解析依赖需要获取 GRDB 和 Sparkle。
 
 ```bash
-# Quick launch (builds + creates .app bundle + opens)
-swift build && cp "$(swift build --show-bin-path)/MacClean" \
-  /tmp/MacClean.app/Contents/MacOS/MacClean && \
-  open /tmp/MacClean.app
+git clone https://github.com/wenkesong-li/MacManager.git
+cd MacManager
+git switch -c feature/local-change
+swift build
+bash scripts/check-version-sync.sh
 ```
 
-### Dry-Run Mode
+只想体验软件时，请到 [Releases](https://github.com/wenkesong-li/MacManager/releases/latest) 查看最新安装包、支持的芯片和签名说明。需要验证菜单栏、访达扩展或权限时，请在独立测试账户中构建完整应用。
 
-The cleaning engine defaults to `dryRun` mode during development. To test actual cleaning:
-1. Change `.dryRun` to `.trash` in the relevant view's `clean()` method
-2. **Never** use `.permanent` during development
-3. Revert before committing
+```bash
+BUILD_ARCHS="--arch $(uname -m)" bash scripts/build-dmg.sh --app-only
+app="$(cat .build/last-app-path)"
+codesign --verify --deep --strict "$app"
+bash scripts/check-network-surface.sh "$app"
+```
 
-### Full Disk Access
+构建产物的应用标识符与正式版相同。不要在同一账户中将它当作隔离实例启动。替换现有程序会结束当前会话，临时剪贴板历史和托管中的独立服务都会受到影响。
 
-Some modules need FDA to find results. If your scan returns empty:
-1. Build the app bundle (see README)
-2. Grant FDA in System Settings
-3. Restart the app
+## 从哪里改起
 
-## Questions?
+| 目标 | 文件或目录 |
+| --- | --- |
+| 查找主程序、依赖和可执行文件名 | [Package.swift](Package.swift) |
+| 侧栏分组、快捷入口与深链接 | [SidebarItem.swift](Sources/MacCleanKit/SidebarItem.swift)、[ContentView.swift](Sources/MacClean/App/ContentView.swift) |
+| 页面交互与菜单栏 | [Views](Sources/MacClean/Views)、[ManagerStatus.swift](Sources/MacClean/Services/ManagerStatus.swift) |
+| 开发工具、环境控制和构建清理 | [Modules/DiskHogs](Sources/MacClean/Modules/DiskHogs) |
+| 清理目标、复核与执行 | [SafetyGuard.swift](Sources/MacCleanKit/SafetyGuard.swift)、[CleaningEngine.swift](Sources/MacClean/Core/Cleaner/CleaningEngine.swift) |
+| 应用自身的更新和安装时序 | [SelfUpdateController.swift](Sources/MacClean/Services/SelfUpdateController.swift)、[更新指南](docs/IN_APP_UPDATES.md) |
+| 站点和产品说明 | [website](website)、[README.md](README.md) |
 
-Open a discussion or issue — we're happy to help you get started.
+源码中的 `MacClean` 和 `MacCleanKit` 是 Swift 模块名。对外使用 **Mac Manager**，仓库与可执行文件使用 `MacManager`。示例链接使用 `macmanager://module/settings`。项目标识符、偏好设置和签名关系到升级兼容性，修改前请说明迁移方案。
+
+## 实现约定
+
+- SwiftUI 状态在主线程更新。把文件遍历、进程查询和网络等待移出视图刷新路径，让长任务可取消。
+- 把可独立验证的判断逻辑放进 `MacCleanKit`，将文件读取、时间和应用查询作为参数传入。可参考 [PlistJunkFilter.swift](Sources/MacCleanKit/PlistJunkFilter.swift)。
+- 新的清理入口沿用现有保护、复核和确认流程。界面要说明哪些内容会进入废纸篓、哪些操作无法恢复。
+- 开发服务要区分本应用托管的进程和外部进程。扫描时不要执行找到的程序，不要用进程名批量停止服务。
+- 新增网络访问时说明触发条件、目标、发送字段与停止方式。同步检查[网络审计脚本](scripts/check-network-surface.py)，不要将凭据和个人信息写入输出。
+- 制作示例图时使用演示目录和样例数据，检查用户名、路径、剪贴板、服务配置和屏幕通知。优先使用可复现的真实界面。
+
+## 提交前
+
+1. 对照[验证清单](docs/TESTING.md)记录通过的项目、环境限制和未覆盖的风险。
+2. 检查 `git diff --check` 和实际变更。提交说明用简短的动词短语，排除本机偏好、签名文件、测试数据和构建产物。
+3. 在[合并请求](https://github.com/wenkesong-li/MacManager/pulls)中写明变更范围、复现方法、验证结果及界面截图。普通改动无需创建发布标签。
+4. 发布维护者按[发布指南](docs/RELEASING.md)核对版本、签名和更新渠道。
+
+项目当前没有赞助或会员渠道。提交修复、补充可复现步骤和校对文档都可以帮助其他使用者。

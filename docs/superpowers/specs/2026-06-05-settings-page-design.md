@@ -1,5 +1,8 @@
 # In-App Settings Page: Design
 
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
+
 Date: 2026-06-05
 Target version: 1.10.0
 
@@ -22,7 +25,7 @@ The Menu Bar Widget toggle moves into this page and the sidebar footer toggle is
 - The `Settings { }` scene in `MacCleanApp` is removed. A
   `CommandGroup(replacing: .appSettings)` provides "Settings…" with Cmd-comma, routing to
   the in-app page so the standard shortcut and app menu item keep working.
-- `macclean://module/settings` deep links to the page (works automatically through
+- `macmanager://module/settings` deep links to the page (works automatically through
   `SidebarItem(deepLinkID:)`).
 - `ContentView.moduleView(for:)` gains a `.settings` case returning the new page. The
   keep-alive `visited` machinery applies unchanged.
@@ -33,11 +36,11 @@ A new `SettingsPageView` (replacing `SettingsView`) rendered as a native
 `.formStyle(.grouped)` form with `scrollContentBackground(.hidden)` over the graphite
 gradient. Sections top to bottom:
 
-1. **Header**: "Mac Sai" plus `MCConstants.appVersion`, trailing "Check for updates"
+1. **Header**: "Mac Manager" plus `MCConstants.appVersion`, trailing "Check for updates"
    button with inline states: idle, checking (spinner), up to date, update available.
 2. **General**:
    - *Launch at login* (new): `SMAppService.mainApp` register/unregister, default off,
-     caption: "Open Mac Sai automatically when you sign in to macOS. You can also manage
+     caption: "Open Mac Manager automatically when you sign in to macOS. You can also manage
      this in System Settings > General > Login Items." Status and error surfacing mirror
      the `MenuBarLauncher` pattern (requiresApproval and friends).
    - *Menu Bar Widget*: the existing toggle, status row, and error label move here
@@ -57,22 +60,22 @@ gradient. Sections top to bottom:
   `@AppStorage("appearanceMode")`, default `system`.
 - Applied via `NSApp.appearance = nil | NSAppearance(named: .aqua) | .darkAqua` at launch
   (in `applicationDidFinishLaunching`, already on the main thread) and on change from the
-  picker. No `@MainActor` completion-closure patterns (macOS 26 SIGTRAP rule, issue #58).
+  picker. No `@MainActor` completion-closure patterns (macOS 26 SIGTRAP rule, issue №58).
 - The menu bar helper is a separate process and keeps following the system appearance.
   Out of scope.
 
 ## Update checker
 
 - New `UpdateChecker` in MacCleanKit. GET
-  `https://api.github.com/repos/iliyami/MacSai/releases/latest` (URLSession, short
+  `https://api.github.com/repos/wenkesong-li/MacManager/releases/latest` (URLSession, short
   timeout), parse `tag_name` (strip leading "v"), compare to `MCConstants.appVersion`
   with numeric semver component comparison.
 - Result type: `upToDate`, `updateAvailable(version: String, url: URL)`,
   `failed(message: String)`.
-- Homebrew detection: installed-via-brew when `/opt/homebrew/Caskroom/mac-sai` or
-  `/usr/local/Caskroom/mac-sai` exists (paths injectable for tests).
+- Homebrew detection: installed-via-brew when `/opt/homebrew/Caskroom/mac-manager` or
+  `/usr/local/Caskroom/mac-manager` exists (paths injectable for tests).
 - When an update is available: brew installs get a copyable
-  `brew upgrade --cask mac-sai` row; direct installs get a button opening the release
+  `brew upgrade --cask mac-manager` row; direct installs get a button opening the release
   page.
 - Manual check only. No network calls at launch.
 

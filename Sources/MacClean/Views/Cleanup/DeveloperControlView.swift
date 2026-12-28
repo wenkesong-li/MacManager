@@ -290,6 +290,13 @@ private struct DeveloperServiceLine: View {
                 }.fixedSize(horizontal: false, vertical: true).frame(width: 330, alignment: .leading).padding()
             }
             if !tool {
+                if let console = LocalDeveloperServices.shared.consoleURL(for: item) {
+                    Button { NSWorkspace.shared.open(console) } label: {
+                        Image(systemName: "globe")
+                    }.buttonStyle(ToolIconStyle())
+                        .help(L10n.tr("打开控制台", "Open console") + " · " + console.absoluteString)
+                        .accessibilityLabel(item.name + " · " + L10n.tr("打开控制台", "Open console"))
+                }
                 if state.canToggleLogin || state.autoStart || state.canStart || state.canStop {
                     Toggle(L10n.tr("登录自启", "At login"), isOn: Binding(get: { state.autoStart }, set: { enabled in
                         control.request(enabled ? .enableLogin : .disableLogin, for: item)
@@ -297,6 +304,7 @@ private struct DeveloperServiceLine: View {
                     if state.canRestart {
                         Button { control.request(.restart, for: item) } label: { Image(systemName: "arrow.clockwise") }
                             .buttonStyle(ToolIconStyle()).help(L10n.tr("重启", "Restart"))
+                            .accessibilityLabel(item.name + " · " + L10n.tr("重启", "Restart"))
                     }
                     Button(state.running ? L10n.tr("停止", "Stop") : L10n.tr("启动", "Start")) {
                         control.request(state.running ? .stop : .start, for: item)

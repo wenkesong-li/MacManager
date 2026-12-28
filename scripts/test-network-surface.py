@@ -13,16 +13,16 @@ SPEC.loader.exec_module(SURFACE)
 
 
 class NetworkSurfaceTests(unittest.TestCase):
-    def testMembershipLinkIsAllowedOnlyAsAnExactAppURL(self):
-        membership = "https://buymeacoffee.com/iliyami/membership"
-        SURFACE.audit_surface("", membership, "app")
-        for url in (membership + "/", membership + "/other", membership + "?tracking=1",
-                    "https://buymeacoffee.com/someone-else/membership"):
+    def testLicenseLinkIsAllowedOnlyAsAnExactAppURL(self):
+        license_url = "https://github.com/wenkesong-li/MacManager/blob/main/LICENSE"
+        SURFACE.audit_surface("", license_url, "app")
+        for url in (license_url + "/", license_url + "/other", license_url + "?tracking=1",
+                    "https://github.com/other/MacManager/blob/main/LICENSE"):
             with self.subTest(url=url), self.assertRaisesRegex(ValueError, "Unlisted static URL"):
                 SURFACE.audit_surface("", url, "app")
         for role in ("Sparkle", "Downloader", "Installer", "Autoupdate", "Updater"):
             with self.subTest(role=role), self.assertRaisesRegex(ValueError, "Unlisted static URL"):
-                SURFACE.audit_surface("", membership, role)
+                SURFACE.audit_surface("", license_url, role)
 
     def testReviewedSparkleImportsAndDocumentationPass(self):
         for role in ("Sparkle", "Downloader"):

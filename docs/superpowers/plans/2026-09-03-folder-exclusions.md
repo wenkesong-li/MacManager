@@ -1,6 +1,7 @@
-# Folder Exclusions (#141) Implementation Plan
+# Folder Exclusions (№141) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 **Goal:** Settings list of folders that scans hide and SafetyGuard refuses to delete.
 
@@ -39,4 +40,4 @@
 - [x] RED/GREEN: CleanFilter + SafetyGuard
 - [x] Wire Settings, ScanCoordinator, Duplicates
 - [x] Source guards + full `swift test` + secrets grep (830 passed, 3 skipped, 0 failures)
-- [ ] PR Fixes #141
+- [ ] PR Fixes №141

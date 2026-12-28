@@ -1,4 +1,7 @@
-# Forget saved Wi-Fi networks (#50)
+# Forget saved Wi-Fi networks (№50)
+
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 Date: 2026-08-12
 Status: Design (approved for implementation)
@@ -6,7 +9,7 @@ Status: Design (approved for implementation)
 ## Problem
 
 Saved preferred Wi-Fi networks persist SSIDs the Mac has joined. That is a
-tracking surface. Issue #50 asks to list them and remove selected ones via
+tracking surface. Issue №50 asks to list them and remove selected ones via
 `networksetup -removepreferredwirelessnetwork` (admin).
 
 ## Goal

@@ -1,12 +1,15 @@
-# Folder exclusion list (#141)
+# Folder exclusion list (№141)
+
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 Date: 2026-09-03
 Status: Design (approved for implementation)
 
 ## Problem
 
-Users want specific folders never touched by Mac Sai scans or cleanup
-(e.g. an app’s offline cache). Issue #141 asks for a Settings list of
+Users want specific folders never touched by Mac Manager scans or cleanup
+(e.g. an app’s offline cache). Issue №141 asks for a Settings list of
 folder paths to exclude.
 
 ## Goal
@@ -56,7 +59,7 @@ MacClean:
 ## Honest product copy
 
 Buttons and caption say excluded folders are skipped by scans and **cannot
-be deleted** by Mac Sai. They do not protect against other apps or Finder.
+be deleted** by Mac Manager. They do not protect against other apps or Finder.
 
 ## Testing
 

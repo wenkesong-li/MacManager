@@ -1,10 +1,13 @@
-# Cleaning-list redesign (issue #85)
+# Cleaning-list redesign (issue №85)
+
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
 
 ## Problem
 The scan-results / "Ready to clean" list is too short and visually flat, making it a pain to review before deleting. Reference: Mole Desktop's grouped, taller, richer list.
 
 ## Constraint
-Keep the virtualized `NSTableView` (`FileTableView`, from #74) — the list can hold tens of thousands of rows. This is an enhancement of the existing shared component, not a rebuild, so it lands on every results screen (SmartScan + each module).
+Keep the virtualized `NSTableView` (`FileTableView`, from №74) — the list can hold tens of thousands of rows. This is an enhancement of the existing shared component, not a rebuild, so it lands on every results screen (SmartScan + each module).
 
 ## Changes
 

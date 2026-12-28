@@ -1,6 +1,9 @@
 # Duplicate Consolidation (DiskDedupe-style) Design
 
-Issue: #65. Reclaim space from duplicate groups **without deleting any copy** by
+> **历史资料 · Archived design**
+> 版本、议题、PR 编号和任务清单来自上游历史记录，示例命令仅供回溯。Mac Manager 现行流程见[贡献指南](../../../CONTRIBUTING.md)和[发布指南](../../RELEASING.md)。
+
+Issue: №65. Reclaim space from duplicate groups **without deleting any copy** by
 replacing redundant copies with APFS clones of a chosen master. Every path keeps
 working independently (copy-on-write); identical files stop costing N times their
 size.
@@ -102,7 +105,7 @@ sees the same bytes.
 
 Input is a list of `(master: URL, copies: [URL])`. Iterates every copy, calls the
 single-pair op, aggregates. Checks `Task.isCancelled` between items and stops
-early (matching the cancel behaviour just shipped in #124). Pure aggregation, no
+early (matching the cancel behaviour just shipped in №124). Pure aggregation, no
 UI.
 
 #### Dry-run estimate: `estimateReclaimable(groups:) -> UInt64`

@@ -117,7 +117,7 @@ struct SkillInstall: Sendable {
               !SkillLibrary.contains(name: manifest.name, in: parent) else { throw conflict }
         try fm.createDirectory(at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         guard SkillLibrary.mayReplace(destination) else { throw conflict }
-        let stage = parent.appendingPathComponent(".macsai-" + UUID().uuidString)
+        let stage = parent.appendingPathComponent(".macmanager-" + UUID().uuidString)
         try fm.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fm.removeItem(at: stage) }
         let payload = stage.appendingPathComponent("skill")

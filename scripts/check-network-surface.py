@@ -34,10 +34,10 @@ APP_URLS = {
     "https://api.github.com/repos/", "https://raw.githubusercontent.com/",
     "https://github.com/",
     # These are user-initiated browser links, not background fetches.
-    "https://auth.abuse.ch/", "https://buymeacoffee.com/iliyami",
-    "https://buymeacoffee.com/iliyami/membership",
+    "https://auth.abuse.ch/",
     "https://github.com/wenkesong-li/MacManager", "https://github.com/wenkesong-li/MacManager/releases",
-    "https://github.com/wenkesong-li/MacManager/issues/new",
+    "https://github.com/wenkesong-li/MacManager#readme",
+    "https://github.com/wenkesong-li/MacManager/blob/main/LICENSE",
     # Local browser/settings routes and the menu helper's own deep link.
     "arc://extensions", "brave://extensions", "edge://extensions",
     "macappstore://showUpdatesPage", "macmanager://module/",
@@ -194,7 +194,7 @@ def main():
         except (ValueError, subprocess.CalledProcessError) as error:
             raise ValueError(f"{path}: {error}") from error
     print(f"Network-surface check passed: {len(binaries)} Mach-O files; all five Sparkle components checked.")
-    print("Dynamic destinations: configured signed appcast/notes/archives, user-requested other-app feeds, App Store lookup, Homebrew casks and public GitHub skill files.")
+    print("Dynamic destinations: configured signed appcast/notes/archives, user-requested other-app feeds, App Store lookup, Homebrew casks, public GitHub skill files and loopback readiness probes for managed MinIO and Nacos.")
     print("macOS certificate-revocation checks contact Apple through system trust services.")
 
 

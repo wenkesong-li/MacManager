@@ -1,0 +1,55 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/PageHero.astro';
+import AppWindow from '../components/AppWindow.astro';
+import { breadcrumbs } from '../lib/schema';
+import { href } from '../lib/url';
+import { RELEASES_URL } from '../data/release';
+
+const title = 'Getting started with Mac Manager';
+const description = 'Learn how to set up local services, remove old builds, capture your screen and manage sleep from the menu bar.';
+const crumbs = [{ name: 'Home', path: '/' }, { name: 'Guide', path: '/guide/' }];
+const steps = [
+  {
+    shot: 'environment', title: 'Check installed services',
+    text: 'Open Developer → Environment Control and run Quick Scan. Check the path and version before starting a service. To run it when signing in, enable Mac Manager at login first, then turn on the service’s login switch.',
+    alt: 'Environment Control showing service status and per-service login switches',
+  },
+  {
+    shot: 'builds', title: 'Review older builds',
+    text: 'Open AI Cache & Builds. Choose a folder and filter by project name or date. Review the list of older packages, deselect any you want to keep and confirm the move to the Trash. The latest matching package stays in place.',
+    alt: 'Older installers and build artifacts grouped in the AI Cache & Builds view',
+  },
+  {
+    shot: 'capture', title: 'Capture a region',
+    text: 'Choose Capture & Record and drag over a region. Add text or cover sensitive details before copying the image. For video, switch to recording, wait for the countdown and use the stop shortcut shown on screen.',
+    alt: 'Mac Manager screenshot and screen recording tools',
+  },
+  {
+    shot: 'awake', title: 'Stay awake for a task',
+    text: 'Open Keep Awake, choose a duration and start the timer. Use the coffee cup in the menu bar to check the remaining time or end the session early. Closed-lid operation has a separate permission and power helper.',
+    alt: 'Keep Awake timer and power settings in Mac Manager',
+  },
+] as const;
+---
+<Base title={title} description={description} path="/guide/" jsonld={[breadcrumbs(crumbs)]}>
+  <PageHero title={title} lede="Start with the M in the menu bar. Click it for system usage, double-click for the main window or right-click to open a tool." crumbs={crumbs} />
+  <article class="wrap">
+    <p>These examples show the development build. Check the <a href={RELEASES_URL}>release notes</a> before downloading. The MinIO and Nacos controls shown here require version 1.38.23 or newer.</p>
+    {steps.map(({ shot, title, text, alt }, i) => (
+      <section>
+        <h2>{i + 1}. {title}</h2>
+        <p>{text}</p>
+        <AppWindow name={shot} alt={alt} priority={i === 0} />
+      </section>
+    ))}
+    <nav><a href={href('/features/')}>All tools</a><a href={href('/download/')}>Installation and updates</a></nav>
+  </article>
+</Base>
+
+<style>
+  article { padding-block: 3rem; max-width: 58rem; }
+  p { margin-block: 1rem 2rem; max-width: 70ch; color: var(--ink-2); }
+  section { margin-block: 4rem 6rem; }
+  nav { display: flex; flex-wrap: wrap; gap: 1.5rem; }
+</style>

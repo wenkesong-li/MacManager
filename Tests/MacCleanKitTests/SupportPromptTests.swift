@@ -109,7 +109,7 @@ final class SupportPromptTests: XCTestCase {
         XCTAssertEqual(a, b)
     }
 
-    func testSupportURLIsTheCoffeePage() {
-        XCTAssertEqual(MCConstants.supportURL.absoluteString, "https://buymeacoffee.com/iliyami")
+    func testCleanupGuideOpensTheProjectReadme() {
+        XCTAssertEqual(MCConstants.guideURL.absoluteString, "https://github.com/wenkesong-li/MacManager#readme")
     }
 }

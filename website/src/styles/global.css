@@ -1,11 +1,4 @@
-/*
- * Mac Sai website styles.
- *
- * The palette comes from the app icon: an indigo night, a violet-to-cyan
- * crescent. The hero and download bands stay at night in both themes; the
- * reading surfaces follow the visitor's light or dark preference.
- */
-
+/* Mac Manager uses the icon palette on dark bands and follows the system theme for reading surfaces. */
 :root {
   color-scheme: light dark;
 
@@ -28,8 +21,6 @@
   --accent-ink: #ffffff;
   --link: #4b31c9;
   --code-bg: #efedfb;
-  /* Chart series, validated for contrast and lightness on --surface */
-  --series: #5a3fd8;
 
   --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
   --font-body: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
@@ -62,7 +53,6 @@
     --accent-ink: #120d33;
     --link: #b9a2ff;
     --code-bg: #1e1847;
-    --series: #9a7bf5;
   }
 }
 :root[data-theme='dark'] {
@@ -75,7 +65,6 @@
   --accent-ink: #120d33;
   --link: #b9a2ff;
   --code-bg: #1e1847;
-  --series: #9a7bf5;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

@@ -22,7 +22,7 @@ final class ReadmeTelemetrySectionTests: XCTestCase {
         )
         try assertLiveSocketScope(in: src, fileName: fileName)
         XCTAssertTrue(
-            src.contains("bash scripts/check-network-surface.sh \"/Applications/Mac Sai.app\""),
+            src.contains("bash scripts/check-network-surface.sh \"/Applications/Mac Manager.app\""),
             "\(fileName) must check the installed bundle, not only the main executable or source"
         )
         for component in ["Sparkle.framework", "Autoupdate", "Updater.app", "Downloader.xpc", "Installer.xpc"] {
@@ -37,7 +37,7 @@ final class ReadmeTelemetrySectionTests: XCTestCase {
             .compactMap { $0.components(separatedBy: "```").first }
         let snippet = try XCTUnwrap(blocks.first { $0.contains("lsof") }, "\(fileName) needs a live socket command")
         try TestFixtures.withTempDir { directory in
-            let app = directory.appending(path: "Mac Sai.app")
+            let app = directory.appending(path: "Mac Manager.app")
             let commands = directory.appending(path: "commands")
             let socketArguments = directory.appending(path: "socket-arguments")
             try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
@@ -46,16 +46,16 @@ final class ReadmeTelemetrySectionTests: XCTestCase {
                 "ps": """
                 #!/bin/bash
                 if [ "$1" = "-ww" ]; then
-                  MACSAI_TEST_APP=$(cd "$MACSAI_TEST_APP" && pwd -P) || exit 1
-                  printf ' 11 %s/Contents/MacOS/MacClean\\n' "$MACSAI_TEST_APP"
-                  printf ' 12 %s/Contents/Library/LoginItems/MacCleanMenu.app/Contents/MacOS/MacCleanMenu\\n' "$MACSAI_TEST_APP"
+                  MACMANAGER_TEST_APP=$(cd "$MACMANAGER_TEST_APP" && pwd -P) || exit 1
+                  printf ' 11 %s/Contents/MacOS/MacManager\\n' "$MACMANAGER_TEST_APP"
+                  printf ' 12 %s/Contents/Library/LoginItems/MacManagerMenu.app/Contents/MacOS/MacManagerMenu\\n' "$MACMANAGER_TEST_APP"
                   printf ' 21 /Applications/Other.app/Contents/MacOS/Installer\\n'
-                  printf ' 22 %s-extra/Contents/MacOS/Updater\\n' "$MACSAI_TEST_APP"
+                  printf ' 22 %s-extra/Contents/MacOS/Updater\\n' "$MACMANAGER_TEST_APP"
                 fi
                 """,
                 "lsof": """
                 #!/bin/bash
-                printf '%s\\n' "$@" > "$MACSAI_TEST_SOCKET_ARGUMENTS"
+                printf '%s\\n' "$@" > "$MACMANAGER_TEST_SOCKET_ARGUMENTS"
                 """,
             ]
             for (name, script) in fixtures {
@@ -65,11 +65,11 @@ final class ReadmeTelemetrySectionTests: XCTestCase {
             }
             let process = Process()
             process.executableURL = URL(filePath: "/bin/bash")
-            process.arguments = ["-c", snippet.replacingOccurrences(of: "/Applications/Mac Sai.app", with: app.path)]
+            process.arguments = ["-c", snippet.replacingOccurrences(of: "/Applications/Mac Manager.app", with: app.path)]
             process.environment = [
                 "PATH": commands.path + ":/usr/bin:/bin:/usr/sbin:/sbin",
-                "MACSAI_TEST_APP": app.resolvingSymlinksInPath().path,
-                "MACSAI_TEST_SOCKET_ARGUMENTS": socketArguments.path,
+                "MACMANAGER_TEST_APP": app.resolvingSymlinksInPath().path,
+                "MACMANAGER_TEST_SOCKET_ARGUMENTS": socketArguments.path,
             ]
             let output = Pipe()
             process.standardOutput = output
@@ -91,7 +91,7 @@ final class ReadmeTelemetrySectionTests: XCTestCase {
 
     func testEnglishReadmeHasVerifyNoTelemetrySection() throws {
         try assertTelemetrySection(
-            in: "README.md",
+            in: "README.en.md",
             headingNeedle: "Verify no telemetry yourself"
         )
     }
@@ -186,7 +186,7 @@ final class ReadmeTelemetrySectionTests: XCTestCase {
     /// lists it next to the MalwareBazaar download.
     func testEveryReadmeDisclosesTheRevocationLookup() throws {
         let needles = [
-            "README.md": "signing certificate was revoked",
+            "README.en.md": "signing certificate was revoked",
             "README.fr.md": "certificat de signature a été révoqué",
             "README.de.md": "Signaturzertifikat widerrufen wurde",
             "README.ru.md": "не отозван ли его сертификат подписи",

@@ -1,8 +1,6 @@
 ---
-import { BREW_COMMAND } from '../data/release';
-
-interface Props { command?: string; copyLabel?: string; copiedLabel?: string; label?: string }
-const { command = BREW_COMMAND, copyLabel = 'Copy', copiedLabel = 'Copied', label = 'Install with Homebrew' } = Astro.props;
+interface Props { command: string; copyLabel?: string; copiedLabel?: string; label?: string }
+const { command, copyLabel = 'Copy', copiedLabel = 'Copied', label = 'Terminal command' } = Astro.props;
 ---
 <div class="cmd" dir="ltr">
   <span class="visually-hidden">{label}:</span>
@@ -36,13 +34,13 @@ const { command = BREW_COMMAND, copyLabel = 'Copy', copiedLabel = 'Copied', labe
     gap: 0.75rem;
     max-width: 100%;
     padding: 0.45rem 0.45rem 0.45rem 1rem;
-    border-radius: 999px;
+    border-radius: var(--radius-m);
     background: var(--code-bg);
     border: 1px solid var(--line);
     font-family: var(--font-code);
     font-size: 0.92rem;
   }
-  code { white-space: nowrap; overflow-x: auto; color: var(--ink); background: none; padding: 0; }
+  code { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); background: none; padding: 0; }
   .prompt { color: var(--ink-2); user-select: none; }
   .copy {
     display: inline-flex;

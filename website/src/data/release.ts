@@ -1,64 +1,51 @@
-/**
- * Facts about the latest release, read from GitHub once at build time.
- *
- * Visitors' browsers never call GitHub: every fact is baked into the HTML.
- * When the API is unreachable (offline builds, rate limits) the fallbacks
- * below keep the build working. Download and star counts are in stats.ts.
- */
+// Look up the public release once at build time. Never treat the local VERSION
+// as a published download or guess an asset name when GitHub is unavailable.
+const REPO = 'wenkesong-li/MacManager';
+export const REPO_URL = `https://github.com/${REPO}`;
+export const CHINESE_GUIDE_URL = `${REPO_URL}/blob/main/docs/USER_GUIDE.zh-CN.md`;
+export const RELEASES_URL = `${REPO_URL}/releases/latest`;
 
-const REPO = 'iliyami/MacSai';
-
-export interface ReleaseInfo {
-  version: string;
-  tag: string;
-  publishedAt: string;
+interface ReleaseInfo {
+  version?: string;
+  publishedAt?: string;
   dmgURL: string;
-  dmgSizeMB: number | null;
-}
-
-const FALLBACK: ReleaseInfo = {
-  version: '1.32.0',
-  tag: 'v1.32.0',
-  publishedAt: '2026-11-11',
-  dmgURL: `https://github.com/${REPO}/releases/latest`,
-  dmgSizeMB: null,
-};
-
-async function gh<T>(path: string): Promise<T> {
-  const headers: Record<string, string> = {
-    Accept: 'application/vnd.github+json',
-    'User-Agent': 'macsai-website-build',
-  };
-  const token = process.env.GITHUB_TOKEN;
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(`https://api.github.com/${path}`, { headers });
-  if (!response.ok) throw new Error(`GitHub ${path}: HTTP ${response.status}`);
-  return (await response.json()) as T;
+  dmgSizeMB?: number;
 }
 
 interface GHAsset { name: string; size: number; browser_download_url: string }
 interface GHRelease { tag_name: string; published_at: string; assets: GHAsset[] }
 
 async function load(): Promise<ReleaseInfo> {
-  if (process.env.OFFLINE_BUILD === '1') return FALLBACK;
+  const fallback = { dmgURL: RELEASES_URL };
+  if (process.env.OFFLINE_BUILD === '1') return fallback;
   try {
-    const latest = await gh<GHRelease>(`repos/${REPO}/releases/latest`);
-    const dmg = latest.assets.find((a) => /^MacSai-.*\.dmg$/.test(a.name));
-    return {
-      version: latest.tag_name.replace(/^v/, ''),
-      tag: latest.tag_name,
-      publishedAt: latest.published_at.slice(0, 10),
-      dmgURL: dmg?.browser_download_url ?? FALLBACK.dmgURL,
-      dmgSizeMB: dmg ? Math.round(dmg.size / 1_000_000) : null,
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'macmanager-website-build',
     };
-  } catch (error) {
-    console.warn(`[release] using fallback facts: ${(error as Error).message}`);
-    return FALLBACK;
+    if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+    const response = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+      headers, signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const latest = (await response.json()) as GHRelease;
+    const version = latest.tag_name.match(/^v?(\d+\.\d+\.\d+)$/)?.[1];
+    if (!version) return fallback;
+    const name = `MacManager-${version}.dmg`;
+    const dmg = latest.assets.find((a) => a.name === name && a.size > 0 &&
+      a.browser_download_url === `${REPO_URL}/releases/download/${latest.tag_name}/${name}`);
+    if (!dmg) return fallback;
+    return {
+      version,
+      publishedAt: latest.published_at.slice(0, 10),
+      dmgURL: dmg.browser_download_url,
+      dmgSizeMB: Math.round(dmg.size / 1_000_000),
+    };
+  } catch {
+    console.warn('[release] Linking to the latest GitHub release.');
+    return fallback;
   }
 }
 
-export const release: ReleaseInfo = await load();
-
-export const REPO_URL = `https://github.com/${REPO}`;
-export const RELEASES_URL = `${REPO_URL}/releases/latest`;
-export const BREW_COMMAND = 'brew install --cask mac-sai';
+export const release = await load();
+export const releaseLabel = release.version ? `v${release.version} · ${release.dmgSizeMB} MB` : 'GitHub Releases';

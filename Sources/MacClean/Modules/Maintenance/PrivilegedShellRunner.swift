@@ -31,7 +31,7 @@ protocol PrivilegedShellRunning: Sendable {
 /// safe, and `executeAndReturnError` can block for minutes (`periodic`) so
 /// it must not sit on the Swift concurrency thread pool.
 struct AppleScriptPrivilegedRunner: PrivilegedShellRunning {
-    private static let queue = DispatchQueue(label: "sai.maintenance.privileged-applescript")
+    private static let queue = DispatchQueue(label: "macmanager.maintenance.privileged-applescript")
 
     func run(commandLine: String) async -> PrivilegedShellResult {
         let source = MaintenanceShell.appleScriptSource(commandLine: commandLine)

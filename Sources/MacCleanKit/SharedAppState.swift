@@ -6,10 +6,8 @@ import Foundation
 /// `~/Library/Preferences/com.wenkesongli.MacManager.shared.plist`, and writes from
 /// one process show up in the other on the next read.
 ///
-/// App Groups would be the canonical macOS pattern, but a named suite is
-/// simpler and works regardless of signing. We keep it now that Mac Manager
-/// is Developer ID signed and notarized, since the shared state is small,
-/// JSON-serializable, and not security-sensitive.
+/// The shared suite holds small, non-sensitive values that both processes
+/// can use with the same bundle identifiers and local signing setup.
 public enum SharedAppState {
     public static let suiteName = "com.wenkesongli.MacManager.shared"
 

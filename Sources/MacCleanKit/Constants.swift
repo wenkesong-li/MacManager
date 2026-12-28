@@ -251,18 +251,12 @@ public enum MCConstants {
     // MARK: - Project links
 
     public static let repoURL = URL(string: "https://github.com/wenkesong-li/MacManager")!
-    public static let issuesURL = URL(string: "https://github.com/wenkesong-li/MacManager/issues/new")!
+    public static let guideURL = URL(string: "https://github.com/wenkesong-li/MacManager#readme")!
     public static let releasesURL = URL(string: "https://github.com/wenkesong-li/MacManager/releases")!
-    /// Opened in the browser from the post-clean support card and Settings.
-    /// Never fetched by the app, so it is not part of the network surface.
-    public static let supportURL = URL(string: "https://buymeacoffee.com/iliyami")!
-    /// Opened from the Supporters row in Settings. Never fetched either.
-    public static let membershipURL = URL(string: "https://buymeacoffee.com/iliyami/membership")!
+    public static let licenseURL = URL(string: "https://github.com/wenkesong-li/MacManager/blob/main/LICENSE")!
     public static let latestReleaseAPI = URL(string: "https://api.github.com/repos/wenkesong-li/MacManager/releases/latest")!
-    /// Homebrew's public API for the official cask. Its `version` reflects what
-    /// `brew upgrade --cask mac-manager` can actually install right now (autobump
-    /// lags GitHub releases by a few days), so Homebrew installs check this
-    /// instead of the GitHub release to keep the update prompt in sync.
+    /// Only consulted for Homebrew-managed installs. Availability depends on
+    /// whether the cask is published in Homebrew's public catalog.
     public static let homebrewCaskAPI = URL(string: "https://formulae.brew.sh/api/cask/mac-manager.json")!
 
     // MARK: - App version
@@ -273,5 +267,5 @@ public enum MCConstants {
     // plugin was tried (commit history) but doesn't work under multi-arch
     // `swift build --arch arm64 --arch x86_64` because xcbuild doesn't
     // execute plugins.
-    public static let appVersion = "1.38.22"
+    public static let appVersion = "1.38.23"
 }
