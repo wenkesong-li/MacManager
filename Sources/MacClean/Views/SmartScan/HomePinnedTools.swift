@@ -15,7 +15,6 @@ struct HomePinnedTools: View {
     var columnCount = 4
     var short = false
     @AppStorage(ManagerTheme.key) private var theme: ManagerTheme = .polar
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.reduceWorkspaceMotion) private var reduce
     @AppStorage("homeTools") private var tools = HomeTools.defaults
     @State private var scope = UUID()
@@ -42,10 +41,9 @@ struct HomePinnedTools: View {
                     Label(L10n.tr("添加常用工具", "Pin tools"), systemImage: "plus.circle")
                         .foregroundStyle(Color.managerAccent).frame(maxWidth: .infinity, minHeight: 62)
                         .toolSurface()
-                        .modifier(ToolFeedback(radius: 10, tint: .managerAccent))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(HomeShortcutStyle(radius: 10))
             } else {
                 if theme == .dawn {
                     toolGrid(displayed, pinned: pinned)
@@ -95,27 +93,29 @@ struct HomePinnedTools: View {
         let column = GridItem(.flexible(minimum: 0), spacing: 8)
         return LazyVGrid(columns: Array(repeating: column, count: columnCount), spacing: 9) {
             ForEach(items) { item in
-                shortcut(item, pinned)
+                shortcut(item, pinned, displayed: items)
             }
         }
     }
 
-    private func shortcut(_ item: SidebarItem, _ pinned: [SidebarItem]) -> some View {
+    private func shortcut(_ item: SidebarItem, _ pinned: [SidebarItem], displayed: [SidebarItem]) -> some View {
         let recommended = !pinned.contains(item)
         let over = hovered == item && !reduce
         let neighboring = !reduce && theme == .dawn && hovered.map { other in
-            abs((pinned.firstIndex(of: item) ?? 0) - (pinned.firstIndex(of: other) ?? 0)) == 1
+            guard let a = displayed.firstIndex(of: item), let b = displayed.firstIndex(of: other) else { return false }
+            return a / columnCount == b / columnCount && abs(a - b) == 1
         } == true
         let enlarged = theme == .dawn
         return Button { ManagerStatus.shared.open(item) } label: {
-            VStack(spacing: 10) {
-                glyph(item, size: short ? 39 : enlarged ? 50 : 44)
+            VStack(spacing: 7) {
+                ToolGlyph(item: item, size: short ? 39 : enlarged ? 50 : 44)
                     .rotationEffect(.degrees(over ? (theme == .glacier ? -5 : 3) : 0))
                     .scaleEffect(over ? (enlarged ? 1.23 : 1.11) : neighboring ? 1.09 : 1)
                     .offset(y: over ? (enlarged ? -11 : -3) : neighboring ? -5 : 0)
                     .animation(reduce ? nil : .smooth(duration: 0.24), value: hovered)
                 Text(item.title).font(.system(size: 13, weight: .medium))
-                    .lineLimit(1).minimumScaleFactor(0.76).padding(.horizontal, 3)
+                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.84)
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 5)
             }
             .frame(maxWidth: .infinity, minHeight: short ? 80 : (theme == .polar ? 104 : 93))
             .background {
@@ -133,14 +133,14 @@ struct HomePinnedTools: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(HomeShortcutStyle())
-        .help(recommended ? L10n.tr("自动推荐 · 右键固定或移除", "Suggested · Right-click to pin or remove") : item.launchHelp)
-        .accessibilityLabel(recommended ? item.title + L10n.tr("，自动推荐", ", suggested") : item.title)
+        .help(recommended ? item.title + " · " + L10n.tr("自动推荐", "Suggested") : item.launchHelp)
+        .accessibilityLabel(recommended ? item.title + " · " + L10n.tr("自动推荐", "Suggested") : item.title)
         .onHover { inside in
             if inside { hovered = item }
             else if hovered == item { hovered = nil }
         }
         .draggable(HomeToolDrag(scope: scope, id: item.deepLinkID)) {
-            glyph(item, size: 38).padding(6)
+            ToolGlyph(item: item, size: 38).padding(6)
         }
         .dropDestination(for: HomeToolDrag.self) { drops, _ in
             target = nil
@@ -153,41 +153,6 @@ struct HomePinnedTools: View {
         }
         .contextMenu { actions(item, pinned) }
         .accessibilityActions { actions(item, pinned) }
-    }
-
-    private func glyph(_ item: SidebarItem, size: CGFloat) -> some View {
-        let palette: (Int, Int, Int)
-        switch item {
-        case .captures, .spaceLens, .wifiNetworks: palette = (0x76cbff, 0x2361f2, 0x8edbff)
-        case .clips, .devControl, .skills, .extensions: palette = (0x958aff, 0x6445e1, 0xc2abff)
-        case .awake, .optimization, .maintenance, .projectJunk: palette = (0xffbe62, 0xf2783e, 0xffbb7d)
-        case .fileBrowser, .imageViewer, .finderActions, .largeOldFiles: palette = (0x4be1ed, 0x0997c5, 0x68f9cd)
-        case .archives, .privacy, .malwareRemoval, .aiBuilds: palette = (0xff8f9d, 0xe14278, 0xffa8cc)
-        case .menuBar where theme == .polar: palette = (0x958aff, 0x6445e1, 0xc2abff)
-        default: palette = (0x42d7b0, 0x089584, 0x68f9cd)
-        }
-        func rgb(_ n: Int) -> Color {
-            Color(red: Double(n >> 16) / 255, green: Double(n >> 8 & 255) / 255, blue: Double(n & 255) / 255)
-        }
-        let shape = RoundedRectangle(cornerRadius: size * 0.31, style: .continuous)
-        let polar = theme == .polar
-        let color = rgb(scheme == .dark ? palette.2 : palette.1)
-        return Image(systemName: item.toolSymbol)
-            .font(.system(size: size * 0.48, weight: .medium))
-            .foregroundStyle(polar ? color : .white)
-            .frame(width: size, height: size)
-            .background {
-                if polar {
-                    shape.fill(color.opacity(0.14))
-                } else {
-                    shape.fill(LinearGradient(colors: [rgb(palette.0), rgb(palette.1)],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), .clear],
-                                                                   startPoint: .top, endPoint: .center)))
-                        .shadow(color: rgb(palette.1).opacity(0.22), radius: 5, y: 3)
-                }
-            }
-            .accessibilityHidden(true)
     }
 
     @ViewBuilder private func actions(_ item: SidebarItem, _ pinned: [SidebarItem]) -> some View {
@@ -230,10 +195,51 @@ struct HomePinnedTools: View {
     }
 }
 
-private struct HomeShortcutStyle: ButtonStyle {
+struct HomeShortcutStyle: ButtonStyle {
+    var radius: CGFloat = 16
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .modifier(ToolFeedback(radius: 16, pressed: configuration.isPressed, tint: .managerAccent))
+            .modifier(HomePointerLight(radius: radius, tint: .managerAccent))
+            .modifier(ToolFeedback(radius: radius, pressed: configuration.isPressed, tint: .managerAccent))
+    }
+}
+
+// Keep pointer updates local to a single button and leave its hit area stationary.
+private struct HomePointerLight: ViewModifier {
+    let radius: CGFloat
+    let tint: Color
+    @Environment(\.reduceWorkspaceMotion) private var reduce
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isEnabled) private var enabled
+    @State private var point: CGPoint?
+
+    func body(content: Content) -> some View {
+        if reduce || !enabled || contrast == .increased {
+            content
+        } else {
+            content
+                .overlay {
+                    if let point {
+                        Circle()
+                            .fill(RadialGradient(colors: [tint.opacity(0.16), .clear],
+                                                 center: .center, startRadius: 0, endRadius: 87))
+                            .frame(width: 174, height: 174)
+                            .position(point)
+                            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeOut(duration: 0.14), value: point != nil)
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let position): point = position
+                    case .ended: point = nil
+                    }
+                }
+        }
     }
 }
 

@@ -44,12 +44,12 @@ private enum DockRoute: String, Identifiable {
 
     var symbol: String {
         switch self {
-        case .home: "square.grid.2x2.fill"
+        case .home: "house"
         case .cleanup: "wind"
-        case .applications: "app.dashed"
+        case .applications: "square.grid.2x2"
         case .privacy: "checkmark.shield"
         case .files: "folder"
-        case .utilities: "square.stack.3d.up"
+        case .utilities: "wrench.and.screwdriver"
         case .developer: "chevron.left.forwardslash.chevron.right"
         case .drawer: "square.grid.3x3"
         case .settings: "gearshape"
@@ -365,13 +365,17 @@ struct WorkspaceDock: View {
             HStack(spacing: 9) {
                 if vertical {
                     VStack(spacing: 3) {
-                        Image(systemName: route.symbol).font(.system(size: 15, weight: .medium))
-                        Text(route.shortLabel).font(.system(size: 10.5, weight: .medium))
-                            .lineLimit(1).minimumScaleFactor(0.75)
+                        Image(systemName: route.symbol)
+                            .font(.system(size: 17, weight: active ? .semibold : .medium))
+                            .symbolVariant(active ? .fill : .none)
+                            .frame(height: 19).accessibilityHidden(true)
+                        Text(route.shortLabel).font(.system(size: 10.5, weight: active ? .semibold : .medium))
+                            .lineLimit(1).minimumScaleFactor(0.76).truncationMode(.tail)
                     }
                 } else if format == .wide || format == .icon {
                     Image(systemName: route.symbol)
                         .font(.system(size: format == .wide ? 15 : 17, weight: .medium))
+                        .symbolVariant(active ? .fill : .none)
                         .frame(width: 19).accessibilityHidden(true)
                 }
                 if format != .icon {
@@ -383,7 +387,7 @@ struct WorkspaceDock: View {
             }
             .foregroundStyle(foreground)
             .padding(.horizontal, format == .icon ? 0 : format == .short ? 8 : 11)
-            .frame(width: vertical ? 58 : format == .icon ? height : nil, height: height)
+            .frame(width: vertical ? 69 : format == .icon ? height : nil, height: height)
             .background {
                 if active {
                     if reduce {

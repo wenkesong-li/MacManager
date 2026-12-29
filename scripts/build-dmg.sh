@@ -158,6 +158,14 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
         <string>ko</string>
         <string>tr</string>
         <string>fa</string>
+        <string>nl</string>
+        <string>sv</string>
+        <string>pl</string>
+        <string>ar</string>
+        <string>hi</string>
+        <string>th</string>
+        <string>vi</string>
+        <string>id</string>
     </array>
     <key>CFBundleExecutable</key>
     <string>MacManager</string>
@@ -292,6 +300,14 @@ cat > "${MENU_APP}/Contents/Info.plist" << MENU_PLIST
         <string>ko</string>
         <string>tr</string>
         <string>fa</string>
+        <string>nl</string>
+        <string>sv</string>
+        <string>pl</string>
+        <string>ar</string>
+        <string>hi</string>
+        <string>th</string>
+        <string>vi</string>
+        <string>id</string>
     </array>
     <key>CFBundleExecutable</key>
     <string>MacManagerMenu</string>

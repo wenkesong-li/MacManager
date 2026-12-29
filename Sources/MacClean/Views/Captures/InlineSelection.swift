@@ -195,7 +195,9 @@ final class InlineSelection: NSView {
     private func grip(_ mode: Bool) -> CGRect {
         let bar = mode ? modeBar.frame : toolbar.frame
         let scale = mode ? 1 : bar.width / SelectionToolbar.barWidth
-        return CGRect(x: bar.minX, y: bar.minY, width: 24 * scale, height: min(46 * scale, bar.height))
+        let width = 24 * scale
+        let left = InterfaceLanguage.shared.resolved.isRightToLeft ? bar.maxX - width : bar.minX
+        return CGRect(x: left, y: bar.minY, width: width, height: min(46 * scale, bar.height))
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {

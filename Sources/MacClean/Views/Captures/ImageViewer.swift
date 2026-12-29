@@ -166,6 +166,11 @@ final class ImageViewer: NSObject, NSWindowDelegate {
 
     func windowShouldClose(_ sender: NSWindow) -> Bool { allowDiscard() }
 
+    fileprivate func refreshWindowTitle() {
+        let name = current?.lastPathComponent ?? SidebarItem.imageViewer.title
+        window?.title = markup == nil ? name : L10n.tr("编辑图片", "Edit Image") + " — " + name
+    }
+
     func perform(_ tool: Tool) {
         guard !working, markup == nil, sheet == nil, let current, let frame else { return }
         slideshow = false
@@ -185,7 +190,7 @@ final class ImageViewer: NSObject, NSWindowDelegate {
                     savedNotice = ok ? L10n.tr("已复制图片", "Copied image") : L10n.tr("复制失败", "Copy failed")
                 case .markup:
                     markup = MarkupDocument(result)
-                    window?.title = L10n.tr("编辑图片", "Edit Image") + " — " + current.lastPathComponent
+                    refreshWindowTitle()
                 case .text, .translate:
                     CaptureTextResult.shared.show(result, translate: tool == .translate, filename: current.lastPathComponent)
                 case .palette: CaptureColors.shared.show(CaptureSwatch.palette(result))
@@ -228,7 +233,7 @@ final class ImageViewer: NSObject, NSWindowDelegate {
             guard alert.runModal() == .alertSecondButtonReturn else { return }
         }
         self.markup = nil
-        window?.title = current?.lastPathComponent ?? SidebarItem.imageViewer.title
+        refreshWindowTitle()
         if save { perform(.save) }
     }
 
@@ -338,6 +343,7 @@ private final class PictureWindow: NSWindow {
 
 private struct PictureWorkspace: View {
     @Bindable var viewer: ImageViewer
+    @ObservedObject private var language = InterfaceLanguage.shared
     @AppStorage(ManagerTheme.key) private var theme: ManagerTheme = .polar
     @AppStorage("workspaceEffects") private var effects = true
     @Environment(\.displayScale) private var displayScale
@@ -354,6 +360,10 @@ private struct PictureWorkspace: View {
         }
         .tint(theme.accent)
         .environment(\.workspaceEffects, effects)
+        // Keep the editor mounted to preserve active text and undo history.
+        .environment(\.locale, Locale(identifier: language.resolved.localeIdentifier))
+        .environment(\.layoutDirection, language.resolved.isRightToLeft ? .rightToLeft : .leftToRight)
+        .onChange(of: language.resolved) { viewer.refreshWindowTitle() }
     }
 
     private var preview: some View {
@@ -444,9 +454,9 @@ private struct PictureWorkspace: View {
                 Label(L10n.tr("编辑", "Edit"), systemImage: "pencil.tip")
             }.buttonStyle(ToolActionStyle(.primary, compact: true)).fixedSize()
                 .help(L10n.tr("编辑和标注", "Edit and annotate") + " ⌘E")
-            editButton("text.viewfinder", L10n.tr("提取文字", "Extract text"), .text)
-            if #available(macOS 15, *) {
-                editButton(DesktopShortcut.translate.icon, L10n.tr("翻译", "Translate"), .translate)
+            ViewThatFits(in: .horizontal) {
+                textActions
+                textActions.labelStyle(.iconOnly)
             }
             Divider().frame(height: 18)
             ViewThatFits(in: .horizontal) {
@@ -490,19 +500,29 @@ private struct PictureWorkspace: View {
         .background(.bar)
     }
 
+    private var textActions: some View {
+        HStack(spacing: 6) {
+            editButton("text.viewfinder", L10n.tr("提取文字", "Extract text"), .text)
+            if #available(macOS 15, *) {
+                editButton(DesktopShortcut.translate.icon, L10n.tr("翻译", "Translate"), .translate)
+            }
+        }.fixedSize()
+    }
+
     private func editButton(_ symbol: String, _ title: String, _ tool: ImageViewer.Tool) -> some View {
         Button { viewer.perform(tool) } label: { Label(title, systemImage: symbol) }
             .buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
+            .accessibilityLabel(title).help(title)
     }
 
     private var toolbar: some View {
         HStack(spacing: 6) {
             action("folder", L10n.tr("打开图片或文件夹", "Open images or folder"), viewer.choose)
             if viewer.files.count > 1 {
-                action("chevron.left", L10n.tr("上一张", "Previous")) { viewer.step(-1) }
+                action("chevron.backward", L10n.tr("上一张", "Previous")) { viewer.step(-1) }
                 Text("\(viewer.index + 1) / \(viewer.files.count)")
                     .font(.callout.monospacedDigit()).lineLimit(1).fixedSize()
-                action("chevron.right", L10n.tr("下一张", "Next")) { viewer.step(1) }
+                action("chevron.forward", L10n.tr("下一张", "Next")) { viewer.step(1) }
             }
             Spacer(minLength: 1)
             action("minus.magnifyingglass", L10n.tr("缩小", "Zoom out")) { viewer.scale(0.8) }
@@ -513,8 +533,9 @@ private struct PictureWorkspace: View {
                 }
             } label: {
                 Text(viewer.zoom == 0 ? L10n.tr("适应", "Fit") : viewer.zoom.formatted(.percent.precision(.fractionLength(0))))
-                    .monospacedDigit().frame(width: 52)
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8).frame(minWidth: 52, maxWidth: 78)
             }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel(L10n.tr("缩放", "Zoom"))
+                .help(L10n.tr("缩放", "Zoom"))
             action("plus.magnifyingglass", L10n.tr("放大", "Zoom in")) { viewer.scale(1.25) }
             action("rotate.right", L10n.tr("顺时针旋转", "Rotate right")) { viewer.rotation = (viewer.rotation + 1) % 4 }
             action("arrow.left.and.right.righttriangle.left.righttriangle.right", L10n.tr("水平镜像", "Flip horizontally"),
@@ -552,6 +573,7 @@ private struct PictureWorkspace: View {
             } label: { Image(systemName: "ellipsis.circle").font(.title3) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel(L10n.tr("更多图片操作", "More image actions"))
+            .help(L10n.tr("更多图片操作", "More image actions"))
         }
     }
 
@@ -562,6 +584,7 @@ private struct PictureWorkspace: View {
         .buttonStyle(ToolIconStyle(compact: true))
         .background(theme.accent.opacity(selected ? 0.15 : 0), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityLabel(title).help(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

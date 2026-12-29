@@ -24,6 +24,7 @@ public final class AppState {
     var pendingUninstallerAppPath: String?
     var archivePickerRequest: Bool?
     var reviewTrashRequested = false
+    var requestedResourceSort: ResourceHogsPolicy.SortKey?
     // File removals invalidate all windows, while selections remain local.
     @MainActor var localTrashRevision: UInt64 {
         get { TrashChanges.shared.revision }

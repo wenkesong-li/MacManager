@@ -62,6 +62,7 @@ struct FileBrowserView: View {
                 } label: {
                     Image(systemName: "sidebar.leading").foregroundStyle(showLocations ? Color.managerAccent : .primary)
                 }.buttonStyle(ToolIconStyle())
+                    .accessibilityAddTraits(showLocations ? .isSelected : [])
                     .accessibilityLabel(L10n.tr("切换位置侧栏", "Toggle locations sidebar"))
                     .help(L10n.tr("切换位置侧栏", "Toggle locations sidebar"))
             }
@@ -84,13 +85,19 @@ struct FileBrowserView: View {
             layoutPicker
             Spacer(minLength: 0)
             Button { chooseFolder() } label: {
-                Label(L10n.tr("打开", "Open"), systemImage: "folder")
+                ViewThatFits(in: .horizontal) {
+                    Label(L10n.tr("打开", "Open"), systemImage: "folder").fixedSize()
+                    Image(systemName: "folder")
+                }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .accessibilityLabel(L10n.tr("选择文件夹", "Choose folder"))
+                .help(L10n.tr("选择文件夹", "Choose folder"))
             Menu {
                 creationItems(in: workspace.active)
                 Button(L10n.tr("新建标签页", "New tab")) { workspace.active.navigate(workspace.active.folder, tab: true) }
             } label: { Label(L10n.tr("新建", "New"), systemImage: "plus") }
             .menuStyle(.button).buttonStyle(ToolActionStyle(.primary, compact: true))
+            .help(L10n.tr("新建", "New"))
             .disabled(workspace.busy)
             Divider().frame(height: 19)
             Toggle(L10n.tr("程序坞入口", "Dock icon"), isOn: Binding(
@@ -100,9 +107,10 @@ struct FileBrowserView: View {
                 .help(L10n.tr("运行时在程序坞中显示访达增强。", "Show the File Browser in the Dock while Mac Manager runs."))
             ShortcutSettingsLink(source: .fileBrowser)
             Button { ManagerStatus.shared.open(.finderActions) } label: {
-                if wide {
-                    Label(L10n.tr("右键管理", "Finder actions"), systemImage: "cursorarrow.click.2")
-                } else {
+                ViewThatFits(in: .horizontal) {
+                    if wide {
+                        Label(SidebarItem.finderActions.title, systemImage: "cursorarrow.click.2").fixedSize()
+                    }
                     Image(systemName: "cursorarrow.click.2")
                 }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -114,7 +122,8 @@ struct FileBrowserView: View {
         HStack(spacing: 3) {
             ForEach([1, 2, 4], id: \.self) { count in
                 let selected = workspace.layout == count
-                let title = L10n.tr("\(count) 个窗格", count == 1 ? "Single pane" : "\(count) panes")
+                let title = count == 1 ? L10n.tr("单窗格", "Single pane")
+                    : count == 2 ? L10n.tr("双窗格", "Two panes") : L10n.tr("四窗格", "Four panes")
                 Button { if !selected { workspace.layout = count } } label: {
                     Image(systemName: count == 1 ? "rectangle" : count == 2 ? "rectangle.split.2x1" : "square.grid.2x2")
                         .font(.system(size: 14, weight: .medium))
@@ -222,7 +231,7 @@ struct FileBrowserView: View {
                         workspace.request = FileRequest(action: .rename, urls: active.selected, destination: active.folder)
                     }
                 }.disabled(count != 1)
-                iconButton("archivebox", L10n.tr("压缩或解压", "Compress or extract")) {
+                iconButton("archivebox", SidebarItem.archives.title) {
                     let files = active.selected
                     ManagerStatus.shared.openTool(.archives) { $0.incomingFiles = files }
                 }
@@ -270,7 +279,7 @@ struct FileBrowserView: View {
             destinationMenu(type, from: workspace.active, urls: workspace.active.selected)
         } label: {
             Label(type == .copy ? L10n.tr("复制到", "Copy to") : L10n.tr("移动到", "Move to"),
-                  systemImage: type == .copy ? "doc.on.doc" : "arrow.right.square")
+                  systemImage: type == .copy ? "doc.on.doc" : "arrow.forward.square")
         }.disabled(workspace.active.selection.isEmpty)
     }
 }
@@ -414,6 +423,7 @@ private struct BrowserPane: View {
                             .help(tab.location.path)
                             .accessibilityAddTraits(i == pane.index ? .isSelected : [])
                             iconButton("xmark", L10n.tr("关闭标签", "Close tab")) { pane.closeTab(i) }
+                                .accessibilityValue(tab.location.lastPathComponent)
                         }
                         .buttonStyle(.plain).font(.caption).padding(.leading, 6)
                         .background(Color.managerAccent.opacity(i == pane.index ? 0.18 : 0.03), in: RoundedRectangle(cornerRadius: 6))
@@ -435,9 +445,9 @@ private struct BrowserPane: View {
                 .foregroundStyle(isActive ? .white : Color.managerMuted)
                 .background(isActive ? Color.managerFill : .secondary.opacity(0.10), in: Circle())
                 .padding(.trailing, 4)
-            iconButton("chevron.left", L10n.tr("后退", "Back")) { pane.travel(back: true) }
+            iconButton("chevron.backward", L10n.tr("后退", "Back")) { pane.travel(back: true) }
                 .disabled(pane.tabs[pane.index].back.isEmpty)
-            iconButton("chevron.right", L10n.tr("前进", "Forward")) { pane.travel(back: false) }
+            iconButton("chevron.forward", L10n.tr("前进", "Forward")) { pane.travel(back: false) }
                 .disabled(pane.tabs[pane.index].next.isEmpty)
             iconButton("arrow.up", L10n.tr("上一级", "Parent")) { pane.navigate(pane.folder.deletingLastPathComponent()) }
                 .disabled(pane.folder.path == "/")
@@ -451,6 +461,7 @@ private struct BrowserPane: View {
                 Text(pane.folder.path == "/" ? "/" : pane.folder.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     .fontWeight(.medium)
             }.menuStyle(.borderlessButton).frame(minWidth: 42, maxWidth: .infinity).help(pane.folder.path)
+                .accessibilityLabel(pane.folder.path)
             if pane.loading { ProgressView().controlSize(.mini).padding(.trailing, 4) }
             iconButton("plus", L10n.tr("新建标签页", "New tab")) { pane.navigate(pane.folder, tab: true) }
             Menu {

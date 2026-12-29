@@ -105,6 +105,7 @@ struct MarkupEditor: View {
     @Bindable var document: MarkupDocument
     let close: () -> Void
     var viewer: ImageViewer? = nil
+    @ObservedObject var language = InterfaceLanguage.shared
     @AppStorage(ManagerTheme.key) private var theme: ManagerTheme = .polar
     @Environment(\.colorScheme) private var scheme
     private let manager = CaptureManager.shared
@@ -126,15 +127,20 @@ struct MarkupEditor: View {
                 let scale = document.magnification
                 ScrollView([.vertical, .horizontal]) {
                     MarkupCanvas(document: document)
+                        .environment(\.layoutDirection, .leftToRight)
                         .frame(width: max(1,proxy.size.width-30)*scale, height: max(1,proxy.size.height-28)*scale)
                         .padding(.horizontal, 15).padding(.vertical, 14)
                 }
                 .background(scheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.30))
             }
             Divider()
-            footer.padding(.horizontal, 14).frame(height: 54)
+            ViewThatFits(in: .horizontal) {
+                footer
+                footer.labelStyle(.iconOnly)
+            }.padding(.horizontal, 14).frame(height: 54)
         }
         .disabled(document.saving)
+        .environment(\.layoutDirection, language.resolved.isRightToLeft ? .rightToLeft : .leftToRight)
         .background(GradientBackgroundView(theme: .files).ignoresSafeArea())
     }
 
@@ -166,7 +172,7 @@ struct MarkupEditor: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(tool.hint)
+        .buttonStyle(.plain).help(tool.title + " · " + tool.hint)
         .accessibilityLabel(tool.title).accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -195,11 +201,13 @@ struct MarkupEditor: View {
                             }.frame(width: 19, height: 19)
                                 .contentShape(Circle())
                     }.buttonStyle(.plain).accessibilityLabel(shade.hex).help(shade.hex)
+                        .accessibilityAddTraits(document.color == shade ? .isSelected : [])
                 }
                 ColorPicker(L10n.tr("自选颜色", "Custom color"), selection: Binding(
                     get: { Color(nsColor: document.color.color) },
                     set: { document.setInk(CaptureSwatch(NSColor($0))) }), supportsOpacity: false)
                 .labelsHidden().frame(width: 32)
+                .help(L10n.tr("自定义颜色", "Custom color"))
                 Divider().frame(height: 18)
             }
             if document.tool == .picker {
@@ -233,6 +241,8 @@ struct MarkupEditor: View {
             Button(document.magnification == 1 ? L10n.tr("适应", "Fit") : String(format: "%.1f×", document.magnification)) {
                 document.magnification = 1
             }.buttonStyle(.plain).frame(minWidth: 33)
+                .help(L10n.tr("适应窗口", "Fit to window"))
+                .accessibilityLabel(L10n.tr("适应窗口", "Fit to window"))
             editButton("plus.magnifyingglass", L10n.tr("放大", "Zoom in")) {
                 document.magnification = min(6, document.magnification + 0.5)
             }.disabled(document.magnification >= 6)

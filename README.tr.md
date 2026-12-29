@@ -1,18 +1,33 @@
 # Mac Manager
 
-[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · **Türkçe** · [فارسی](README.fa.md)
+<details>
+<summary>Türkçe · Languages (21)</summary>
+
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · **Türkçe** · [فارسی](README.fa.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Tiếng Việt](README.vi.md)
+
+</details>
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Sürümler](https://github.com/wenkesong-li/MacManager/releases) · [Çince kılavuz](docs/USER_GUIDE.zh-CN.md)
 
 Menü çubuğundan boş alanı kontrol edin veya yerel bir servis başlatın. Ana pencerede yüklü sürümleri karşılaştırabilir ve eski derlemeleri projeye göre düzenleyebilirsiniz.
 
-![Boş alan, CPU ve bellek kullanımı](assets/demo.png)
+![Boş alan, CPU ve bellek kullanımı](assets/locales/tr.jpg)
 
 ## İlk çalıştırma
+
+> Paket yerel olarak imzalanmıştır. Apple noter onayı yoktur.
 
 1. Bu kılavuz 3.0.0 kaynak kodunu anlatır. Sürümü, işlemci mimarisini ve imza notlarını kontrol edip **Mac Manager.app** dosyasını **Uygulamalar** klasörüne sürükleyin.
 2. [**M**](assets/menu_bar.png) simgesine tıklayınca sistem durumu ve sabitlenen kısayollar, çift tıklayınca ana pencere, sağ tıklayınca araç menüsü açılır.
 3. Araçları kitaplıkta sıralayın veya gizleyin. Ayarlar’dan üç tema arasından seçim yapın, kısayolları düzenleyin ve yalnızca gereken izinleri verin.
+
+## Çalışma alanınızı kişiselleştirin
+
+- M panelindeki paletten temayı ve açık, koyu veya sistem görünümünü seçin. Uygulama Mac’in dil sırasını izler. Ayarlarda 21 dil arasından seçim yapabilirsiniz. Bazı ayrıntılar İngilizce kalır.
+- Depolamayı incelemek için diske, işlemleri kullanıma göre sıralamak için CPU veya belleğe tıklayın. Ana sayfada değiştirdiğiniz ad M paneline de yansır.
+- Ana sayfa, 14 gün içinde en az üç kez açtığınız en fazla üç aracı önerir. Bir öneriyi sağ tıklayarak kaldırın. Önerileri kapatmak yerel sayaçları siler ve sabitlenmiş araçları korur.
+
+<img src="assets/tray-theme.png" width="340" alt="Çalışma alanınızı kişiselleştirin">
 
 ## Araçları bulma
 

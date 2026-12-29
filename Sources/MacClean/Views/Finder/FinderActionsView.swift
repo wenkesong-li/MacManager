@@ -78,6 +78,7 @@ struct FinderActionsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(SidebarItem.finderActions.title)
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .lineLimit(2).minimumScaleFactor(0.85)
                     .accessibilityAddTraits(.isHeader)
                 HStack(spacing: 5) {
                     Image(systemName: extensionEnabled ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
@@ -90,8 +91,10 @@ struct FinderActionsView: View {
             Spacer(minLength: 0)
             if !wide {
                 Button { showPreview.toggle() } label: {
-                    Label(L10n.tr("预览", "Preview"), systemImage: "eye")
-                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    Image(systemName: "eye")
+                }.buttonStyle(ToolIconStyle())
+                .accessibilityLabel(L10n.tr("预览", "Preview"))
+                .help(L10n.tr("预览", "Preview"))
                 .popover(isPresented: $showPreview) { preview.frame(width: 297, height: 358) }
             }
             ShortcutSettingsLink()
@@ -243,7 +246,7 @@ struct FinderActionsView: View {
     private func previewItem(_ text: String, icon: String) -> some View {
         HStack(spacing: 7) {
             Image(systemName: icon).foregroundStyle(Color.managerMuted).frame(width: 17)
-            Text(text).lineLimit(1).truncationMode(.middle).help(text)
+            Text(text).lineLimit(2).truncationMode(.middle).help(text)
             Spacer(minLength: 0)
         }.padding(.horizontal, 9).frame(minHeight: 27).font(.callout)
     }
@@ -301,7 +304,8 @@ struct FinderActionsView: View {
                         enabled: Binding(get: { entry.enabled }, set: { _ in store.toggle(entry) }))
                     Button { removing = entry } label: { Image(systemName: "trash") }
                         .buttonStyle(ToolIconStyle(destructive: true)).padding(.trailing, 12)
-                        .accessibilityLabel(L10n.tr("移除 \(entry.title)", "Remove \(entry.title)"))
+                        .accessibilityLabel(L10n.tr("移除", "Remove"))
+                        .accessibilityValue(entry.title)
                         .help(L10n.tr("移除右键操作", "Remove action"))
                 }
             }
@@ -337,6 +341,8 @@ struct FinderActionsView: View {
                 Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
                     Image(systemName: "folder")
                 }.buttonStyle(ToolIconStyle()).help(L10n.tr("在访达中显示", "Reveal in Finder"))
+                    .accessibilityLabel(L10n.tr("在访达中显示", "Reveal in Finder"))
+                    .accessibilityValue(title)
             }
             Toggle(title, isOn: enabled).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Color.managerAccent)
                 .accessibilityHint(detail)

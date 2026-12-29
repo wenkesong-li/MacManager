@@ -17,13 +17,21 @@ struct ShapeFillControl: View {
     @Bindable var document: MarkupDocument
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            options(showTitles: true)
+            options(showTitles: false)
+        }
+        .frame(maxWidth: 218, alignment: .leading)
+    }
+
+    private func options(showTitles: Bool) -> some View {
         HStack(spacing: 2) {
             ForEach(MarkupFill.allCases, id: \.self) { mode in
                 let active = document.shapeFill == mode
                 Button { document.shapeFill = mode } label: {
                     HStack(spacing: 4) {
                         Image(systemName: symbol(mode)).font(.system(size: 11, weight: .medium))
-                        Text(mode.title).font(.system(size: 12, weight: .medium))
+                        if showTitles { Text(mode.title).font(.system(size: 12, weight: .medium)) }
                     }
                     .foregroundStyle(active ? Color.white : Color.primary)
                     .padding(.horizontal, 7).frame(height: 24)
@@ -93,6 +101,7 @@ struct MarkupSizeControl: View {
         }
         .buttonStyle(.plain)
         .disabled(!MarkupDocument.textSizes.contains(next))
+        .help(title)
         .accessibilityLabel(title)
     }
 

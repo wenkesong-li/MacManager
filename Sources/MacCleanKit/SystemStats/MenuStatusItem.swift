@@ -280,6 +280,7 @@ private final class StatusReading {
 }
 
 private struct StatusPreview: View {
+    @ObservedObject private var language = InterfaceLanguage.shared
     static let size = NSSize(width: 388, height: 290)
     var availableHeight: CGFloat = 544
     var onTrashAction: (MenuStatusItem.TrashAction) -> Void = { _ in }
@@ -297,6 +298,13 @@ private struct StatusPreview: View {
     @State private var editing = false
 
     var body: some View {
+        let locale = language.resolved
+        panelContent
+            .environment(\.locale, Locale(identifier: locale.localeIdentifier))
+            .environment(\.layoutDirection, locale.isRightToLeft ? .rightToLeft : .leftToRight)
+    }
+
+    private var panelContent: some View {
         Group {
             if let openModule {
                 if editing {
@@ -379,10 +387,10 @@ package struct MenuOpenButton: View {
     package var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: "macwindow")
+                Image(systemName: "macwindow").accessibilityHidden(true)
                 Text(L10n.tr("打开 Mac Manager", "Open Mac Manager", "Открыть Mac Manager"))
                 Spacer()
-                Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .bold))
+                Image(systemName: "arrow.up.forward").font(.system(size: 12, weight: .bold)).accessibilityHidden(true)
             }
             .font(.system(size: 13, weight: .semibold))
             .padding(.horizontal, 14)
@@ -392,6 +400,10 @@ package struct MenuOpenButton: View {
 }
 
 package struct MenuOverview: View {
+    @AppStorage(ManagerTheme.appearanceKey, store: SharedAppState.defaults) private var appearance: WorkspaceAppearance = .dark
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var choosingTheme = false
     @AppStorage(WorkspaceName.key, store: SharedAppState.defaults) private var nickname = ""
     private let stats: SystemStatsCollector.SystemStats?
     private let speed: NetworkSpeedMonitor.NetworkSpeed?
@@ -404,18 +416,28 @@ package struct MenuOverview: View {
     package var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
-                ManagerMark(size: 26)
+                ManagerMark(size: 26).accessibilityHidden(true)
                 let title = WorkspaceName.title(nickname, fallback: MCConstants.appName)
-                Text(verbatim: title).font(.system(size: 16, weight: .bold))
+                Text(verbatim: title).font(.system(size: 16, weight: .bold)).minimumScaleFactor(0.83)
                     .lineLimit(1).truncationMode(.tail).help(title)
-                Spacer()
+                Spacer(minLength: 0)
+                styleButtons
                 if let stats, let level = stats.batteryLevel, level.isFinite {
                     battery(level, charging: stats.batteryIsCharging).fixedSize()
                 }
             }
             .frame(height: 28)
-            if let stats {
+            // Keep the controls inside the same 117 pt region. Opening a
+            // second popover would dismiss the non-activating hover panel.
+            if choosingTheme {
+                styleChoices
+            } else if let stats {
                 gauges(stats)
+            } else {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel(L10n.tr("正在读取系统状态", "Reading system status"))
+            }
+            if let stats {
                 HStack(spacing: 0) {
                     reading("arrow.down.circle.fill", L10n.tr("下载", "Download"), speed?.formattedIn ?? "—")
                     Divider().frame(height: 13)
@@ -425,14 +447,100 @@ package struct MenuOverview: View {
                 }
                 .frame(height: 33)
                 .background(MenuInk.accent.opacity(0.07), in: Capsule())
-            } else {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityLabel(L10n.tr("正在读取系统状态", "Reading system status"))
+            } else if choosingTheme {
+                Color.clear.frame(height: 33)
             }
         }
         .frame(height: 202)
         .foregroundStyle(MenuInk.title)
         .font(.system(size: 12, weight: .medium)).monospacedDigit()
+    }
+
+    private var styleButtons: some View {
+        let next: WorkspaceAppearance = scheme == .dark ? .light : .dark
+        let palette = choosingTheme ? L10n.tr("返回系统状态", "Back to system status") : L10n.tr("切换主题", "Switch theme")
+        let light = L10n.tr("切换至", "Switch to ") + next.label
+        return HStack(spacing: 2) {
+            Button {
+                withAnimation(reduced ? nil : .easeInOut(duration: 0.15)) { choosingTheme.toggle() }
+            } label: {
+                Image(systemName: choosingTheme ? "xmark" : "paintpalette")
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .accessibilityLabel(palette).accessibilityValue(ManagerTheme.current.title)
+            .help(palette + " · " + ManagerTheme.current.title)
+            Button {
+                ManagerTheme.selectFromTray(theme: .current, mode: next)
+            } label: {
+                Image(systemName: next == .light ? "sun.max" : "moon.stars")
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .accessibilityLabel(light).accessibilityValue(appearance.label)
+            .help(light)
+        }
+        .buttonStyle(MenuActionStyle(quiet: true))
+        .font(.system(size: 14, weight: .semibold))
+        .background(MenuInk.accent.opacity(0.07), in: Capsule())
+        .fixedSize()
+    }
+
+    private var styleChoices: some View {
+        VStack(spacing: 9) {
+            HStack(spacing: 7) {
+                ForEach(ManagerTheme.allCases) { item in
+                    let selected = ManagerTheme.current == item
+                    Button {
+                        ManagerTheme.selectFromTray(theme: item, mode: appearance)
+                    } label: {
+                        VStack(spacing: 4) {
+                            Capsule()
+                                .fill(LinearGradient(colors: item.spectrum, startPoint: .leading, endPoint: .trailing))
+                                .frame(width: 45, height: 8)
+                            Text(item.title).lineLimit(1).minimumScaleFactor(0.78)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 55)
+                        .background(item.accent.opacity(selected ? 0.15 : 0.035), in: RoundedRectangle(cornerRadius: 11))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 11).strokeBorder(selected ? item.accent : .primary.opacity(0.12),
+                                                                         lineWidth: selected ? 1.6 : 1)
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if selected {
+                                Image(systemName: "checkmark.circle.fill").font(.system(size: 11))
+                                    .foregroundStyle(item.accent).padding(5)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(MenuActionStyle(quiet: true))
+                    .help(item.title).accessibilityLabel(item.title).accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            HStack(spacing: 4) {
+                ForEach(WorkspaceAppearance.allCases) { mode in
+                    let selected = mode == appearance
+                    Button {
+                        ManagerTheme.selectFromTray(theme: .current, mode: mode)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: mode == .system ? "circle.lefthalf.filled" :
+                                  mode == .dark ? "moon.fill" : "sun.max.fill")
+                            Text(mode.label).lineLimit(1).minimumScaleFactor(0.72)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(MenuActionStyle(primary: selected, quiet: true))
+                    .help(mode.label).accessibilityLabel(mode.label).accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .background(MenuInk.accent.opacity(0.065), in: RoundedRectangle(cornerRadius: 13))
+        }
+        .frame(height: 117)
+        .font(.system(size: 12, weight: .semibold))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L10n.tr("主题与外观", "Theme and appearance"))
     }
 
     private func battery(_ level: Double, charging: Bool) -> some View {
@@ -465,7 +573,7 @@ package struct MenuOverview: View {
                           color: colors[1])
             MenuUsageDial(title: L10n.tr("磁盘", "Disk", "Диск"), symbol: "internaldrive",
                           value: stats.diskTotal > 0 ? disk.usedFraction : nil,
-                          detail: L10n.tr("\(free) 可用", "\(free) free", "Свободно \(free)"), color: colors[2])
+                          detail: free + " " + L10n.tr("可用", "free", "свободно"), color: colors[2])
         }
         .frame(height: 117)
     }
@@ -481,9 +589,11 @@ package struct MenuOverview: View {
     }
 
     private func uptime(_ seconds: TimeInterval) -> String {
-        let minutes = Int(seconds) / 60, hours = minutes / 60
-        if hours >= 24 { return L10n.tr("\(hours/24)天 \(hours%24)时", "\(hours/24)d \(hours%24)h", "\(hours/24)д \(hours%24)ч") }
-        return L10n.tr("\(hours)时 \(minutes%60)分", "\(hours)h \(minutes%60)m", "\(hours)ч \(minutes%60)м")
+        let step = seconds >= 86_400 ? 3600 : 60
+        let duration = Duration.seconds(Int(seconds) / step * step)
+        return duration.formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow,
+                                         maximumUnitCount: 2)
+            .locale(Locale(identifier: AppLanguage.current.localeIdentifier)))
     }
 }
 
@@ -513,7 +623,7 @@ private struct MenuUsageDial: View {
                 .offset(y: -3)
                 Text(title).font(.system(size: 12, weight: .semibold))
                     .lineLimit(1).minimumScaleFactor(0.75)
-                    .frame(width: 60).offset(y: 37)
+                    .frame(width: 70).offset(y: 37)
             }
             .frame(width: 94, height: 94)
             Text(caption).font(.system(size: 11)).foregroundStyle(ManagerTheme.current.muted)

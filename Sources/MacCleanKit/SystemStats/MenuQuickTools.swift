@@ -37,7 +37,11 @@ private struct ToolDrag: Codable, Transferable {
 
 private extension SidebarItem {
     var shortLabel: String {
-        switch self {
+        // Only shorten labels with a dedicated compact vocabulary. All
+        // other locales should use the same name as the tool directory.
+        if self == .wifiNetworks { return "Wi-Fi" }
+        guard [.zhHans, .en].contains(AppLanguage.current.resolved) else { return title }
+        return switch self {
         case .captures: L10n.tr("截图录屏", "Capture")
         case .clips: L10n.tr("剪贴板", "Clipboard")
         case .archives: L10n.tr("压缩解压", "Archives")
@@ -50,7 +54,6 @@ private extension SidebarItem {
         case .devControl: L10n.tr("环境控制", "Controls")
         case .largeOldFiles: L10n.tr("大文件", "Large files")
         case .malwareRemoval: L10n.tr("恶意软件", "Malware")
-        case .wifiNetworks: L10n.tr("Wi-Fi", "Wi-Fi")
         case .browserExtensions: L10n.tr("浏览扩展", "Browsers")
         case .unusedApps: L10n.tr("闲置应用", "Unused")
         default: title
@@ -112,26 +115,8 @@ private struct QuickToolIcon: View {
     let item: SidebarItem
     var compact = false
 
-    private var color: Color {
-        let palette = ManagerTheme.current.highlights
-        switch item.section {
-        case .utilities, .files: return palette[0]
-        case .main, .cleanup, .performance: return palette[1]
-        case .applications, .protection: return palette[2]
-        }
-    }
-
     var body: some View {
-        let side: CGFloat = compact ? 23 : 31
-        let shape = RoundedRectangle(cornerRadius: compact ? 7 : 10, style: .continuous)
-        Image(systemName: item.icon)
-            .font(.system(size: compact ? 12 : 16, weight: .semibold))
-            .foregroundStyle(MenuInk.accent)
-            .frame(width: side, height: side)
-            .background(shape.fill(LinearGradient(colors: [color.opacity(0.42), MenuInk.accent.opacity(0.09)],
-                                                  startPoint: .topLeading, endPoint: .bottomTrailing)))
-            .overlay(shape.strokeBorder(MenuInk.accent.opacity(0.09)))
-            .accessibilityHidden(true)
+        ToolGlyph(item: item, size: compact ? 23 : 29).accessibilityHidden(true)
     }
 }
 
@@ -200,10 +185,11 @@ private struct QuickToolGrid: View {
             if let open { open(item.deepLinkID) }
             else { saved = MenuQuickTools.toggling(item, in: saved) }
         } label: {
-            VStack(spacing: 5) {
+            VStack(spacing: 2) {
                 QuickToolIcon(item: item)
-                Text(item.shortLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(MenuInk.title)
-                    .lineLimit(1).minimumScaleFactor(0.78)
+                Text(item.shortLabel).font(.system(size: 11.5, weight: .medium)).foregroundStyle(MenuInk.title)
+                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+                    .frame(height: 26, alignment: .top)
             }
             .padding(.horizontal, 3)
             .frame(maxWidth: .infinity, minHeight: 58, maxHeight: 58)
@@ -281,9 +267,11 @@ package struct MenuToolEditor: View {
                     .background(MenuInk.accent.opacity(0.09), in: Capsule())
                 Spacer()
                 Button { saved = MenuQuickTools.defaults } label: {
-                    Text(L10n.tr("恢复默认", "Reset")).padding(.horizontal, 8).frame(height: 28)
+                    Image(systemName: "arrow.counterclockwise").frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(MenuActionStyle(quiet: true)).disabled(saved == MenuQuickTools.defaults)
+                .accessibilityLabel(L10n.tr("恢复默认", "Reset")).help(L10n.tr("恢复默认", "Reset"))
                 Button(action: done) {
                     Text(L10n.tr("完成", "Done")).fontWeight(.semibold)
                         .padding(.horizontal, 14).frame(height: 28)
@@ -301,7 +289,7 @@ package struct MenuToolEditor: View {
             Divider()
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(L10n.tr("搜索可添加的功能", "Find tools to add"), text: $query)
+                TextField(L10n.tr("搜索可添加的工具", "Find tools to add"), text: $query)
                     .textFieldStyle(.plain).focused($searching)
                 if !query.isEmpty {
                     Button {
@@ -359,7 +347,8 @@ package struct MenuToolEditor: View {
         } label: {
             HStack(spacing: 6) {
                 QuickToolIcon(item: item, compact: true)
-                Text(item.title).foregroundStyle(MenuInk.title).lineLimit(1).minimumScaleFactor(0.80)
+                Text(item.title).foregroundStyle(MenuInk.title).lineLimit(2).minimumScaleFactor(0.82)
+                    .multilineTextAlignment(.leading)
                 Spacer(minLength: 1)
                 Image(systemName: "plus").font(.system(size: 11, weight: .bold))
             }

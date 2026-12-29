@@ -26,6 +26,7 @@ struct CaptureInk: View {
                     brightness = max(0, min(1, 1-drag.location.y/74))
                     updateCode()
                 }).accessibilityLabel(L10n.tr("饱和度和亮度", "Saturation and brightness"))
+                .environment(\.layoutDirection, .leftToRight)
             VStack(alignment: .leading, spacing: 7) {
                 Text(L10n.tr("自定义颜色", "Custom color")).fontWeight(.semibold)
                 Capsule().fill(LinearGradient(colors: (0...12).map {
@@ -40,6 +41,7 @@ struct CaptureInk: View {
                     hue = max(0, min(1, drag.location.x/165))
                     updateCode()
                 }).accessibilityLabel(L10n.tr("色相", "Hue"))
+                .environment(\.layoutDirection, .leftToRight)
                 Text(selected?.rgb ?? L10n.tr("请输入 3 或 6 位 HEX", "Enter 3 or 6 hex digits"))
                     .font(.caption.monospaced()).lineLimit(1).fixedSize().foregroundStyle(.secondary)
             }
@@ -47,15 +49,17 @@ struct CaptureInk: View {
             RoundedRectangle(cornerRadius: 9).fill(Color(nsColor: (selected ?? document.color).color))
                 .frame(width: 44, height: 48).overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.14)))
             TextField("#RRGGBB", text: $code)
+                .environment(\.layoutDirection, .leftToRight)
                 .textFieldStyle(.roundedBorder).font(.body.monospaced()).frame(width: 98)
                 .accessibilityLabel(L10n.tr("十六进制颜色", "HEX color"))
                 .onSubmit(apply).onExitCommand { document.editingColor = false }
                 .onChange(of: code) { _, _ in
                     if let selected, selected != shade { read(selected) }
                 }
-            Button(L10n.tr("应用", "Apply"), action: apply).buttonStyle(.borderedProminent).disabled(selected == nil)
+            Button(L10n.tr("应用颜色", "Apply color"), action: apply).buttonStyle(.borderedProminent).disabled(selected == nil)
             Button { document.editingColor = false } label: { Image(systemName: "xmark.circle") }
                 .buttonStyle(.plain).accessibilityLabel(L10n.tr("关闭调色板", "Close color picker"))
+                .help(L10n.tr("关闭调色板", "Close color picker"))
         }
         .onAppear { read(document.color); code = document.color.hex }
         .onChange(of: document.color) { _, new in read(new); code = new.hex }

@@ -94,6 +94,7 @@ private final class PinWindow: NSPanel {
         percentage.isBordered = false
         percentage.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         percentage.toolTip = L10n.tr("恢复原始比例", "Reset zoom")
+        percentage.setAccessibilityLabel(percentage.toolTip)
         percentage.widthAnchor.constraint(equalToConstant: 48).isActive = true
         pinControls.addArrangedSubview(percentage)
         addButton("plus.magnifyingglass", L10n.tr("放大", "Zoom in"), #selector(enlarge))
@@ -110,6 +111,7 @@ private final class PinWindow: NSPanel {
                               target: self, action: action)
         button.isBordered = false
         button.toolTip = title
+        button.setAccessibilityLabel(title)
         button.widthAnchor.constraint(equalToConstant: 25).isActive = true
         pinControls.addArrangedSubview(button)
     }

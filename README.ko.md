@@ -1,18 +1,33 @@
 # Mac Manager
 
-[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · **한국어** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
+<details>
+<summary>한국어 · Languages (21)</summary>
+
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · **한국어** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Tiếng Việt](README.vi.md)
+
+</details>
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [배포 버전](https://github.com/wenkesong-li/MacManager/releases) · [중국어 그림 가이드](docs/USER_GUIDE.zh-CN.md)
 
 메뉴 막대에서 디스크 여유 공간을 확인하고 로컬 서비스를 시작하세요. 기본 윈도우에서는 개발 도구 버전을 비교하고 프로젝트별로 빌드 결과물을 정리할 수 있습니다.
 
-![디스크 여유 공간과 CPU 및 메모리 사용량](assets/demo.png)
+![디스크 여유 공간과 CPU 및 메모리 사용량](assets/locales/ko.jpg)
 
 ## 처음 시작하기
+
+> 이 패키지는 로컬에서 서명했으며 Apple 공증을 받지 않았습니다.
 
 1. 이 가이드는 소스 버전 3.0.0을 기준으로 합니다. 버전, 지원 아키텍처와 서명 안내를 확인한 후 **Mac Manager.app**을 응용 프로그램 폴더로 드래그하세요.
 2. 메뉴 막대의 [**M**](assets/menu_bar.png)을 클릭하면 시스템 상태와 즐겨찾기가, 두 번 클릭하면 기본 윈도우가, 우클릭하면 도구 메뉴가 열립니다.
 3. 도구 목록에서 항목을 숨기거나 순서를 바꾸세요. 설정에서 세 가지 테마와 단축키를 선택하고 필요한 기능에만 권한을 허용하세요.
+
+## 작업 공간 맞춤 설정
+
+- M 패널의 팔레트에서 테마와 밝게, 어둡게 또는 시스템 모드를 선택합니다. 기본적으로 Mac의 선호 언어 순서를 따르며 설정에서 21개 언어 중 하나를 지정할 수 있습니다. 일부 세부 정보는 영어로 표시됩니다.
+- 디스크를 클릭하면 저장 공간을 확인할 수 있습니다. CPU나 메모리를 클릭하면 사용량순으로 프로세스가 표시됩니다. 홈에서 바꾼 이름은 M 패널에도 반영됩니다.
+- 최근 14일간 3번 이상 연 도구를 최대 3개까지 추천합니다. 오른쪽 클릭으로 추천을 제외할 수 있습니다. 추천을 끄면 로컬 사용 횟수는 삭제되고 고정한 도구는 유지됩니다.
+
+<img src="assets/tray-theme.png" width="340" alt="작업 공간 맞춤 설정">
 
 ## 기능 찾기
 

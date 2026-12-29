@@ -503,9 +503,9 @@ final class LocalizationTests: AppLanguageTestCase {
         }
     }
 
-    func testOnlyFarsiUsesARightToLeftLayout() {
+    func testPersianAndArabicUseRightToLeftLayout() {
         for language in AppLanguage.allCases where language != .system {
-            XCTAssertEqual(language.isRightToLeft, language == .fa, "\(language)")
+            XCTAssertEqual(language.isRightToLeft, language == .fa || language == .ar, "\(language)")
         }
     }
 

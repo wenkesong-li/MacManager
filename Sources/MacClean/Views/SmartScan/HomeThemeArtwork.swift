@@ -40,7 +40,6 @@ struct HomeThemeArtwork: View {
 private struct HomeArtworkMotion: ViewModifier {
     let theme: ManagerTheme
     @State private var floating = false
-    @State private var hovered = false
 
     func body(content: Content) -> some View {
         ZStack {
@@ -49,12 +48,8 @@ private struct HomeArtworkMotion: ViewModifier {
                 .rotationEffect(.degrees(floating ? angle : 0))
                 .offset(y: floating ? lift : 0)
                 .animation(cycle, value: floating)
-                .rotationEffect(.degrees(hovered ? (theme == .polar ? 21 : 4) : 0))
-                .scaleEffect(hovered ? 1.035 : 1)
-                .animation(.smooth(duration: 0.56), value: hovered)
         }
         .contentShape(Rectangle())
-        .onHover { hovered = $0 }
         .onAppear { floating = true }
     }
 

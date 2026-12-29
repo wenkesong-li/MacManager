@@ -6,7 +6,7 @@ import MacCleanKit
 /// `ProcessStatsCollector` and offers a confirmed Force Quit.
 struct ResourceHogsView: View {
     @State private var rows: [ResourceHogRow] = []
-    @State private var sortBy: ResourceHogsPolicy.SortKey = .cpu
+    @Binding var sortBy: ResourceHogsPolicy.SortKey
     @State private var isLoading = true
     @State private var pendingQuit: ResourceHogRow?
     @State private var showQuitConfirm = false

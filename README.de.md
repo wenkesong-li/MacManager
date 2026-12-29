@@ -1,18 +1,33 @@
 # Mac Manager
 
-[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Deutsch** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
+<details>
+<summary>Deutsch · Languages (21)</summary>
+
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Deutsch** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Tiếng Việt](README.vi.md)
+
+</details>
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Versionen](https://github.com/wenkesong-li/MacManager/releases) · [Anleitung auf Chinesisch](docs/USER_GUIDE.zh-CN.md)
 
 Prüfe den freien Speicherplatz oder starte einen Dienst direkt in der Menüleiste. Im Hauptfenster kannst du installierte Versionen vergleichen und alte Builds nach Projekt sortieren.
 
-![Übersicht mit freiem Speicherplatz, CPU- und RAM-Auslastung](assets/demo.png)
+![Übersicht mit freiem Speicherplatz, CPU- und RAM-Auslastung](assets/locales/de.jpg)
 
 ## Erste Schritte
+
+> Dieses Paket ist lokal signiert und wurde von Apple nicht notarisiert.
 
 1. Diese Anleitung beschreibt den Quellstand 3.0.0. Prüfe Version, Prozessorarchitektur und Signaturhinweise. Ziehe **Mac Manager.app** in den Ordner **Programme**.
 2. Ein Klick auf [**M**](assets/menu_bar.png) zeigt Systemwerte und Favoriten, ein Doppelklick öffnet das Hauptfenster und ein Rechtsklick das Werkzeugmenü.
 3. In der Werkzeugübersicht kannst du Einträge verschieben oder ausblenden. Wähle in den Einstellungen ein Design und Tastenkürzel. Erteile nur benötigte Rechte.
+
+## Arbeitsbereich anpassen
+
+- Über die Palette im M-Menü wählst du das Design und die helle, dunkle oder automatische Darstellung. Die App folgt der Sprachreihenfolge deines Mac. In den Einstellungen stehen 21 Sprachen zur Wahl. Einige Details bleiben auf Englisch.
+- Klicke auf das Laufwerk, um den Speicher zu untersuchen. CPU und Arbeitsspeicher öffnen die entsprechend sortierte Prozessliste. Der Name auf der Startseite erscheint auch im M-Menü.
+- Bis zu drei Werkzeuge erscheinen nach mindestens drei Aufrufen in 14 Tagen. Per Rechtsklick lässt sich ein Vorschlag ausblenden. Beim Abschalten der Vorschläge werden die lokalen Zähler gelöscht. Angeheftete Werkzeuge bleiben erhalten.
+
+<img src="assets/tray-theme.png" width="340" alt="Arbeitsbereich anpassen">
 
 ## Werkzeuge finden
 

@@ -43,13 +43,12 @@ final class ToolWindow: NSWindow {
 
 private struct ToolWindowContent: View {
     @Environment(AppState.self) private var state
-    @AppStorage(AppLanguage.defaultsKey, store: SharedAppState.defaults)
-    private var language = AppLanguage.system.rawValue
+    @ObservedObject private var interfaceLanguage = InterfaceLanguage.shared
     @AppStorage(ManagerTheme.key) private var theme: ManagerTheme = .polar
     @AppStorage("workspaceEffects") private var effects = true
 
     var body: some View {
-        let selected = AppLanguage(rawValue: language) ?? .fallback
+        let selected = interfaceLanguage.resolved
         let page = state.workspace.selected
         @Bindable var state = state
         page.toolContent
@@ -63,6 +62,6 @@ private struct ToolWindowContent: View {
             .environment(\.layoutDirection, selected.isRightToLeft ? .rightToLeft : .leftToRight)
             .sheet(isPresented: $state.findingTool) { ToolFinder().environment(state) }
             .navigationTitle(page.title)
-            .id(language)
+            .id(selected)
     }
 }

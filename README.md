@@ -1,6 +1,13 @@
 # Mac Manager
 
-[3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · macOS 14+ · Swift 6 · [使用指南](docs/USER_GUIDE.zh-CN.md) · [下载与版本记录](https://github.com/wenkesong-li/MacManager/releases) · [English](README.en.md)
+<details>
+<summary>简体中文 · Languages (21)</summary>
+
+**简体中文** · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Tiếng Việt](README.vi.md)
+
+</details>
+
+[3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · macOS 14+ · Swift 6 · [使用指南](docs/USER_GUIDE.zh-CN.md) · [下载与版本记录](https://github.com/wenkesong-li/MacManager/releases) · [English](README.en.md) · [多语言指南](docs/LANGUAGES.md)
 
 Mac Manager 把常用工具放进 Mac 菜单栏。单击 **M** 看内存和磁盘余量，从访达打开图片直接编辑，或在构建项目时让 Mac 保持唤醒。需要切换 JDK、启动数据库或清理旧安装包时，打开「开发空间」。
 
@@ -17,6 +24,10 @@ Mac Manager 把常用工具放进 Mac 菜单栏。单击 **M** 看内存和磁�
 3. 在「设置」中选择极夜、冰川或晨曦主题，搭配深色或浅色模式。按需配置[快捷键](docs/USER_GUIDE.zh-CN.md#快捷键)和[系统权限](docs/USER_GUIDE.zh-CN.md#权限与更新)。
 
 点首页昵称旁的铅笔改名，M 面板会同步显示。首页会根据最近 14 天打开工具的次数，在固定项后推荐最多 3 个工具。右键移除后不再推荐，在「全部工具」里可以关闭推荐并清除使用统计。
+
+点击首页磁盘图形或容量可打开「空间分布」，点 CPU 或内存会按相应占用排列进程。按住大图拖动可以收集三颗星，松手后回弹。M 面板顶部的调色盘用于切换主题，旁边的太阳或月亮按钮可以直接切换明暗。
+
+界面默认按电脑的首选语言顺序匹配 21 种界面语言。在「设置 → 界面 → 界面语言」可以手动指定或改回「跟随系统」。新增语言优先覆盖导航、首页、常用工具和更新操作，部分说明仍会显示英文或原文。
 
 ## 从菜单栏开始
 
@@ -109,7 +120,3 @@ BUILD_ARCHS="--arch arm64" bash scripts/build-dmg.sh --app-only
 ## 使用许可
 
 3.0 首次提供且权利人有权许可的原创代码、设计和文档**仅限非商业使用**。商业使用须事先取得相应权利人的书面授权。既有授权和第三方材料沿用各自原许可。分发时请保留完整的[许可与第三方声明](LICENSE)。
-
-## 文档语言
-
-[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)

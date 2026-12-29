@@ -1,18 +1,33 @@
 # Mac Manager
 
-[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Français** · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
+<details>
+<summary>Français · Languages (21)</summary>
+
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Français** · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Tiếng Việt](README.vi.md)
+
+</details>
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Versions](https://github.com/wenkesong-li/MacManager/releases) · [Guide en chinois](docs/USER_GUIDE.zh-CN.md)
 
 Consultez l’espace libre ou lancez un service depuis la barre des menus. Dans la fenêtre principale, comparez les versions installées et triez les anciennes compilations par projet.
 
-![Espace disponible, charge du processeur et mémoire utilisée](assets/demo.png)
+![Espace disponible, charge du processeur et mémoire utilisée](assets/locales/fr.jpg)
 
 ## Premiers pas
+
+> Ce paquet porte une signature locale et n’a pas été notarié par Apple.
 
 1. Ce guide décrit les sources 3.0.0. Vérifiez la version, l’architecture et les indications de signature avant de glisser **Mac Manager.app** dans **Applications**.
 2. Cliquez sur [**M**](assets/menu_bar.png) pour afficher les indicateurs système et les raccourcis favoris. Un double-clic ouvre la fenêtre principale, un clic droit affiche les outils.
 3. Réorganisez ou masquez les outils dans la bibliothèque. Dans Réglages, choisissez un des trois thèmes, configurez les raccourcis et accordez uniquement les autorisations nécessaires.
+
+## Personnaliser votre espace
+
+- Dans le panneau M, ouvrez la palette pour choisir le thème et l’apparence claire, sombre ou automatique. L’app suit les langues préférées du Mac. Les réglages proposent 21 langues. Certains détails restent en anglais.
+- Cliquez sur le disque pour explorer son contenu ou sur le processeur et la mémoire pour trier les processus. Le nom modifié sur l’accueil apparaît aussi dans le panneau M.
+- L’accueil suggère jusqu’à trois outils ouverts au moins trois fois en 14 jours. Un clic droit retire une suggestion. Désactiver les suggestions efface les compteurs locaux et conserve les favoris.
+
+<img src="assets/tray-theme.png" width="340" alt="Personnaliser votre espace">
 
 ## Repères dans l’interface
 

@@ -20,7 +20,7 @@ struct HomeTrashNotice: View {
                 }
             case let .items(count, bytes, partial):
                 notice(L10n.tr("废纸篓", "Trash"),
-                       L10n.tr("\(count) 项", "\(count) items") + " · " + sizeText(bytes, partial: partial),
+                       CleanupStrings.itemCount(count) + " · " + sizeText(bytes, partial: partial),
                        L10n.tr("查看项目", "Review"), canEmpty: true) {
                     state.reviewTrashRequested = true
                     state.selectedSidebarItem = .trashBins
@@ -38,23 +38,34 @@ struct HomeTrashNotice: View {
         let size = FileSizeFormatter.format(bytes)
         return partial
             ? L10n.tr("已统计 \(size)，部分项目未计入。", "\(size) counted so far. Some items were skipped.")
-            : L10n.tr("共 \(size)", "\(size) total")
+            : L10n.tr("共", "Total") + " " + size
     }
 
     private func notice(_ title: String, _ detail: String, _ action: String,
                         canEmpty: Bool = false, perform: @escaping () -> Void) -> some View {
         HStack(spacing: 11) {
-            Image(systemName: "trash")
-                .font(.system(size: 15, weight: .medium)).foregroundStyle(theme.muted)
-                .accessibilityHidden(true)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { noticeText(title, detail) }.fixedSize()
-                VStack(alignment: .leading, spacing: 3) { noticeText(title, detail) }
+            Button(action: perform) {
+                HStack(spacing: 11) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 15, weight: .medium)).foregroundStyle(theme.muted)
+                        .accessibilityHidden(true)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { noticeText(title, detail) }.fixedSize()
+                        VStack(alignment: .leading, spacing: 3) { noticeText(title, detail) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 5) {
+                        Text(action)
+                        Image(systemName: "chevron.forward").font(.caption.bold())
+                    }
+                    .font(.callout.weight(.semibold)).foregroundStyle(theme.accent).fixedSize()
+                }
+                .padding(.horizontal, 8).frame(minHeight: 34)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            Button(action, action: perform)
-                .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(theme.accent).fixedSize()
+            .buttonStyle(HomeShortcutStyle(radius: 11))
+            .accessibilityLabel(action)
+            .accessibilityValue(title + " · " + detail)
             if canEmpty {
                 Button {
                     QuickEmptyTrash.shared.request(state)
@@ -70,7 +81,7 @@ struct HomeTrashNotice: View {
                 .disabled(trash.busy)
             }
         }
-        .padding(.horizontal, 17).padding(.vertical, 10)
+        .padding(.leading, 9).padding(.trailing, 17).padding(.vertical, 10)
         .background { if theme != .dawn { Color.clear.toolSurface() } }
         .padding(.top, 14)
     }

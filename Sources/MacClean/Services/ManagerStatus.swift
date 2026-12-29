@@ -61,7 +61,13 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
             center.addObserver(self, selector: #selector(helperChanged(_:)), name: name, object: nil)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(willClose(_:)), name: NSWindow.willCloseNotification, object: nil)
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(trayThemeChanged(_:)),
+            name: ManagerTheme.changed, object: nil, suspensionBehavior: .deliverImmediately)
         refreshIcon()
+    }
+
+    @objc private func trayThemeChanged(_ note: Notification) {
+        AppearanceManager.importTraySelection()
     }
 
     @objc private func helperChanged(_ note: Notification) {

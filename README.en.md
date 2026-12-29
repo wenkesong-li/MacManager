@@ -1,18 +1,33 @@
 # Mac Manager
 
-[简体中文](README.md) · **English** · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
+<details>
+<summary>English · Languages (21)</summary>
+
+[简体中文](README.md) · **English** · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Tiếng Việt](README.vi.md)
+
+</details>
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Releases](https://github.com/wenkesong-li/MacManager/releases) · [Guide in Chinese](docs/USER_GUIDE.zh-CN.md)
 
 Use the menu bar to check free space or start a local service. Open the main window to compare installed versions, review cleanup candidates by project or annotate a screenshot.
 
-![Overview with disk space, CPU and memory usage](assets/demo.png)
+![Overview with disk space, CPU and memory usage](assets/locales/en.jpg)
 
 ## First launch
+
+> This build is signed locally and has not been notarized by Apple.
 
 1. Check the version, architecture and signing notes in **Releases**. Drag **Mac Manager.app** to **Applications**.
 2. Click [**M**](assets/menu_bar.png) for system metrics and pinned actions. Double-click to open the main window or right-click for the tools menu.
 3. Use **Library** to reorder or hide tools. In **Settings**, choose one of three themes, set shortcuts and grant permissions only as needed.
+
+## Make the workspace yours
+
+- Open the palette in the M panel to choose a theme and light, dark or system appearance. In Settings, select a language or let the Mac choose among 21 supported languages. Some tool details still use English.
+- Click the disk to explore storage. Click CPU or memory to sort processes by usage. Edit the name on Home to change it in the M panel too.
+- Home suggests up to three tools you opened at least three times in 14 days. Right-click to dismiss a suggestion. Turning off suggestions clears local counts and keeps your pins.
+
+<img src="assets/tray-theme.png" width="340" alt="Make the workspace yours">
 
 ## Where to find a tool
 

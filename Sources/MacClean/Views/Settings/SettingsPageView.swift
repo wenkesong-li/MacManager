@@ -797,12 +797,11 @@ struct SettingsPageView: View {
         card(L10n.tr("界面语言", "Interface language", "Язык интерфейса")) {
             menuRow("globe", .blue, L10n.tr("语言", "Language", "Язык"),
                     L10n.tr("切换后会立即应用到主界面和菜单栏小组件。", "Changes apply immediately to the main window and menu-bar widget.", "Язык сразу меняется в главном окне и виджете в строке меню."),
-                    selection: $appLanguageRaw, choices: AppLanguage.allCases.map(\.rawValue)) {
-                (AppLanguage(rawValue: $0) ?? .fallback).pickerLabel
-            }
-            .onChange(of: appLanguageRaw) { _, newValue in
-                AppLanguage.current = AppLanguage(rawValue: newValue) ?? .fallback
-                selectable = LanguagePreferences.selectableLanguages()
+                    selection: Binding(get: { AppLanguage(rawValue: appLanguageRaw) ?? .system }, set: { choice in
+                        InterfaceLanguage.shared.select(choice)
+                        selectable = LanguagePreferences.selectableLanguages()
+                    }), choices: AppLanguage.allCases) { choice in
+                choice == .system ? choice.pickerLabel + " · " + choice.resolved.pickerLabel : choice.pickerLabel
             }
         }
     }

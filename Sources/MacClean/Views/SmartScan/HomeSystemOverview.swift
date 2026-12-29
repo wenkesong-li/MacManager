@@ -2,6 +2,7 @@ import MacCleanKit
 import SwiftUI
 
 struct HomeSystemOverview: View {
+    @Environment(AppState.self) private var state
     let reading: LiveSystemStats.Reading?
     let diskName: String
     let width: CGFloat
@@ -56,6 +57,10 @@ struct HomeSystemOverview: View {
         }
     }
 
+    private var diskArtwork: some View {
+        InteractiveDisk(theme: theme) { state.selectedSidebarItem = .spaceLens }
+    }
+
     private var dayDisplay: some View {
         let wide = width >= 825
         let height = short ? 164.0 : compact ? 183.0 : theme == .dawn ? 251.0 : 230.0
@@ -74,7 +79,7 @@ struct HomeSystemOverview: View {
                 HStack(spacing: 13) {
                     scanButton
                     if wide {
-                        Button { ManagerStatus.shared.open(.spaceLens) } label: {
+                        Button { state.selectedSidebarItem = .spaceLens } label: {
                             HStack(spacing: 4) {
                                 Text(L10n.tr("分析空间", "Analyze storage"))
                                 Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
@@ -85,7 +90,7 @@ struct HomeSystemOverview: View {
                 .padding(.top, compact ? 3 : 10)
             }
             .frame(width: wide ? 236 : compact ? 137 : 170, alignment: .leading)
-            HomeThemeArtwork(theme: theme)
+            diskArtwork
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, theme == .glacier ? 11 : 0)
             diskSummary
@@ -100,7 +105,7 @@ struct HomeSystemOverview: View {
         let diameter = height - (compact ? 78 : 92)
         return VStack(spacing: 0) {
             ZStack {
-                HomeThemeArtwork(theme: .polar).frame(width: diameter, height: diameter)
+                diskArtwork.frame(width: diameter, height: diameter)
                 VStack(spacing: 3) {
                     if let disk {
                         HStack(alignment: .firstTextBaseline, spacing: 1) {
@@ -121,13 +126,15 @@ struct HomeSystemOverview: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 9) {
-                VStack(alignment: .leading, spacing: 5) {
-                    diskButton
-                    if let disk {
-                        Text(L10n.tr("可用", "Free", "Свободно") + " " + FileSizeFormatter.format(disk.free)
-                             + " / " + FileSizeFormatter.format(disk.total))
-                            .font(.callout).monospacedDigit()
-                            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.73)
+                diskLink {
+                    VStack(alignment: .leading, spacing: 5) {
+                        diskNameLabel
+                        if let disk {
+                            Text(L10n.tr("可用", "Free", "Свободно") + " " + FileSizeFormatter.format(disk.free)
+                                 + " / " + FileSizeFormatter.format(disk.total))
+                                .font(.callout).monospacedDigit()
+                                .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.73)
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -190,25 +197,37 @@ struct HomeSystemOverview: View {
         .help(L10n.tr("扫描后选择要清理的文件", "Review files before cleaning"))
     }
 
-    private var diskButton: some View {
-        Button { ManagerStatus.shared.open(.spaceLens) } label: {
-            HStack(spacing: 6) {
-                if theme != .polar { Image(systemName: "internaldrive") }
-                Text(diskName.components(separatedBy: " · ").first.flatMap { $0.isEmpty ? nil : $0 }
-                     ?? L10n.tr("启动磁盘", "Startup disk"))
-                    .font(theme == .polar ? .system(size: compact ? 16 : 20, weight: .semibold) : .callout)
-                    .lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.forward").font(.caption2)
-            }.contentShape(Rectangle())
+    private var diskNameLabel: some View {
+        HStack(spacing: 6) {
+            if theme != .polar { Image(systemName: "internaldrive") }
+            Text(diskName.components(separatedBy: " · ").first.flatMap { $0.isEmpty ? nil : $0 }
+                 ?? L10n.tr("启动磁盘", "Startup disk"))
+                .font(theme == .polar ? .system(size: compact ? 16 : 20, weight: .semibold) : .callout)
+                .lineLimit(1).truncationMode(.middle)
+            Image(systemName: "chevron.forward").font(.caption2)
+        }.contentShape(Rectangle())
+    }
+
+    private func diskLink<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+        Button { state.selectedSidebarItem = .spaceLens } label: {
+            label().padding(4).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .help(L10n.tr("分析空间", "Analyze storage") + " · " + diskName)
-        .accessibilityHint(L10n.tr("分析空间", "Analyze storage"))
+        .buttonStyle(HomeLinkStyle(tint: theme.accent, radius: 8))
+        .padding(-4)
+        .help(SidebarItem.spaceLens.title + " · " + diskName)
+        .accessibilityHint(SidebarItem.spaceLens.title)
     }
 
     private var diskSummary: some View {
         VStack(alignment: .leading, spacing: compact ? 9 : 14) {
-            diskButton.foregroundStyle(.secondary)
+            diskLink { diskDetails }
+            battery
+        }
+    }
+
+    private var diskDetails: some View {
+        VStack(alignment: .leading, spacing: compact ? 9 : 14) {
+            diskNameLabel.foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 if let disk {
                     let parts = FileSizeFormatter.shortFormat(disk.free)
@@ -230,7 +249,6 @@ struct HomeSystemOverview: View {
                 .font(.callout).foregroundStyle(.secondary)
                 .help(FileSizeFormatter.format(disk.used))
             }
-            battery
         }
     }
 
@@ -238,13 +256,16 @@ struct HomeSystemOverview: View {
         if let stats, let level = stats.batteryLevel {
             let charging = stats.batteryIsCharging
             let icon = charging ? "battery.100.bolt" : "battery.\(Int((level * 4).rounded()) * 25)percent"
-            HStack(spacing: 5) {
-                Image(systemName: icon).foregroundStyle(level < 0.2 && !charging ? .orange : Color.secondary)
-                Text(level, format: .percent.precision(.fractionLength(0)))
+            Button { state.selectedSidebarItem = .awake } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: icon).foregroundStyle(level < 0.2 && !charging ? .orange : Color.secondary)
+                    Text(level, format: .percent.precision(.fractionLength(0)))
+                }.padding(5).contentShape(Rectangle())
             }
+            .buttonStyle(HomeLinkStyle(tint: theme.accent, radius: 8)).padding(-5)
             .font(.caption).foregroundStyle(.secondary)
-            .accessibilityElement(children: .combine)
-            .help([charging ? L10n.tr("充电中", "Charging") : L10n.tr("电池", "Battery"),
+            .accessibilityHint(SidebarItem.awake.title)
+            .help([SidebarItem.awake.title, charging ? L10n.tr("充电中", "Charging") : L10n.tr("电池", "Battery"),
                    stats.batteryTemperature.map { String(format: "%.1f °C", $0) }]
                 .compactMap { $0 }.joined(separator: " · "))
         }
@@ -276,16 +297,26 @@ struct HomeSystemOverview: View {
         return Group {
             HomeMetric(icon: "cpu", name: "CPU", value: percent(stats?.cpuUsage), caption: gpu ?? coreLabel,
                        detail: [coreLabel, gpu, uptime].compactMap { $0 }.joined(separator: " · "),
-                       color: cpuColor, points: samples.map { ($0.time, $0.cpu) }, network: false)
+                       color: cpuColor, points: samples.map { ($0.time, $0.cpu) }, network: false,
+                       destination: L10n.tr("按 CPU 占用查看进程", "View processes by CPU usage")) {
+                state.requestedResourceSort = .cpu
+                state.selectedSidebarItem = .optimization
+            }
             HomeMetric(icon: "memorychip", name: L10n.tr("内存", "Memory"), value: percent(stats?.memoryPressure),
                        caption: memory ?? "—", detail: swap ?? "—",
                        color: dark ? Color(red: 0.74, green: 0.53, blue: 1) : .purple,
-                       points: samples.map { ($0.time, $0.memory) }, network: false)
+                       points: samples.map { ($0.time, $0.memory) }, network: false,
+                       destination: L10n.tr("按内存占用查看进程", "View processes by memory usage")) {
+                state.requestedResourceSort = .memory
+                state.selectedSidebarItem = .optimization
+            }
             HomeMetric(icon: "network", name: L10n.tr("网络", "Network"), value: reading?.network?.formattedIn ?? "—",
                        caption: upload ?? "—", detail: L10n.tr("下载速率", "Download rate"),
                        color: networkColor, points: samples.compactMap { sample in
                            sample.network.map { (sample.time, $0) }
-                       }, network: true)
+                       }, network: true, destination: SidebarItem.wifiNetworks.title) {
+                state.selectedSidebarItem = .wifiNetworks
+            }
         }
         .frame(maxWidth: .infinity)
         .frame(height: metricHeight)
@@ -353,18 +384,26 @@ private struct HomeMetric: View {
     let color: Color
     let points: [(Date, Double)]
     let network: Bool
+    let destination: String
+    let open: () -> Void
     @State private var showing = false
     @State private var hovering = false
     @Environment(\.reduceWorkspaceMotion) private var reduceMotion
 
     var body: some View {
-        Button { showing = true } label: {
+        Button(action: open) {
             GeometryReader { bounds in
                 let tight = bounds.size.width < 215 || bounds.size.height < 92
                 let inset: CGFloat = tight ? 10 : 18
                 VStack(alignment: .leading, spacing: tight ? 4 : 6) {
-                    Label(name, systemImage: icon)
-                        .font(.system(size: tight ? 12 : 14, weight: .semibold))
+                    HStack(spacing: 5) {
+                        Label(name, systemImage: icon)
+                            .font(.system(size: tight ? 12 : 14, weight: .semibold))
+                        Image(systemName: "chevron.forward")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(hovering ? color : .secondary)
+                            .offset(x: hovering && !reduceMotion ? 3 : 0)
+                    }
                     HStack(spacing: 4) {
                         let parts = value.split(separator: " ", maxSplits: 1)
                         Text(network ? String(parts.first ?? "—") : value.replacingOccurrences(of: "%", with: ""))
@@ -389,32 +428,44 @@ private struct HomeMetric: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .modifier(ToolFeedback(radius: 16, tint: color))
+        .buttonStyle(HomeLinkStyle(tint: color, radius: 16))
         .offset(y: hovering && !reduceMotion ? -2 : 0)
         .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: hovering)
         .onHover { hovering = $0 }
-        .help(detail)
+        .help(destination + " · " + detail)
+        .accessibilityHint(destination)
         .accessibilityLabel(name)
         .accessibilityValue(value + " · " + caption)
-        .popover(isPresented: $showing) {
-            VStack(alignment: .leading, spacing: 10) {
-                Label(name, systemImage: icon).font(.headline)
-                Text(value + " · " + caption).font(.title3.weight(.semibold)).monospacedDigit()
-                Text(detail).foregroundStyle(.secondary)
-                graph.frame(height: 74)
-                if let first = points.first, let last = points.last, points.count > 1,
-                   let peak = points.map({ $0.1 }).max() {
-                    let duration = max(1, Int(last.0.timeIntervalSince(first.0).rounded()))
-                    let top = network ? NetworkRate.format(peak) : peak.formatted(.percent.precision(.fractionLength(1)))
-                    Text(L10n.tr("近 \(duration) 秒峰值 \(top)", "Peak in the last \(duration)s · \(top)"))
-                        .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text(L10n.tr("正在等待更多采样…", "Waiting for more measurements…"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }.padding(18).frame(width: 310)
+        .overlay(alignment: .topTrailing) {
+            Button { showing.toggle() } label: {
+                Image(systemName: "chart.xyaxis.line")
+                    .foregroundStyle(color)
+            }
+            .buttonStyle(ToolIconStyle(compact: true))
+            .accessibilityLabel(name + " · " + L10n.tr("查看趋势", "View trend"))
+            .help(L10n.tr("查看趋势", "View trend"))
+            .padding(.top, 3).padding(.trailing, 6)
+            .popover(isPresented: $showing) { trend }
         }
+    }
+
+    private var trend: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(name, systemImage: icon).font(.headline)
+            Text(value + " · " + caption).font(.title3.weight(.semibold)).monospacedDigit()
+            Text(detail).foregroundStyle(.secondary)
+            graph.frame(height: 74)
+            if let first = points.first, let last = points.last, points.count > 1,
+               let peak = points.map({ $0.1 }).max() {
+                let duration = max(1, Int(last.0.timeIntervalSince(first.0).rounded()))
+                let top = network ? NetworkRate.format(peak) : peak.formatted(.percent.precision(.fractionLength(1)))
+                Text(L10n.tr("近 \(duration) 秒峰值 \(top)", "Peak in the last \(duration)s · \(top)"))
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text(L10n.tr("正在等待更多采样…", "Waiting for more measurements…"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }.padding(18).frame(width: 310)
     }
 
     private var graph: some View {
@@ -443,5 +494,14 @@ private struct HomeMetric: View {
             context.fill(Path(ellipseIn: CGRect(x: last.x - 2.3, y: last.y - 2.3, width: 4.6, height: 4.6)), with: .color(color))
         }
         .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+private struct HomeLinkStyle: ButtonStyle {
+    let tint: Color
+    let radius: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(ToolFeedback(radius: radius, pressed: configuration.isPressed, tint: tint))
     }
 }

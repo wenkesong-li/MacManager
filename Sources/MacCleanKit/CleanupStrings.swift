@@ -10,9 +10,13 @@ public enum CleanupStrings {
             "Проверяйте и выбирайте возможные угрозы и файлы, отмеченные сообществом, по одному. Этот флажок может только снять выбор объектов в данной категории.")
     }
 
+    private static func localized(_ value: Int) -> String {
+        value.formatted(.number.locale(Locale(identifier: AppLanguage.current.localeIdentifier)))
+    }
+
     public static func selectionSummary(selected: Int, total: Int) -> String {
-        let selectedText = selected.formatted()
-        let totalText = total.formatted()
+        let selectedText = localized(selected)
+        let totalText = localized(total)
         switch AppLanguage.current.resolved {
         case .system, .en: return "\(selectedText) of \(totalText) item\(total == 1 ? "" : "s") selected"
         case .de: return "\(selectedText) von \(totalText) \(total == 1 ? "Objekt" : "Objekten") ausgewählt"
@@ -23,6 +27,14 @@ public enum CleanupStrings {
         case .ja: return "\(selectedText) / \(totalText) 項目を選択済み"
         case .ko: return "\(totalText)개 항목 중 \(selectedText)개 선택됨"
         case .tr: return "\(totalText) öğeden \(selectedText) öğe seçildi"
+        case .nl: return "\(selectedText) van \(totalText) geselecteerd"
+        case .sv: return "\(selectedText) av \(totalText) markerade"
+        case .pl: return "Zaznaczono \(selectedText) z \(totalText)"
+        case .ar: return "تم تحديد \(selectedText) من أصل \(totalText)"
+        case .hi: return "\(totalText) में से \(selectedText) चुने गए"
+        case .th: return "เลือกแล้ว \(selectedText) จาก \(totalText) รายการ"
+        case .vi: return "Đã chọn \(selectedText) trong số \(totalText) mục"
+        case .indonesian: return "\(selectedText) dari \(totalText) item dipilih"
         case .fa: return "\(selectedText) از \(totalText) مورد انتخاب شده است"
         case .ru:
             return "Выбрано \(selectedText) из \(totalText) \(L10n.russianPlural(total, one: "объекта", few: "объектов", many: "объектов"))"
@@ -32,7 +44,7 @@ public enum CleanupStrings {
     }
 
     public static func confirmationTitle(count: Int) -> String {
-        let number = count.formatted()
+        let number = localized(count)
         switch AppLanguage.current.resolved {
         case .system, .en: return "Clean \(number) item\(count == 1 ? "" : "s")?"
         case .de: return "\(number) Objekt\(count == 1 ? "" : "e") bereinigen?"
@@ -43,6 +55,14 @@ public enum CleanupStrings {
         case .ja: return "\(number) 項目をクリーンアップしますか？"
         case .ko: return "\(number)개 항목을 정리할까요?"
         case .tr: return "\(number) öğe temizlensin mi?"
+        case .nl: return "\(itemCount(count)) opruimen?"
+        case .sv: return "Rensa \(itemCount(count))?"
+        case .pl: return "Wyczyścić \(itemCount(count))?"
+        case .ar: return "تنظيف العناصر المحددة (\(number))؟"
+        case .hi: return "\(number) आइटम साफ़ करें?"
+        case .th: return "ล้าง \(itemCount(count)) หรือไม่"
+        case .vi: return "Dọn \(itemCount(count))?"
+        case .indonesian: return "Bersihkan \(itemCount(count))?"
         case .fa: return "\(number) مورد پاک‌سازی شود؟"
         case .ru:
             return "Очистить \(number) \(L10n.russianPlural(count, one: "объект", few: "объекта", many: "объектов"))?"
@@ -52,7 +72,7 @@ public enum CleanupStrings {
     }
 
     public static func itemCount(_ count: Int) -> String {
-        let number = count.formatted()
+        let number = localized(count)
         switch AppLanguage.current.resolved {
         case .system, .en: return "\(number) item\(count == 1 ? "" : "s")"
         case .de: return "\(number) Objekt\(count == 1 ? "" : "e")"
@@ -63,6 +83,17 @@ public enum CleanupStrings {
         case .ja: return "\(number) 項目"
         case .ko: return "\(number)개 항목"
         case .tr: return "\(number) öğe"
+        case .nl: return count == 1 ? "1 onderdeel" : "\(number) onderdelen"
+        case .sv: return "\(number) objekt"
+        case .pl:
+            if count == 1 { return "1 element" }
+            if (2...4).contains(count % 10), !(12...14).contains(count % 100) { return "\(number) elementy" }
+            return "\(number) elementów"
+        case .ar: return "عدد العناصر: \(number)"
+        case .hi: return "\(number) आइटम"
+        case .th: return "\(number) รายการ"
+        case .vi: return "\(number) mục"
+        case .indonesian: return "\(number) item"
         case .fa: return "\(number) مورد"
         case .ru:
             return "\(number) \(L10n.russianPlural(count, one: "объект", few: "объекта", many: "объектов"))"

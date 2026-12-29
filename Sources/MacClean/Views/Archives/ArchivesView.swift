@@ -47,8 +47,11 @@ struct ArchivesView: View {
                     Toggle(L10n.tr("完成后在访达中显示", "Show in Finder when done"), isOn: $revealOutput)
                 } label: {
                     Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 14, weight: .medium))
+                        .frame(width: 32, height: 32).contentShape(Rectangle())
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
                 .help(L10n.tr("压缩与解压选项", "Archive options"))
                 .accessibilityLabel(L10n.tr("压缩与解压选项", "Archive options"))
                 .disabled(progress != nil)
@@ -136,9 +139,10 @@ struct ArchivesView: View {
             Text(targeted ? L10n.tr("松开以添加文件", "Release to add files")
                  : extracting ? L10n.tr("拖入一个或多个压缩包", "Drop one or more archives")
                             : L10n.tr("拖入文件或文件夹", "Drop files or folders here"))
-                .font(.title2.bold())
+                .font(.title2.bold()).multilineTextAlignment(.center)
             Text(extracting ? "ZIP · 7z · TAR · TAR.GZ · TAR.BZ2 · TAR.XZ · RAR" : "ZIP · 7z · TAR.GZ")
                 .font(.callout).foregroundStyle(.secondary)
+                .environment(\.layoutDirection, .leftToRight)
             Button { choose() } label: {
                 Label(extracting ? L10n.tr("选择压缩包", "Choose archives") : L10n.tr("添加文件或文件夹", "Add files or folders"),
                       systemImage: "plus")
@@ -168,12 +172,14 @@ struct ArchivesView: View {
                             Spacer()
                         }.padding(.vertical, 6).contentShape(Rectangle())
                     }.buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: .managerAccent)).help(url.path)
+                    .accessibilityHint(L10n.tr("在访达中显示", "Show in Finder"))
                     Button {
                         sources.removeAll { $0 == url }
                         if sources.isEmpty { resetOutput() }
                     } label: { Image(systemName: "xmark") }
                         .buttonStyle(ToolIconStyle()).help(L10n.tr("移出列表", "Remove from list"))
                         .accessibilityLabel(L10n.tr("移出列表", "Remove from list"))
+                        .accessibilityValue(url.lastPathComponent)
                 }
             }.listStyle(.inset).scrollContentBackground(.hidden)
         }
@@ -321,6 +327,7 @@ struct ArchivesView: View {
                         Picker(L10n.tr("压缩格式", "Format"), selection: $format) {
                             ForEach(ArchiveFormat.allCases, id: \.self) { value in Text(value.rawValue.uppercased()).tag(value) }
                         }.labelsHidden().frame(width: 100)
+                        .accessibilityLabel(L10n.tr("压缩格式", "Format"))
                     }
                 }
             }
@@ -360,7 +367,10 @@ struct ArchivesView: View {
                             Spacer()
                             Image(systemName: "chevron.up.chevron.down")
                         }.contentShape(Rectangle())
-                    }.buttonStyle(ToolActionStyle(.secondary)).help(folder?.path ?? "")
+                    }.buttonStyle(ToolActionStyle(.secondary))
+                        .help(folder?.path ?? L10n.tr("选择保存位置", "Choose destination"))
+                        .accessibilityLabel(L10n.tr("选择保存位置", "Choose destination"))
+                        .accessibilityValue(folder?.path ?? "")
                     Button(startTitle) {
                         if !extracting && format == .zip && encryptZIP {
                             passwordPrompt = .create
@@ -606,10 +616,12 @@ private struct ArchiveQueueRow: View {
                     Spacer()
                     Image(systemName: "folder").foregroundStyle(.secondary)
                 }.padding(.vertical, 7).contentShape(Rectangle())
-            }.buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: .managerAccent)).help(entry.source.path + "\n" + detail)
+            }.buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: .managerAccent)).help((entry.output ?? entry.source).path + "\n" + detail)
+            .accessibilityHint(L10n.tr("在访达中显示", "Show in Finder"))
             Button(action: remove) { Image(systemName: "xmark") }
                 .buttonStyle(ToolIconStyle()).help(L10n.tr("移出列表", "Remove from list"))
                 .accessibilityLabel(L10n.tr("移出列表", "Remove from list"))
+                .accessibilityValue(entry.source.lastPathComponent)
         }
     }
 

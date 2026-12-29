@@ -234,7 +234,7 @@ public struct SidebarView: View {
             HStack(spacing: 6) {
                 Text(group.title).tracking(0.6)
                 Spacer(minLength: 0)
-                Image(systemName: editing ? "line.3.horizontal" : (folded ? "chevron.right" : "chevron.down"))
+                Image(systemName: editing ? "line.3.horizontal" : (folded ? "chevron.forward" : "chevron.down"))
                     .font(.system(size: 10, weight: .semibold)).frame(width: 14)
                 if editing || folded { Text(layout.visible(in: group).count, format: .number).monospacedDigit() }
             }
@@ -320,15 +320,10 @@ public struct SidebarView: View {
                     if editing {
                         Image(systemName: "line.3.horizontal").font(.caption2).foregroundStyle(.secondary)
                     }
-                    Image(systemName: page.toolSymbol)
-                        .symbolRenderingMode(.monochrome)
-                        .font(.system(size: editing && subpage ? 12 : 14, weight: .medium))
-                        .foregroundStyle(selected ? Color.managerAccent : page.toolTint)
-                        .frame(width: 21, height: 22)
-                        .accessibilityHidden(true)
+                    ToolGlyph(item: page, size: editing && subpage ? 20 : 23)
                     Text(title).font(.system(size: 13, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? Color.managerAccent : .primary)
-                        .lineLimit(1).truncationMode(.tail)
+                        .lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.88)
                     if page.opensInOwnWindow {
                         Image(systemName: "arrow.up.right.square").font(.caption).foregroundStyle(.secondary)
                     }

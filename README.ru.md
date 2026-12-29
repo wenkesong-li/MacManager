@@ -1,18 +1,33 @@
 # Mac Manager
 
-[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · **Русский** · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
+<details>
+<summary>Русский · Languages (21)</summary>
+
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · **Русский** · [Türkçe](README.tr.md) · [فارسی](README.fa.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Tiếng Việt](README.vi.md)
+
+</details>
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Версии](https://github.com/wenkesong-li/MacManager/releases) · [Руководство на китайском](docs/USER_GUIDE.zh-CN.md)
 
 В строке меню можно проверить свободное место и запустить локальную службу. В главном окне удобно сравнивать установленные версии и разбирать результаты сборок по проектам.
 
-![Свободное место, загрузка процессора и использование памяти](assets/demo.png)
+![Свободное место, загрузка процессора и использование памяти](assets/locales/ru.jpg)
 
 ## Первый запуск
+
+> Пакет подписан локально и не прошёл нотариальную проверку Apple.
 
 1. Руководство описывает исходный код 3.0.0. Проверьте версию, архитектуру и сведения о подписи. Перетащите **Mac Manager.app** в «Программы».
 2. Щелчок по [**M**](assets/menu_bar.png) показывает показатели системы и избранные команды, двойной щелчок открывает главное окно, правый — меню инструментов.
 3. В каталоге можно перемещать и скрывать инструменты. В настройках выберите одну из трёх тем, задайте сочетания клавиш и предоставьте только необходимые разрешения.
+
+## Настройка рабочего пространства
+
+- Откройте палитру в панели M и выберите тему и оформление. Приложение учитывает порядок языков macOS. В настройках можно выбрать один из 21 языка. Часть описаний доступна на английском.
+- Нажмите на диск, чтобы изучить занятое место, или на процессор и память, чтобы отсортировать процессы. Имя с главного экрана также появится в панели M.
+- На главном экране появятся до трёх инструментов, открытых хотя бы три раза за 14 дней. Ненужную подсказку можно убрать правой кнопкой мыши. Отключение рекомендаций удалит локальные счётчики и сохранит закреплённые инструменты.
+
+<img src="assets/tray-theme.png" width="340" alt="Настройка рабочего пространства">
 
 ## Где найти инструменты
 

@@ -133,6 +133,8 @@ struct ContentView: View {
                 .help(L10n.tr("检查权限", "Check permissions"))
         }
         .padding(.horizontal, 22)
+        // AppKit keeps the traffic-light controls on the left when the rail moves right.
+        .padding(.trailing, direction == .rightToLeft && theme != .dawn ? 72 : 0)
         .frame(height: theme == .dawn ? 37 : 54)
         .background(WindowHandle())
     }

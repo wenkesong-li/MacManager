@@ -36,6 +36,7 @@ final class RecordingControls: NSObject {
         let title = L10n.tr("停止录屏", "Stop recording")
         item.button?.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: title)
         item.button?.contentTintColor = .systemRed
+        item.button?.setAccessibilityLabel(title)
         item.button?.toolTip = ShortcutCenter.shared.hint(.stopRecord, label: title)
         indicator = item
     }
@@ -75,6 +76,7 @@ struct RecordingStopHint: View {
 }
 
 private struct RecordingHUD: View {
+    @ObservedObject var language = InterfaceLanguage.shared
     private let recorder = ScreenRecorder.shared
     var body: some View {
         VStack(spacing: 2) {
@@ -84,6 +86,7 @@ private struct RecordingHUD: View {
         .buttonStyle(.plain)
         .foregroundStyle(.white)
         .frame(width: 268, height: 76)
+        .environment(\.layoutDirection, language.resolved.isRightToLeft ? .rightToLeft : .leftToRight)
         .background(Color(red: 0.07, green: 0.09, blue: 0.14, opacity: 0.96), in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.2)))
     }
@@ -98,14 +101,16 @@ private struct RecordingHUD: View {
                 Circle().fill(recorder.paused ? Color.orange : .red).frame(width: 9, height: 9)
                 Text(recorder.elapsedLabel).monospacedDigit().font(.system(size: 15, weight: .semibold))
                 Divider().frame(height: 20)
+                let pause = recorder.paused ? L10n.tr("继续录制", "Resume recording") : L10n.tr("暂停录制", "Pause recording")
                 Button { recorder.pauseOrResume() } label: {
                     Image(systemName: recorder.paused ? "play.fill" : "pause.fill")
                         .frame(width: 30, height: 30).contentShape(Rectangle())
-                }.accessibilityLabel(recorder.paused ? L10n.tr("继续录制", "Resume recording") : L10n.tr("暂停录制", "Pause recording"))
+                }.accessibilityLabel(pause).help(pause)
                 Button { recorder.stop() } label: {
                     Image(systemName: "stop.fill").foregroundStyle(.white).frame(width: 30, height: 30)
                         .background(.red, in: Circle()).contentShape(Circle())
                 }.accessibilityLabel(L10n.tr("停止录屏", "Stop recording"))
+                    .help(ShortcutCenter.shared.hint(.stopRecord, label: L10n.tr("停止录屏", "Stop recording")))
             } else {
                 ProgressView().controlSize(.small)
                 Text(recorder.phase == .finishing ? L10n.tr("正在保存录屏", "Saving recording") : L10n.tr("正在准备录屏", "Preparing recording"))
@@ -138,6 +143,9 @@ struct RecordingSoundPicker: View {
         } label: {
             Label(recorder.audio.title, systemImage: recorder.audio.icon)
         }.fixedSize().disabled(recorder.gif)
+        .accessibilityLabel(L10n.tr("声音来源", "Audio source"))
+        .accessibilityValue(recorder.audio.title)
+        .help(L10n.tr("声音来源", "Audio source") + " · " + recorder.audio.title)
     }
 }
 
@@ -153,7 +161,10 @@ struct RecordingStrip: View {
                 ToolFilter(title: L10n.tr("视频格式", "Format"), selection: $recorder.gif, options: [
                     .init(false, "MP4", "film"), .init(true, "GIF", "photo.stack")
                 ]).frame(width: 112)
-                RecordingSoundPicker()
+                ViewThatFits(in: .horizontal) {
+                    RecordingSoundPicker()
+                    RecordingSoundPicker().labelStyle(.iconOnly)
+                }
                 Toggle(isOn: $recorder.cursor) {
                     Image(systemName: "cursorarrow").frame(width: 18)
                 }.toggleStyle(.button).help(L10n.tr("显示鼠标指针", "Show pointer"))
@@ -161,8 +172,12 @@ struct RecordingStrip: View {
                 Toggle(isOn: $recorder.countdown) {
                     Label("3s", systemImage: "timer")
                 }.toggleStyle(.button).help(L10n.tr("录制前倒计时", "Countdown before recording"))
+                    .accessibilityLabel(L10n.tr("录制前倒计时", "Countdown before recording"))
                 Toggle(isOn: $recorder.copyAfterRecording) {
-                    Label(L10n.tr("自动复制", "Auto-copy"), systemImage: "doc.on.clipboard")
+                    ViewThatFits(in: .horizontal) {
+                        Label(L10n.tr("自动复制", "Auto-copy"), systemImage: "doc.on.clipboard").fixedSize()
+                        Image(systemName: "doc.on.clipboard")
+                    }
                 }.toggleStyle(.button)
                     .accessibilityLabel(L10n.tr("录屏保存后自动复制文件到剪贴板", "Copy the file after recording"))
                     .help(L10n.tr("保存后自动复制录屏文件，按 ⌘V 粘贴。", "Copy the saved recording file for pasting with ⌘V."))
@@ -170,6 +185,7 @@ struct RecordingStrip: View {
                 Button(action: cancel) {
                     Image(systemName: "xmark").frame(width: 25, height: 28).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel(L10n.tr("取消录屏", "Cancel recording"))
+                    .help(L10n.tr("取消录屏", "Cancel recording"))
                 Button(action: begin) {
                     Label(L10n.tr("开始录制", "Record"), systemImage: "record.circle")
                 }.buttonStyle(.borderedProminent).tint(.red).controlSize(.large)

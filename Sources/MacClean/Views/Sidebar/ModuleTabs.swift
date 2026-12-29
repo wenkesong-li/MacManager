@@ -84,9 +84,7 @@ struct ToolDirectory: View {
             else { state.workspace.show(item) }
         } label: {
             HStack(spacing: 9) {
-                Image(systemName: item.toolSymbol)
-                    .font(.system(size: 14, weight: .medium)).frame(width: 17)
-                    .foregroundStyle(current ? theme.accent : Color.managerMuted)
+                ToolGlyph(item: item, size: 23)
                 Text(item.title).font(.system(size: 13, weight: current ? .semibold : .regular))
                     .lineLimit(2).minimumScaleFactor(0.83)
                     .multilineTextAlignment(.leading)

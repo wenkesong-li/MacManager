@@ -52,16 +52,16 @@ final class FileBrowserWindow: NSWindow {
 }
 
 private struct BrowserContent: View {
-    @AppStorage(AppLanguage.defaultsKey, store: SharedAppState.defaults)
-    private var language = AppLanguage.system.rawValue
+    @ObservedObject private var interfaceLanguage = InterfaceLanguage.shared
 
     var body: some View {
-        let selected = AppLanguage(rawValue: language) ?? .fallback
+        let selected = interfaceLanguage.resolved
         FileBrowserView()
             .disabled(SelfUpdateController.shared.isPreparingInstallation)
             .background(GradientBackgroundView(theme: SidebarItem.fileBrowser.theme).ignoresSafeArea())
             .environment(\.locale, Locale(identifier: selected.localeIdentifier))
             .environment(\.layoutDirection, selected.isRightToLeft ? .rightToLeft : .leftToRight)
-            .id(language)
+            .navigationTitle(SidebarItem.fileBrowser.title)
+            .id(selected)
     }
 }

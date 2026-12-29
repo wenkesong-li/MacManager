@@ -18,6 +18,7 @@ struct CaptureModeBar: View {
     static let size = CGSize(width: 230, height: 40)
     @Bindable var document: MarkupDocument
     @Environment(\.colorScheme) private var scheme
+    @ObservedObject var language = InterfaceLanguage.shared
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
@@ -30,6 +31,7 @@ struct CaptureModeBar: View {
         .frame(width: Self.size.width, height: Self.size.height)
         .background(Color(white: scheme == .dark ? 0.14 : 0.992, opacity: 0.98), in: shape)
         .overlay(shape.strokeBorder(.primary.opacity(0.12)))
+        .environment(\.layoutDirection, language.resolved.isRightToLeft ? .rightToLeft : .leftToRight)
         .disabled(document.saving)
     }
 
@@ -47,9 +49,9 @@ struct CaptureModeBar: View {
             document.moving = true
             document.recording = video
         } label: {
-            HStack(spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                Label(title, systemImage: locked ? "lock.fill" : symbol).fixedSize()
                 Image(systemName: locked ? "lock.fill" : symbol)
-                Text(title).lineLimit(1)
             }
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(active ? Color.white : Color.primary)
@@ -60,7 +62,7 @@ struct CaptureModeBar: View {
         }
         .buttonStyle(.plain)
         .disabled(locked)
-        .help(hint)
+        .help(title + " · " + hint)
         .accessibilityLabel(title)
         .accessibilityHint(hint)
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -73,6 +75,7 @@ struct SelectionToolbar: View {
     @Bindable var document: MarkupDocument
     let perform: (Action) -> Void
     @Environment(\.colorScheme) private var scheme
+    @ObservedObject var language = InterfaceLanguage.shared
 
     private static let offersTranslation = DesktopShortcut.textActions.contains(.translate)
     static let barWidth: CGFloat = 776 + (offersTranslation ? SelectionItemStyle.slotWidth : 0)
@@ -97,6 +100,7 @@ struct SelectionToolbar: View {
         .frame(width: Self.barWidth, height: Self.barHeight(document))
         .background(Color(white: scheme == .dark ? 0.14 : 0.992, opacity: 0.97), in: shape)
         .overlay(shape.strokeBorder(.primary.opacity(0.12)))
+        .environment(\.layoutDirection, language.resolved.isRightToLeft ? .rightToLeft : .leftToRight)
         .disabled(document.saving)
     }
 
@@ -106,7 +110,7 @@ struct SelectionToolbar: View {
                 item("arrow.up.and.down.and.arrow.left.and.right", L10n.tr("移动选区 · 双击完成 · Tab 隐藏工具栏", "Move selection · Double-click to finish · Tab hides toolbar"),
                      selected: document.moving) { perform(.move) }
                 ForEach(Self.tools) { tool in
-                    let icon = tool == .text ? "A" : (tool == .pen ? "pencil" : tool.icon)
+                    let icon = tool == .pen ? "pencil" : tool.icon
                     item(icon, tool == .drop ? tool.title + "  D" : tool.title, selected: !document.moving && document.tool == tool) {
                         document.select(tool)
                     }
@@ -119,7 +123,7 @@ struct SelectionToolbar: View {
                     .disabled(document.redoStack.isEmpty || document.pending != nil)
                 separator
                 item("pin.fill", L10n.tr("钉在桌面", "Pin to desktop") + "  ⌘P") { perform(.pin) }
-                item("OCR", L10n.tr("识别文字", "Recognize text")) { perform(.ocr) }
+                item("text.viewfinder", L10n.tr("识别文字", "Recognize text")) { perform(.ocr) }
                 if Self.offersTranslation {
                     item(DesktopShortcut.translate.icon, L10n.tr("翻译选区文字", "Translate selected text")) { perform(.translate) }
                 }
@@ -149,14 +153,8 @@ struct SelectionToolbar: View {
     private func item(_ icon: String, _ title: String, selected: Bool = false, prominent: Bool = false,
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            if icon == "OCR" {
-                Text(verbatim: icon).font(.system(size: 9, weight: .bold, design: .rounded))
-                    .padding(.horizontal, 2).padding(.vertical, 3)
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(lineWidth: 1.4))
-            } else if icon == MarkupTool.drop.icon {
+            if icon == MarkupTool.drop.icon {
                 DropMarkerIcon()
-            } else if icon == "A" {
-                Text(verbatim: "A").font(.system(size: 19, weight: .medium))
             } else {
                 Image(systemName: icon).font(.system(size: 16, weight: prominent ? .bold : .medium))
             }
@@ -234,6 +232,7 @@ private struct SelectionItemStyle: ButtonStyle {
     let prominent: Bool
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
+    @Environment(\.reduceWorkspaceMotion) private var reduced
 
     func makeBody(configuration: Configuration) -> some View {
         let engaged = enabled && (hovering || configuration.isPressed)
@@ -245,10 +244,10 @@ private struct SelectionItemStyle: ButtonStyle {
             .background(fill, in: RoundedRectangle(cornerRadius: 8))
             .background(Color.primary.opacity(engaged ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 8))
             .opacity(enabled ? (configuration.isPressed ? 0.6 : 1) : 0.28)
-            .scaleEffect(engaged && prominent ? 1.06 : 1)
+            .scaleEffect(!reduced && engaged && prominent ? 1.06 : 1)
             .frame(width: Self.slotWidth, height: 32)
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.1), value: engaged)
+            .animation(reduced ? nil : .easeOut(duration: 0.1), value: engaged)
     }
 }

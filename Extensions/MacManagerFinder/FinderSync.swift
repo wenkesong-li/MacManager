@@ -5,7 +5,44 @@ import FinderSync
 final class MacManagerFinder: FIFinderSync {
     private var commands = [Int: String]()
     private var container = false
-    private let chinese = Locale.preferredLanguages.first?.hasPrefix("zh") == true
+
+    // Finder runs this extension separately. Read its current preference order
+    // for each new menu rather than caching the language for Finder's lifetime.
+    private static var labels: (browse: String, manage: String) {
+        let english = ("Open in File Browser", "Manage Actions…")
+        for identifier in Locale.preferredLanguages {
+            let parts = identifier.lowercased().split { $0 == "-" || $0 == "_" }
+            switch parts.first {
+            case "en": return english
+            case "zh":
+                let tags = parts.dropFirst().prefix { $0.count > 1 }
+                if tags.contains("hant") || (!tags.contains("hans") && tags.contains(where: { ["tw", "hk", "mo"].contains($0) })) {
+                    return ("在 Finder 增強工具中打開", "管理右鍵選單…")
+                }
+                return ("在访达增强中打开", "右键管理…")
+            case "de": return ("Im Dateibrowser öffnen", "Aktionen verwalten…")
+            case "es": return ("Abrir en el explorador de archivos", "Gestionar acciones…")
+            case "pt": return ("Abrir no navegador de arquivos", "Gerenciar ações…")
+            case "ko": return ("파일 브라우저에서 열기", "동작 관리…")
+            case "fr": return ("Ouvrir dans le navigateur de fichiers", "Gérer les actions…")
+            case "it": return ("Apri nel browser dei file", "Gestisci azioni…")
+            case "ja": return ("ファイルブラウザで開く", "アクションを管理…")
+            case "ru": return ("Открыть в файловом менеджере", "Управление действиями…")
+            case "tr": return ("Dosya tarayıcısında aç", "Eylemleri yönet…")
+            case "fa", "prs", "pes": return ("باز کردن در مرورگر فایل", "مدیریت کنش‌ها…")
+            case "nl": return ("Open in bestandsbrowser", "Beheer acties…")
+            case "sv": return ("Öppna i filbläddraren", "Hantera åtgärder…")
+            case "pl": return ("Otwórz w przeglądarce plików", "Zarządzaj czynnościami…")
+            case "ar": return ("فتح في متصفح الملفات", "إدارة الإجراءات…")
+            case "hi": return ("फ़ाइल ब्राउज़र में खोलें", "कार्रवाइयाँ प्रबंधित करें…")
+            case "th": return ("เปิดในหน้าต่างเลือกดูไฟล์", "จัดการการทำงาน…")
+            case "vi": return ("Mở trong trình duyệt tệp", "Quản lý tác vụ…")
+            case "id", "in": return ("Buka di penelusur file", "Kelola tindakan…")
+            default: continue
+            }
+        }
+        return english
+    }
 
     override init() {
         super.init()
@@ -36,7 +73,8 @@ final class MacManagerFinder: FIFinderSync {
             item.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
             actions.addItem(item)
         }
-        add("browse", chinese ? "在访达增强中打开" : "Open in File Browser", "rectangle.split.2x1")
+        let labels = Self.labels
+        add("browse", labels.browse, "rectangle.split.2x1")
         if let data = try? Data(contentsOf: FinderMenuMessage.configuration),
            let entries = try? JSONDecoder().decode([FinderMenuMessage.Action].self, from: data) {
             for create in [true, false] where !create || folder {
@@ -46,7 +84,7 @@ final class MacManagerFinder: FIFinderSync {
             }
         }
         actions.addItem(.separator())
-        add("manage", chinese ? "右键管理…" : "Manage Actions…", "gearshape")
+        add("manage", labels.manage, "gearshape")
         return menu
     }
 

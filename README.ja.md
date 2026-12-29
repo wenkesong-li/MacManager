@@ -1,18 +1,33 @@
 # Mac Manager
 
-[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · **日本語** · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
+<details>
+<summary>日本語 · Languages (21)</summary>
+
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · **日本語** · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Tiếng Việt](README.vi.md)
+
+</details>
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [配布版](https://github.com/wenkesong-li/MacManager/releases) · [中国語の図解ガイド](docs/USER_GUIDE.zh-CN.md)
 
 メニューバーから空き容量を確認し、ローカルサービスを起動できます。メインウインドウでは開発ツールのバージョンを比較したり、プロジェクトごとにビルド成果物を整理したりできます。
 
-![ディスクの空き容量と CPU、メモリの使用状況](assets/demo.png)
+![ディスクの空き容量と CPU、メモリの使用状況](assets/locales/ja.jpg)
 
 ## 最初の設定
+
+> このパッケージはローカル署名済みです。Apple の公証は受けていません。
 
 1. このガイドは 3.0.0 のソースに対応しています。バージョン、対応 CPU、署名の説明を確認し、**Mac Manager.app** を「アプリケーション」にドラッグします。
 2. メニューバーの [**M**](assets/menu_bar.png) をクリックするとシステムの状態とショートカット、ダブルクリックでメインウインドウ、右クリックでツール一覧が開きます。
 3. ツール一覧で項目を並べ替えたり非表示にしたりできます。設定で 3 種類のテーマとショートカットを選び、使う機能に必要な権限だけを許可してください。
+
+## 使いやすく設定する
+
+- M パネルのパレットでテーマと外観を選択できます。初期設定では Mac の優先言語を順番に確認します。設定画面で 21 言語から指定することもできます。一部の説明は英語で表示されます。
+- ディスクをクリックすると使用状況が開きます。CPU やメモリをクリックすると使用量順にプロセスが並びます。ホームで変更した名前は M パネルにも反映されます。
+- 過去 14 日間に 3 回以上開いたツールを最大 3 件提案します。右クリックで候補から除外できます。提案をオフにすると端末内の集計は消去され、固定したツールは残ります。
+
+<img src="assets/tray-theme.png" width="340" alt="使いやすく設定する">
 
 ## 目的別の操作
 

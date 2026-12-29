@@ -1,18 +1,33 @@
 # Mac Manager
 
-[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · **Español** · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
+<details>
+<summary>Español · Languages (21)</summary>
+
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · **Español** · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Tiếng Việt](README.vi.md)
+
+</details>
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Versiones](https://github.com/wenkesong-li/MacManager/releases) · [Guía en chino](docs/USER_GUIDE.zh-CN.md)
 
 Consulta el espacio libre o inicia un servicio desde la barra de menús. En la ventana principal puedes comparar versiones instaladas y organizar compilaciones por proyecto.
 
-![Espacio libre y uso de CPU y memoria](assets/demo.png)
+![Espacio libre y uso de CPU y memoria](assets/locales/es.jpg)
 
 ## Primeros pasos
+
+> El paquete tiene una firma local y no está notarizado por Apple.
 
 1. Esta guía corresponde al código 3.0.0. Revisa la versión, la arquitectura y las notas de firma antes de arrastrar **Mac Manager.app** a **Aplicaciones**.
 2. Haz clic en [**M**](assets/menu_bar.png) para ver el estado del sistema y los accesos favoritos. El doble clic abre la ventana principal y el clic derecho muestra las herramientas.
 3. En la biblioteca puedes reordenar u ocultar herramientas. En Ajustes, elige uno de los tres temas, configura atajos y concede solo los permisos necesarios.
+
+## Personaliza tu espacio
+
+- En el panel M, abre la paleta para elegir el tema y el aspecto claro, oscuro o del sistema. La app sigue el orden de idiomas del Mac. En Ajustes puedes elegir entre 21 idiomas. Algunos detalles se muestran en inglés.
+- Pulsa el disco para explorar el espacio o CPU y memoria para ordenar los procesos por consumo. El nombre que edites en Inicio también aparece en el panel M.
+- Inicio sugiere hasta tres herramientas que hayas abierto al menos tres veces en 14 días. Usa el botón secundario para quitar una sugerencia. Desactivarlas borra los recuentos locales y conserva los accesos fijados.
+
+<img src="assets/tray-theme.png" width="340" alt="Personaliza tu espacio">
 
 ## Dónde encontrar cada función
 

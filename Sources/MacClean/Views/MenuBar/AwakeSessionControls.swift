@@ -62,6 +62,7 @@ struct AwakeDial: View {
                         Text(value).font(.system(size: 19, weight: .bold, design: .rounded).monospacedDigit())
                             .lineLimit(1).minimumScaleFactor(0.65).frame(width: 108)
                         Text(title).font(.caption.weight(.medium)).foregroundStyle(Color.managerMuted)
+                            .lineLimit(1).minimumScaleFactor(0.76).frame(width: 108)
                     }
                 }
             }
@@ -125,7 +126,7 @@ struct AwakeDuration: View {
                         get: { min(1440, max(1, Int(draft) ?? 1)) }, set: { draft = String($0) }
                     ), in: 1...1440)
                     Spacer(minLength: 0)
-                    Button(L10n.tr("应用", "Apply"), action: apply)
+                    Button(L10n.tr("应用时长", "Apply"), action: apply)
                         .buttonStyle(ToolActionStyle(.primary, compact: true)).disabled(!valid)
                 }
                 Text(L10n.tr("请输入 1 至 1440 分钟", "Enter 1 to 1440 minutes"))
@@ -154,7 +155,9 @@ struct AwakeDuration: View {
 
     private func preset(_ minutes: Int) -> some View {
         let selected = awake.selectedMinutes == minutes
-        let title = KeepAwake.label(minutes)
+        let title = minutes == 0 ? KeepAwake.label(0) : Duration.seconds(minutes * 60).formatted(
+            .units(allowed: [.hours, .minutes], width: .abbreviated)
+                .locale(Locale(identifier: AppLanguage.current.localeIdentifier)))
         let tile = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Button { awake.chooseDuration(minutes) } label: {
             Group {
@@ -222,7 +225,7 @@ struct AwakeSetting: View {
             }.contentShape(Rectangle())
         }
         .toggleStyle(.switch).controlSize(.small)
-        .frame(minHeight: compact ? 28 : 31)
+        .frame(minHeight: compact ? 28 : 31).accessibilityLabel(title).help(title)
         .tint(Color.managerFill)
     }
 }

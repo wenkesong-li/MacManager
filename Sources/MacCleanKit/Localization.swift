@@ -1,3 +1,5 @@
+import AppKit
+import Combine
 import Foundation
 
 /// User-facing language for the Mac Manager interface.
@@ -19,6 +21,14 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     case zhHans = "zh-Hans"
     case zhHant = "zh-Hant"
     case en = "en"
+    case nl = "nl"
+    case sv = "sv"
+    case pl = "pl"
+    case ar = "ar"
+    case hi = "hi"
+    case th = "th"
+    case vi = "vi"
+    case indonesian = "id"
 
     public static let defaultsKey = "appLanguage"
     public static let fallback: AppLanguage = .en
@@ -55,26 +65,45 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
             "zh-Hans"
         case .zhHant:
             "zh-Hant"
-        case .en:
-            "en"
+        case .en, .nl, .sv, .pl, .ar, .hi, .th, .vi, .indonesian:
+            rawValue
         }
     }
 
     public var resolved: AppLanguage {
         switch self {
         case .system: Self.systemPreferred
-        case .de, .es, .ptBR, .fr, .it, .ja, .ko, .ru, .tr, .fa, .zhHans, .zhHant, .en: self
+        case .de, .es, .ptBR, .fr, .it, .ja, .ko, .ru, .tr, .fa, .zhHans, .zhHant, .en, .nl, .sv, .pl, .ar, .hi, .th, .vi, .indonesian: self
         }
     }
 
     public static var systemPreferred: AppLanguage {
-        let preferred = Locale.preferredLanguages.first ?? Locale.current.identifier
-        return preferredLanguage(for: preferred)
+        let languages = Locale.preferredLanguages
+        for identifier in languages {
+            if let match = supportedLanguage(for: identifier) { return match }
+        }
+        return languages.isEmpty ? preferredLanguage(for: Locale.current.identifier) : fallback
     }
 
     static func preferredLanguage(for identifier: String) -> AppLanguage {
-        let normalized = identifier.replacingOccurrences(of: "_", with: "-").lowercased()
-        switch normalized.split(separator: "-", maxSplits: 1).first {
+        supportedLanguage(for: identifier) ?? fallback
+    }
+
+    // An explicit English preference stops the search. An unsupported language
+    // must let the next preference win, even if English is our final fallback.
+    private static func supportedLanguage(for identifier: String) -> AppLanguage? {
+        let tags = identifier.lowercased().split { $0 == "-" || $0 == "_" }
+        switch tags.first {
+        case "en": return .en
+        case "nl": return .nl
+        case "sv": return .sv
+        case "pl": return .pl
+        case "ar": return .ar
+        case "hi": return .hi
+        case "th": return .th
+        case "vi": return .vi
+        case "id": return .indonesian
+        case "in": return .indonesian
         case "de": return .de
         case "es": return .es
         case "pt": return .ptBR
@@ -87,13 +116,12 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
         // Persian, including the Afghan (Dari) and macrolanguage codes.
         case "fa", "prs", "pes": return .fa
         case "zh":
-            // Traditional markers: Hant script, or Taiwan/Hong Kong/Macau regions.
-            if normalized.contains("hant") || normalized.contains("-tw")
-                || normalized.contains("-hk") || normalized.contains("-mo") {
-                return .zhHant
-            }
-            return .zhHans
-        default: return .en
+            // Script wins over region, e.g. zh-Hans-HK and zh-Hant-CN.
+            let subtags = tags.dropFirst().prefix { $0.count > 1 }
+            if subtags.contains("hans") { return .zhHans }
+            if subtags.contains("hant") { return .zhHant }
+            return subtags.contains { ["tw", "hk", "mo"].contains($0) } ? .zhHant : .zhHans
+        default: return nil
         }
     }
 
@@ -116,12 +144,20 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
         case .zhHans: "简体中文"
         case .zhHant: "繁體中文"
         case .en: "English"
+        case .nl: "Nederlands"
+        case .sv: "Svenska"
+        case .pl: "Polski"
+        case .ar: "العربية"
+        case .hi: "हिन्दी"
+        case .th: "ไทย"
+        case .vi: "Tiếng Việt"
+        case .indonesian: "Bahasa Indonesia"
         }
     }
 
-    /// Persian is written right to left, so its interface is mirrored.
+    /// Mirror the workspace for languages written right to left.
     public var isRightToLeft: Bool {
-        resolved == .fa
+        [.ar, .fa].contains(resolved)
     }
 
     public static var current: AppLanguage {
@@ -146,9 +182,46 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     /// command-line tools keep the English fallback, while the shipped apps call
     /// this on launch to follow the user's system language by default.
     public static func registerDefault(_ language: AppLanguage) {
-        guard SharedAppState.defaults.string(forKey: defaultsKey) == nil,
-              UserDefaults.standard.string(forKey: defaultsKey) == nil else { return }
-        current = language
+        if let raw = SharedAppState.defaults.string(forKey: defaultsKey), AppLanguage(rawValue: raw) != nil {
+            return
+        }
+        // Migrate a choice saved before the menu helper shared preferences.
+        current = UserDefaults.standard.string(forKey: defaultsKey).flatMap(AppLanguage.init(rawValue:)) ?? language
+    }
+}
+
+/// SwiftUI needs the resolved language as its identity. The stored "system"
+/// choice itself never changes when macOS updates its preferred languages.
+@MainActor
+package final class InterfaceLanguage: NSObject, ObservableObject {
+    package static let shared = InterfaceLanguage()
+    private static let changed = Notification.Name(SharedAppState.suiteName + ".languageChanged")
+    @Published package private(set) var resolved = AppLanguage.current.resolved
+
+    private override init() {
+        super.init()
+        let center = NotificationCenter.default
+        for name in [NSLocale.currentLocaleDidChangeNotification, NSApplication.didBecomeActiveNotification] {
+            center.addObserver(self, selector: #selector(reload(_:)), name: name, object: nil)
+        }
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(reload(_:)),
+            name: Self.changed, object: nil, suspensionBehavior: .deliverImmediately)
+    }
+
+    package func select(_ choice: AppLanguage) {
+        AppLanguage.current = choice
+        refresh()
+        DistributedNotificationCenter.default().postNotificationName(
+            Self.changed, object: nil, userInfo: nil, deliverImmediately: true)
+    }
+
+    @objc private nonisolated func reload(_ notification: Notification) {
+        Task { @MainActor in self.refresh() }
+    }
+
+    private func refresh() {
+        let value = AppLanguage.current.resolved
+        if value != resolved { resolved = value }
     }
 }
 
@@ -158,15 +231,17 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
 /// hard-coded. A full `.strings` migration would require touching almost every
 /// call site and packaging resource bundles for the custom app builder. This
 /// helper keeps the current no-resource build flow while still allowing instant
-/// Chinese/English/Russian/German switching at runtime.
+/// switching between supported languages at runtime.
 public enum L10n {
     /// Keeps newly added strings usable until a translation is supplied.
     /// Existing localized strings use the three-argument overload below.
     public static func tr(_ zhHans: String, _ english: @autoclosure () -> String) -> String {
-        switch AppLanguage.current.resolved {
+        let language = AppLanguage.current.resolved
+        if let text = WorkspaceTranslations.lookup(zhHans, language: language) { return text }
+        return switch language {
         case .zhHans: zhHans
         case .zhHant: traditionalChineseFallbacks[zhHans] ?? zhHans
-        case .system, .en: english()
+        case .system, .en, .nl, .sv, .pl, .ar, .hi, .th, .vi, .indonesian: english()
         case .de: germanFallbacks[zhHans] ?? english()
         case .es: spanishFallbacks[zhHans] ?? english()
         case .ptBR: brazilianPortugueseFallbacks[zhHans] ?? english()
@@ -185,8 +260,10 @@ public enum L10n {
         _ english: @autoclosure () -> String,
         _ russian: @autoclosure () -> String
     ) -> String {
-        switch AppLanguage.current.resolved {
-        case .system, .en: english()
+        let language = AppLanguage.current.resolved
+        if let text = WorkspaceTranslations.lookup(zhHans, language: language) { return text }
+        return switch language {
+        case .system, .en, .nl, .sv, .pl, .ar, .hi, .th, .vi, .indonesian: english()
         case .de: germanFallbacks[zhHans] ?? english()
         case .es: spanishFallbacks[zhHans] ?? english()
         case .ptBR: brazilianPortugueseFallbacks[zhHans] ?? english()
@@ -203,8 +280,10 @@ public enum L10n {
     }
 
     public static func tr(_ zhHans: String) -> String {
-        switch AppLanguage.current.resolved {
-        case .system, .en:
+        let language = AppLanguage.current.resolved
+        if let text = WorkspaceTranslations.lookup(zhHans, language: language) { return text }
+        return switch language {
+        case .system, .en, .nl, .sv, .pl, .ar, .hi, .th, .vi, .indonesian:
             englishFallbacks[zhHans] ?? zhHans
         case .de:
             germanFallbacks[zhHans] ?? englishFallbacks[zhHans] ?? zhHans

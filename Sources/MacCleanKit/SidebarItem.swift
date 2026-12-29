@@ -138,65 +138,65 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
 
     private var definition: Definition {
         switch self {
-        case .smartScan: Definition("smart-scan", "sparkle.magnifyingglass", .main,
+        case .smartScan: Definition("smart-scan", "macwindow", .main,
             "首页 总览 CPU 内存 磁盘 电池 状态 home overview system memory")
-        case .systemJunk: Definition("system-junk", "trash.circle", .cleanup,
+        case .systemJunk: Definition("system-junk", "sparkles", .cleanup,
             "系统缓存 日志 清理垃圾 cache logs cleanup")
-        case .mailAttachments: Definition("mail-attachments", "paperclip.circle", .cleanup,
+        case .mailAttachments: Definition("mail-attachments", "paperclip", .cleanup,
             "邮件 下载附件 mail attachments")
         case .trashBins: Definition("trash-bins", "trash", .cleanup,
             "垃圾桶 清空 trash bin")
         case .malwareRemoval: Definition("malware", "shield.lefthalf.filled", .protection,
             "安全扫描 病毒 木马 malware security")
-        case .privacy: Definition("privacy", "hand.raised.fill", .protection,
+        case .privacy: Definition("privacy", "hand.raised", .protection,
             "历史记录 浏览器 隐私数据 privacy cookies")
         case .wifiNetworks: Definition("wifi-networks", "wifi", .protection,
             "无线网络 热点 WiFi wifi")
         case .appPermissions: Definition("app-permissions", "lock.shield", .protection,
             "系统授权 完全磁盘访问权限 录屏权限 permission privacy")
-        case .optimization: Definition("optimization", "gauge.with.dots.needle.67percent", .performance,
+        case .optimization: Definition("optimization", "waveform.path.ecg", .performance,
             "进程 默认应用 登录项 启动项 CPU memory processes login items")
         case .maintenance: Definition("maintenance", "wrench.and.screwdriver", .performance,
             "维护任务 DNS maintenance")
-        case .uninstaller: Definition("uninstaller", "xmark.app", .applications,
+        case .uninstaller: Definition("uninstaller", "square.grid.2x2", .applications,
             "移除应用 卸载 清除残留 remove uninstall")
         case .extensions: Definition("extensions", "puzzlepiece.extension", .applications,
             "扩展管理 拓展管理 系统拓展 偏好设置面板 插件 Internet plug-ins preference panes")
-        case .updater: Definition("updater", "arrow.triangle.2.circlepath", .applications,
+        case .updater: Definition("updater", "arrow.down.app", .applications,
             "升级 软件更新 应用内更新 update upgrade")
-        case .spaceLens: Definition("space-lens", "chart.pie", .files,
+        case .spaceLens: Definition("space-lens", "internaldrive", .files,
             "空间分析 存储分析 磁盘占用 目录 大小 disk treemap storage")
-        case .largeOldFiles: Definition("large-old-files", "doc.richtext", .files,
+        case .largeOldFiles: Definition("large-old-files", "doc.text.magnifyingglass", .files,
             "大文件 旧文件 下载文件 downloads large files")
-        case .duplicates: Definition("duplicates", "plus.square.on.square", .files,
+        case .duplicates: Definition("duplicates", "square.on.square", .files,
             "去重 重复照片 相同文件 duplicates")
         case .shredder: Definition("shredder", "scissors", .files,
             "彻底删除 安全擦除 shred erase")
-        case .browserExtensions: Definition("browser-extensions", "puzzlepiece", .applications,
+        case .browserExtensions: Definition("browser-extensions", "globe", .applications,
             "扩展管理 拓展管理 浏览器拓展 浏览器插件 Safari Chrome Firefox Edge")
-        case .diskHogs: Definition("disk-hogs", "chevron.left.forwardslash.chevron.right", .main,
+        case .diskHogs: Definition("disk-hogs", "terminal", .main,
             "开发者数据管理 开发者磁盘占用 开发工具 安装包 安装程序 工具链 缓存 版本 SDK Xcode Docker Homebrew Node Node.js MySQL Redis Nginx Python Go JDK Java Maven PostgreSQL 运行环境 developer data disk hogs")
         case .projectJunk: Definition("project-junk", "shippingbox", .main,
             "项目编译 缓存 node_modules build project")
-        case .cleanHistory: Definition("clean-history", "arrow.uturn.backward.circle", .cleanup,
+        case .cleanHistory: Definition("clean-history", "clock.arrow.circlepath", .cleanup,
             "恢复 撤销 还原 restore undo history")
-        case .unusedApps: Definition("unused-apps", "app.badge.checkmark", .applications,
+        case .unusedApps: Definition("unused-apps", "app.dashed", .applications,
             "闲置应用 unused apps")
-        case .skills: Definition("skills", "sparkles.rectangle.stack.fill", .main,
+        case .skills: Definition("skills", "sparkles.rectangle.stack", .main,
             "Skill管理 技能 技能管理 本机技能 社区推荐")
-        case .aiBuilds: Definition("ai-builds", "shippingbox.fill", .main,
+        case .aiBuilds: Definition("ai-builds", "cpu", .main,
             "全量扫描 AI缓存 项目缓存 AI缓存与构建 AI编译 AI 编译 AI构建 AI 构建 缓存清理 构建产物 编译产物 旧版本 旧包 Codex Claude Cursor DerivedData SwiftPM build artifacts")
-        case .devControl: Definition("dev-control", "switch.2", .main,
+        case .devControl: Definition("dev-control", "server.rack", .main,
             "软件自启动 开机自启 登录启动 快捷启动 运行服务 环境管理 服务管理 FlyEnv launch apps services MinIO Nacos Redis MySQL Nginx 管理服务 重启")
         case .menuBar: Definition("menu-bar", "menubar.rectangle", .utilities,
             "任务栏管理 菜单栏管理 聚合浮窗 图标搜索 Dock 状态栏 快捷键 taskbar shortcuts")
-        case .awake: Definition("keep-awake", "cup.and.saucer.fill", .utilities,
+        case .awake: Definition("keep-awake", "cup.and.saucer", .utilities,
             "合盖 盒盖 息屏 锁屏 后台运行 防睡眠 常亮 防休眠 咖啡因 lid sleep caffeine caffeinated keep awake")
         case .captures: Definition("captures", "camera.viewfinder", .utilities,
             "屏幕快照 截屏 截图管理 屏幕录制 GIF 录屏 screenshot recording OCR 马赛克 标注 翻译 贴图 取色 配色 识别文字 translate pin capture")
         case .clips: Definition("clips", "doc.on.clipboard", .utilities,
             "剪切板 复制 粘贴 clipboard paste")
-        case .archives: Definition("archives", "archivebox.fill", .utilities,
+        case .archives: Definition("archives", "doc.zipper", .utilities,
             "压缩 解压 zip rar tar 7z")
         case .fileBrowser: Definition("file-browser", "rectangle.split.2x1", .utilities,
             "访达 文件管理 双栏 四栏 标签页 finder qspace file browser")

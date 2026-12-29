@@ -6,6 +6,8 @@ import MacCleanKit
 @main
 enum MacManagerApp {
     @MainActor static func main() {
+        AppLanguage.registerDefault(.system)
+        AppearanceManager.importTraySelection(applyNow: false)
         if #available(macOS 15, *) {
             ManagedLaunchApp.main()
         } else {
@@ -33,16 +35,15 @@ private struct MainScene: Scene {
     @Environment(\.openWindow) private var openWindow
     @State private var appState = AppState()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
-    @AppStorage(AppLanguage.defaultsKey, store: SharedAppState.defaults) private var appLanguageRaw = AppLanguage.system.rawValue
+    @ObservedObject private var interfaceLanguage = InterfaceLanguage.shared
     @State private var showOnboarding = false
 
     init() {
         Self.importPreferences()
-        AppLanguage.registerDefault(.system)
     }
 
     private var appLanguage: AppLanguage {
-        AppLanguage(rawValue: appLanguageRaw) ?? .fallback
+        interfaceLanguage.resolved
     }
 
     var body: some Scene {

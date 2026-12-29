@@ -4,6 +4,7 @@ import ServiceManagement
 import SwiftUI
 
 struct AwakePopover: View {
+    @ObservedObject private var language = InterfaceLanguage.shared
     let maxHeight: CGFloat
     @Bindable private var awake = KeepAwake.shared
     private let login = LaunchAtLoginManager.shared
@@ -16,6 +17,13 @@ struct AwakePopover: View {
     @State private var contentHeight: CGFloat = 354
 
     var body: some View {
+        let locale = language.resolved
+        panelContent
+            .environment(\.locale, Locale(identifier: locale.localeIdentifier))
+            .environment(\.layoutDirection, locale.isRightToLeft ? .rightToLeft : .leftToRight)
+    }
+
+    @ViewBuilder private var panelContent: some View {
         // A single hierarchy keeps text-field focus and shortcut recording
         // intact when warnings or disclosures change the panel's height.
         let available = max(100, min(530, maxHeight - 166))
@@ -37,7 +45,7 @@ struct AwakePopover: View {
                     Label(L10n.tr("保持唤醒设置", "Keep Awake settings"), systemImage: "slider.horizontal.3")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
-                Spacer()
+                Spacer(minLength: 0)
                 Button(L10n.tr("关闭", "Close")) { awake.closePopover() }
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
             }.padding(.horizontal, 3)
@@ -99,8 +107,8 @@ struct AwakePopover: View {
             HStack {
                 Label(title, systemImage: icon).font(.callout.weight(.semibold))
                 Spacer()
-                Image(systemName: "chevron.right").font(.caption.bold())
-                    .rotationEffect(.degrees(expanded.wrappedValue ? 90 : 0))
+                Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.forward")
+                    .font(.caption.bold()).accessibilityHidden(true)
                     .animation(reduceMotion || !effects ? nil : .easeOut(duration: 0.19), value: expanded.wrappedValue)
             }
             .padding(.horizontal, 7).frame(minHeight: 28)
@@ -108,6 +116,7 @@ struct AwakePopover: View {
         }
         .buttonStyle(.plain)
         .modifier(ToolFeedback(radius: 7))
+        .help(title).accessibilityLabel(title)
         .accessibilityValue(expanded.wrappedValue ? L10n.tr("展开", "Expanded") : L10n.tr("收起", "Collapsed"))
     }
 
@@ -158,14 +167,17 @@ struct AwakePopover: View {
         return VStack(alignment: .leading, spacing: 4) {
             Button { editingKey.toggle() } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "keyboard").frame(width: 20)
+                    Image(systemName: "keyboard").frame(width: 20).accessibilityHidden(true)
                         .foregroundStyle(key != nil ? Color.managerAccent : .managerMuted)
                     Text(L10n.tr("键盘快捷键", "Keyboard shortcut"))
                     Spacer()
                     Text(key ?? L10n.tr("设置", "Set")).foregroundStyle(.secondary)
-                    Image(systemName: editingKey ? "chevron.down" : "chevron.right").font(.caption)
+                    Image(systemName: editingKey ? "chevron.down" : "chevron.forward").font(.caption).accessibilityHidden(true)
                 }.font(.callout).frame(minHeight: 28).contentShape(Rectangle())
             }.buttonStyle(.plain)
+            .help(L10n.tr("键盘快捷键", "Keyboard shortcut"))
+            .accessibilityLabel(L10n.tr("键盘快捷键", "Keyboard shortcut"))
+            .accessibilityValue(key ?? L10n.tr("设置", "Set"))
             if editingKey {
                 ShortcutRecorder(value: shortcuts.preference(.awake).binding, onChange: { shortcuts.assign($0, to: .awake) },
                                  onRecording: { shortcuts.record(.awake, active: $0) }).padding(.leading, 29)

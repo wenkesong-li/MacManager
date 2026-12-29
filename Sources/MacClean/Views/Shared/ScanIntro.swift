@@ -2,21 +2,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import MacCleanKit
 
-struct ToolGlyph: View {
-    let item: SidebarItem
-    let size: CGFloat
-
-    var body: some View {
-        Image(systemName: item.toolSymbol)
-            .font(.system(size: size * 0.53, weight: .semibold))
-            .symbolRenderingMode(.monochrome)
-            .foregroundStyle(item.toolTint)
-            .frame(width: size, height: size)
-            .background(item.toolTint.opacity(0.105), in: RoundedRectangle(cornerRadius: size * 0.25))
-            .accessibilityHidden(true)
-    }
-}
-
 struct ScanIntro: View {
     @Environment(AppState.self) private var state
     let title: String

@@ -1,36 +1,7 @@
 import AppKit
 import MacCleanKit
 
-/// Light/Dark/System override for the whole app, stored in UserDefaults
-/// under `AppearanceManager.defaultsKey`. `.system` clears the override so
-/// the app follows the OS appearance again.
-///
-/// The standalone status helper receives the resolved preference keys
-/// and follows the same choice, including system changes.
-public enum AppearanceMode: String, CaseIterable, Identifiable {
-    case system
-    case light
-    case dark
-
-    public var id: String { rawValue }
-
-    public var label: String {
-        switch self {
-        case .system: L10n.tr("跟随系统", "System", "Системная")
-        case .light: L10n.tr("浅色", "Light", "Светлая")
-        case .dark: L10n.tr("深色", "Dark", "Тёмная")
-        }
-    }
-
-    /// nil means "follow the system" (clears `NSApp.appearance`).
-    public var nsAppearance: NSAppearance? {
-        switch self {
-        case .system: nil
-        case .light: NSAppearance(named: .aqua)
-        case .dark: NSAppearance(named: .darkAqua)
-        }
-    }
-}
+public typealias AppearanceMode = WorkspaceAppearance
 
 /// Applies the stored mode at launch and on picker changes. @MainActor
 /// because `NSApp.appearance` is main-thread state; both call sites
@@ -49,7 +20,22 @@ public enum AppearanceManager {
     }
 
     public static func applyStored() {
+        importTraySelection()
         apply(storedMode)
+    }
+
+    /// The monitor can remain open after the main process quits. Adopt a
+    /// pending choice before the first window publishes its own defaults.
+    static func importTraySelection(applyNow: Bool = true) {
+        let shared = SharedAppState.defaults
+        guard let choice = shared.dictionary(forKey: ManagerTheme.pendingTrayChoice),
+              let palette = choice[ManagerTheme.key] as? String, let theme = ManagerTheme(rawValue: palette),
+              let raw = choice[defaultsKey] as? String, let mode = AppearanceMode(rawValue: raw) else { return }
+        shared.removeObject(forKey: ManagerTheme.pendingTrayChoice)
+        UserDefaults.standard.set(palette, forKey: ManagerTheme.key)
+        UserDefaults.standard.set(raw, forKey: defaultsKey)
+        ManagerTheme.activate(theme)
+        if applyNow { apply(mode) }
     }
 
     public static func apply(_ mode: AppearanceMode) {

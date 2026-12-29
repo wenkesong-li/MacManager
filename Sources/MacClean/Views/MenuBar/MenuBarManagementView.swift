@@ -238,7 +238,7 @@ struct MenuBarManagementView: View {
                     Label(L10n.tr("编辑快捷功能", "Edit quick tools"), systemImage: "square.grid.2x2")
                     Spacer(minLength: 5)
                     Text("\(MenuQuickTools.items(shortcutsValue).count)").monospacedDigit()
-                    Image(systemName: "chevron.right").font(.caption)
+                    Image(systemName: "chevron.forward").font(.caption).accessibilityHidden(true)
                 }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
         }

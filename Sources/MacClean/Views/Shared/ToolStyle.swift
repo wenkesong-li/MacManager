@@ -10,33 +10,10 @@ extension Color {
 }
 
 extension SidebarItem {
-    var toolSymbol: String {
-        switch self {
-        case .smartScan: "desktopcomputer"
-        case .systemJunk: "sparkles"
-        case .diskHogs: "terminal"
-        case .uninstaller: "square.grid.2x2"
-        case .privacy: "lock.shield"
-        case .optimization: "waveform.path.ecg"
-        case .captures: "viewfinder"
-        case .archives: "doc.zipper"
-        case .finderActions: "cursorarrow.click.2"
-        case .menuBar: "menubar.rectangle"
-        case .spaceLens: "internaldrive"
-        default: icon
-        }
-    }
+    var toolSymbol: String { icon }
 
     var toolTint: Color {
-        switch sidebarParent {
-        case .systemJunk, .smartScan, .spaceLens, .clips: .managerAccent
-        case .diskHogs, .uninstaller, .fileBrowser, .captures:
-            Color(light: Color(red: 0, green: 0.398, blue: 0.55), dark: .cyan)
-        case .awake, .archives, .optimization:
-            Color(light: Color(red: 0.67, green: 0.23, blue: 0.35), dark: .pink)
-        default: Color(light: Color(red: 0.38, green: 0.29, blue: 0.65),
-                       dark: Color(red: 0.79, green: 0.70, blue: 1.0))
-        }
+        Color(light: symbolColor(dark: false), dark: symbolColor(dark: true))
     }
 }
 
@@ -47,17 +24,7 @@ struct ToolHeader: View {
     var body: some View {
         HStack(spacing: 11) {
             ViewThatFits(in: .horizontal) {
-                Image(systemName: item.toolSymbol)
-                    .symbolRenderingMode(.hierarchical)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(item.toolTint)
-                    .frame(width: 38, height: 38)
-                    .background {
-                        let tile = RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        tile.fill(item.toolTint.opacity(0.105).gradient)
-                            .overlay(tile.strokeBorder(item.toolTint.opacity(0.19)))
-                    }
-                    .accessibilityHidden(true)
+                ToolGlyph(item: item, size: 38)
                 EmptyView()
             }.layoutPriority(-1)
             heading

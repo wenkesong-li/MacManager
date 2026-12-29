@@ -12,6 +12,7 @@ struct ClipSkipButton: View {
                   systemImage: history.skippingNext ? "eye.slash.fill" : "forward.end.fill")
         }
         .buttonStyle(ToolActionStyle(history.skippingNext ? .primary : .secondary, compact: true))
+        .accessibilityAddTraits(history.skippingNext ? .isSelected : [])
         .help(L10n.tr("跳过下一次系统剪贴板变化，随后自动恢复记录。", "Skip the next clipboard change, then automatically resume recording."))
     }
 }
@@ -94,7 +95,8 @@ struct ClipIgnoredApps: View {
                             Spacer()
                             Button(L10n.tr("移除", "Remove")) { history.setIgnored(false, id: app.id) }
                                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
-                                .accessibilityLabel(L10n.tr("移除 \(app.name)", "Remove \(app.name)"))
+                                .accessibilityLabel(L10n.tr("移除", "Remove"))
+                                .accessibilityValue(app.name)
                         }
                         .padding(.vertical, 10)
                         if app.id != history.ignoredApps.last?.id { Divider() }

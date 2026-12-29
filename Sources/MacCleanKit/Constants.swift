@@ -238,6 +238,14 @@ public enum MCConstants {
         "it.lproj", "it-IT.lproj", "it_IT.lproj", "it-CH.lproj", "it_CH.lproj", "Italian.lproj",
         "ja.lproj", "ja-JP.lproj", "ja_JP.lproj", "Japanese.lproj",
         "tr.lproj", "tr-TR.lproj", "tr_TR.lproj", "Turkish.lproj",
+        "nl.lproj", "nl-NL.lproj", "nl_NL.lproj", "Dutch.lproj",
+        "sv.lproj", "sv-SE.lproj", "sv_SE.lproj", "Swedish.lproj",
+        "pl.lproj", "pl-PL.lproj", "pl_PL.lproj", "Polish.lproj",
+        "ar.lproj", "ar-SA.lproj", "ar_SA.lproj", "Arabic.lproj",
+        "hi.lproj", "hi-IN.lproj", "hi_IN.lproj", "Hindi.lproj",
+        "th.lproj", "th-TH.lproj", "th_TH.lproj", "Thai.lproj",
+        "vi.lproj", "vi-VN.lproj", "vi_VN.lproj", "Vietnamese.lproj",
+        "id.lproj", "id-ID.lproj", "id_ID.lproj", "Indonesian.lproj",
         "fa.lproj", "fa-IR.lproj", "fa_IR.lproj", "fa-AF.lproj", "fa_AF.lproj", "Persian.lproj",
     ]
 

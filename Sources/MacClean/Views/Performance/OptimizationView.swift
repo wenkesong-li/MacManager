@@ -2,6 +2,8 @@ import SwiftUI
 import MacCleanKit
 
 struct OptimizationView: View {
+    @Environment(AppState.self) private var state
+    @State private var resourceSort: ResourceHogsPolicy.SortKey = .cpu
     @State private var loginItems: [AutoStartItem] = []
     @State private var launchAgents: [AutoStartItem] = []
     @State private var launchDaemons: [AutoStartItem] = []
@@ -42,7 +44,7 @@ struct OptimizationView: View {
 
             Group {
                 if selectedTab == 0 {
-                    ResourceHogsView()
+                    ResourceHogsView(sortBy: $resourceSort)
                 } else if selectedTab == 4 {
                     FileHandlerView()
                 } else if isLoading {
@@ -75,6 +77,12 @@ struct OptimizationView: View {
             Button("OK") { showAlert = false }
         }
         .task { refresh() }
+        .onChange(of: state.requestedResourceSort, initial: true) { _, requested in
+            guard let requested else { return }
+            selectedTab = 0
+            resourceSort = requested
+            state.requestedResourceSort = nil
+        }
         .onChange(of: selectedTab) { _, _ in search = "" }
     }
 

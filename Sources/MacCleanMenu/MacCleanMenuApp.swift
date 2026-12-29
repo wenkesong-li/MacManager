@@ -141,10 +141,10 @@ private enum MonitorActions {
 
 private struct MenuDashboard: View {
     private let model = MenuStatsModel.shared
-    @AppStorage(AppLanguage.defaultsKey, store: SharedAppState.defaults) private var language = AppLanguage.system.rawValue
+    @ObservedObject private var interfaceLanguage = InterfaceLanguage.shared
 
     var body: some View {
-        let language = AppLanguage(rawValue: language) ?? .fallback
+        let language = interfaceLanguage.resolved
         MenuContentView(
             stats: model.stats,
             networkSpeed: model.networkSpeed,

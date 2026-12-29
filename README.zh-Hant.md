@@ -1,18 +1,33 @@
 # Mac Manager
 
-[简体中文](README.md) · [English](README.en.md) · **繁體中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
+<details>
+<summary>繁體中文 · Languages (21)</summary>
+
+[简体中文](README.md) · [English](README.en.md) · **繁體中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Tiếng Việt](README.vi.md)
+
+</details>
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [版本下載](https://github.com/wenkesong-li/MacManager/releases) · [簡體中文圖解指南](docs/USER_GUIDE.zh-CN.md)
 
 從選單列就能查看剩餘空間、啟動本機服務。開啟主視窗後，可比較已安裝的工具版本、按專案整理建置檔案，或替螢幕截圖加上標註。
 
-![總覽中的可用空間、CPU 和記憶體用量](assets/demo.png)
+![總覽中的可用空間、CPU 和記憶體用量](assets/locales/zh-Hant.jpg)
 
 ## 首次使用
+
+> 此套件採本機簽署，未經 Apple 公證。
 
 1. 本指南對應 3.0.0 原始碼。請先核對版本、處理器架構和簽署說明，再將 **Mac Manager.app** 拖到「應用程式」。
 2. 按一下選單列的 [**M**](assets/menu_bar.png) 查看系統狀態與常用捷徑。按兩下可開啟主視窗，按右鍵則會顯示工具選單。
 3. 在「工具目錄」拖移或隱藏項目。「設定」提供三種主題和自訂快速鍵，請依實際需求授予權限。
+
+## 自訂工作區
+
+- 在 M 面板點調色盤，選擇主題與淺色、深色或系統外觀。預設依 Mac 的偏好語言順序比對，可在設定中指定 21 種介面語言之一。部分說明仍以英文或原文顯示。
+- 點磁碟查看空間分布，點 CPU 或記憶體依用量排列程序。首頁暱稱也會顯示在 M 面板。
+- 最近 14 天開啟至少 3 次的工具，最多推薦 3 項。按右鍵可移除並停止推薦。關閉自動推薦會清除本機計數，保留固定項目。
+
+<img src="assets/tray-theme.png" width="340" alt="自訂工作區">
 
 ## 常用功能在哪裡
 

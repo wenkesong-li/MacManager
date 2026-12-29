@@ -1,18 +1,33 @@
 # Mac Manager
 
-[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · **Italiano** · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
+<details>
+<summary>Italiano · Languages (21)</summary>
+
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · **Italiano** · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Svenska](README.sv.md) · [ไทย](README.th.md) · [Tiếng Việt](README.vi.md)
+
+</details>
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Versioni](https://github.com/wenkesong-li/MacManager/releases) · [Guida in cinese](docs/USER_GUIDE.zh-CN.md)
 
 Controlla lo spazio libero o avvia un servizio dalla barra dei menu. Nella finestra principale puoi confrontare le versioni installate e organizzare le build per progetto.
 
-![Spazio libero e utilizzo di CPU e memoria](assets/demo.png)
+![Spazio libero e utilizzo di CPU e memoria](assets/locales/it.jpg)
 
 ## Primo avvio
+
+> Il pacchetto ha una firma locale e non è stato autenticato da Apple.
 
 1. La guida descrive i sorgenti 3.0.0. Verifica versione, architettura e note sulla firma prima di trascinare **Mac Manager.app** in **Applicazioni**.
 2. Fai clic su [**M**](assets/menu_bar.png) per vedere lo stato del sistema e i comandi preferiti. Il doppio clic apre la finestra principale, il clic destro mostra gli strumenti.
 3. Nella libreria puoi riordinare o nascondere gli strumenti. In Impostazioni scegli uno dei tre temi, configura le scorciatoie e concedi solo i permessi necessari.
+
+## Personalizza lo spazio di lavoro
+
+- Apri la tavolozza nel pannello M per scegliere tema e aspetto chiaro, scuro o di sistema. L’app segue le lingue preferite del Mac. Nelle impostazioni puoi scegliere fra 21 lingue. Alcuni dettagli rimangono in inglese.
+- Fai clic sul disco per esplorare lo spazio, oppure su CPU e memoria per ordinare i processi. Il nome modificato nella schermata iniziale appare anche nel pannello M.
+- La schermata iniziale suggerisce fino a tre strumenti aperti almeno tre volte in 14 giorni. Il clic destro rimuove un suggerimento. Disattivando i suggerimenti cancelli i conteggi locali e conservi gli strumenti fissati.
+
+<img src="assets/tray-theme.png" width="340" alt="Personalizza lo spazio di lavoro">
 
 ## Dove trovare gli strumenti
 

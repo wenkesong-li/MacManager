@@ -3,6 +3,7 @@ import MacCleanKit
 import SwiftUI
 
 struct DeveloperPopover: View {
+    @ObservedObject private var language = InterfaceLanguage.shared
     static let width: CGFloat = 356
     let maxHeight: CGFloat
     private let control = DeveloperControl.shared
@@ -19,6 +20,13 @@ struct DeveloperPopover: View {
     }
 
     var body: some View {
+        let locale = language.resolved
+        panelContent
+            .environment(\.locale, Locale(identifier: locale.localeIdentifier))
+            .environment(\.layoutDirection, locale.isRightToLeft ? .rightToLeft : .leftToRight)
+    }
+
+    @ViewBuilder private var panelContent: some View {
         let rows = control.runtimes.map { ($0, control.control(for: $0)) }
         let available = max(80, maxHeight - 128)
         VStack(spacing: 0) {
@@ -43,15 +51,16 @@ struct DeveloperPopover: View {
 
     private func header(running: Int) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: "terminal.fill")
+            Image(systemName: "terminal.fill").accessibilityHidden(true)
                 .font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
                 .frame(width: 37, height: 37)
                 .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.tr("环境控制", "Services")).font(.system(size: 16, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.77)
                 HStack(spacing: 4) {
                     Circle().fill(running > 0 ? DeveloperPalette.aqua : Color.secondary).frame(width: 6, height: 6)
-                    Text(L10n.tr("\(running) 个运行中", "\(running) running"))
+                    Text(L10n.tr("运行中", "Running") + " · " + String(running))
                         .font(.system(size: 11).monospacedDigit()).foregroundStyle(Color.managerMuted)
                 }
             }
@@ -70,7 +79,7 @@ struct DeveloperPopover: View {
             }
             .modifier(ToolFeedback(radius: 8, tint: ink))
             .accessibilityLabel(L10n.tr("服务控制与退出", "Service controls and quit"))
-            .help(L10n.tr("服务控制、隐藏图标或退出", "Manage services, hide icon or quit"))
+            .help(L10n.tr("服务控制与退出", "Service controls and quit"))
         }
         .font(.system(size: 15, weight: .medium)).buttonStyle(.plain)
         .padding(.leading, 19).padding(.trailing, 13).frame(height: 68)
@@ -86,6 +95,7 @@ struct DeveloperPopover: View {
                         Image(systemName: "xmark.circle.fill")
                     }
                     .buttonStyle(.plain).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
+                    .help(L10n.tr("关闭提示", "Dismiss"))
                 }.padding(10)
             }
             if rows.isEmpty {
@@ -125,10 +135,10 @@ struct DeveloperPopover: View {
                         .frame(width: 34, height: 34)
                         .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(item.name).font(.system(size: 14, weight: .semibold)).layoutPriority(1)
+                        Text(verbatim: item.name).font(.system(size: 14, weight: .semibold)).layoutPriority(1)
                         Text([item.version.map { $0.hasPrefix("RELEASE.") ? String($0.dropFirst(8).prefix(10)) : $0 }, state.status]
                             .compactMap { $0 }.joined(separator: "  ·  "))
-                            .font(.caption.monospacedDigit())
+                            .font(.caption.monospacedDigit()).minimumScaleFactor(0.8)
                             .foregroundStyle(state.running ? DeveloperPalette.aqua : Color.managerMuted)
                     }
                     Spacer(minLength: 0)
@@ -145,6 +155,7 @@ struct DeveloperPopover: View {
                 menu.perform(.service(item.id, action))
             }))
             .toggleStyle(ServiceSwitchStyle())
+            .accessibilityHint(state.reason ?? (action.title + " " + item.name))
             .disabled(locked || !state.allows(action))
             .help(state.reason ?? (action.title + " " + item.name))
         }
@@ -167,6 +178,7 @@ struct DeveloperPopover: View {
             }.modifier(ToolFeedback(radius: 8, tint: ink))
         }
         .font(.system(size: 13, weight: .medium)).buttonStyle(.plain)
+        .lineLimit(2).minimumScaleFactor(0.82).multilineTextAlignment(.leading)
         .padding(.horizontal, 12).frame(height: 48)
     }
 }

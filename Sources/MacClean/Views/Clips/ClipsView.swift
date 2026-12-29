@@ -45,6 +45,7 @@ struct ClipsView: View {
                           systemImage: "rectangle.on.rectangle")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .accessibilityLabel(L10n.tr("打开剪贴板快捷面板", "Open clipboard panel"))
                 .help(ShortcutCenter.shared.hint(.clips, label: L10n.tr("打开剪贴板快捷面板", "Open clipboard panel")))
                 if !history.entries.isEmpty {
                     Button { clearing = true } label: {
@@ -207,7 +208,7 @@ struct ClipsView: View {
                     .help(L10n.tr("移除记录", "Remove entry")).accessibilityLabel(L10n.tr("移除记录", "Remove entry"))
                 if entry.formatting != nil || entry.payload.kind == .files {
                     Button { copy(entry, plain: true) } label: {
-                        Image(systemName: "text.alignleft")
+                        Image(systemName: entry.payload.kind == .files ? "link" : "textformat")
                     }.buttonStyle(ToolIconStyle()).help(plainCopyLabel(entry)).accessibilityLabel(plainCopyLabel(entry))
                 }
                 Spacer(minLength: 0)
@@ -356,6 +357,7 @@ private struct ClipSearch: View {
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(ToolIconStyle(compact: true)).accessibilityLabel(L10n.tr("清空搜索", "Clear search"))
+                    .help(L10n.tr("清空搜索", "Clear search"))
             }
         }.frame(maxWidth: .infinity, minHeight: 22)
     }
@@ -409,6 +411,7 @@ private struct ClipPreview: View {
 }
 
 struct ClipsQuickView: View {
+    @ObservedObject private var language = InterfaceLanguage.shared
     let originalApp: NSRunningApplication?
     let onCopied: () -> Void
     private let history = ClipHistory.shared
@@ -453,11 +456,13 @@ struct ClipsQuickView: View {
                     .buttonStyle(ToolIconStyle())
                     .help(L10n.tr("仅看置顶", "Pinned only"))
                     .accessibilityLabel(L10n.tr("仅看置顶", "Pinned only"))
+                    .accessibilityAddTraits(pinnedOnly ? .isSelected : [])
                     Button { togglePreview(selected) } label: {
                         Image(systemName: previewing ? "list.bullet" : "eye")
                     }
                     .buttonStyle(ToolIconStyle()).disabled(selected == nil && !previewing)
-                    .help(L10n.tr("预览或返回列表 ⌘Y", "Preview or show list ⌘Y"))
+                    .help(L10n.tr("切换预览", "Toggle preview") + " ⌘Y")
+                    .accessibilityAddTraits(previewing ? .isSelected : [])
                     .accessibilityLabel(L10n.tr("切换预览", "Toggle preview"))
                 }.padding(7).toolSurface()
                 if previewing, let selected {
@@ -490,6 +495,8 @@ struct ClipsQuickView: View {
         }
         .padding(14)
         .background(ClipPanelKeys(perform: handle))
+        .environment(\.locale, Locale(identifier: language.resolved.localeIdentifier))
+        .environment(\.layoutDirection, language.resolved.isRightToLeft ? .rightToLeft : .leftToRight)
         .onChange(of: selected?.id) { _, id in
             if id == nil && previewing { resetSelection() }
         }
@@ -555,16 +562,21 @@ struct ClipsQuickView: View {
             }.buttonStyle(ToolIconStyle()).help(pinLabel(entry) + " ⌥P").accessibilityLabel(pinLabel(entry))
             Button { history.remove(entry.id) } label: { Image(systemName: "trash") }
                 .buttonStyle(ToolIconStyle(destructive: true))
-                .help(L10n.tr("移除记录 ⌥⌫", "Remove ⌥⌫")).accessibilityLabel(L10n.tr("移除记录", "Remove"))
+                .help(L10n.tr("移除记录", "Remove entry") + " ⌥⌫").accessibilityLabel(L10n.tr("移除记录", "Remove entry"))
             Spacer(minLength: 0)
             if let label = entry.plainAction {
-                Button(label) { choose(entry, operation: .plain) }
-                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
-                    .help(label + " ⌥⇧↩")
+                Button { choose(entry, operation: .plain) } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Text(label).fixedSize()
+                        Image(systemName: entry.payload.kind == .files ? "link" : "textformat")
+                    }
+                }
+                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .help(label + " ⌥⇧↩").accessibilityLabel(label)
             }
             Button(L10n.tr("复制", "Copy")) { choose(entry, operation: .copy) }
                 .buttonStyle(ToolActionStyle(history.pasteOnSelect ? .secondary : .primary, compact: true))
-                .help(L10n.tr("仅复制 ⌘↩", "Copy only ⌘↩"))
+                .help(L10n.tr("复制", "Copy") + " ⌘↩")
             Button(L10n.tr("粘贴", "Paste")) { choose(entry, operation: .paste) }
                 .buttonStyle(ToolActionStyle(history.pasteOnSelect ? .primary : .secondary, compact: true))
                 .help(paste.title + " ⌥↩")

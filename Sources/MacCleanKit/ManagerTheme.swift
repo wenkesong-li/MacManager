@@ -3,6 +3,32 @@ import SwiftUI
 import Observation
 import os
 
+/// Shared by the main app and the independently launched status monitor.
+public enum WorkspaceAppearance: String, CaseIterable, Identifiable, Sendable {
+    case system
+    case light
+    case dark
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .system: L10n.tr("跟随系统", "System", "Системная")
+        case .light: L10n.tr("浅色", "Light", "Светлая")
+        case .dark: L10n.tr("深色", "Dark", "Тёмная")
+        }
+    }
+
+    /// nil means "follow the system" (clears `NSApp.appearance`).
+    public var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
 /// A workspace determines navigation, artwork and materials. Light/dark
 /// appearance is a separate system setting, never encoded in the theme.
 package enum ManagerTheme: String, CaseIterable, Identifiable, Sendable {
@@ -13,13 +39,29 @@ package enum ManagerTheme: String, CaseIterable, Identifiable, Sendable {
     package static let defaultMaterial = 0.48
     package static let appearanceKey = "appearanceMode"
     package static let changed = Notification.Name(SharedAppState.suiteName + ".themeChanged")
-    /// The status bar can have the opposite appearance from the workspace.
+    package static let pendingTrayChoice = "workspace.pendingTrayChoice"
+
+    /// The status bar may use a different appearance than the workspace.
     @MainActor package static var trayAppearance: NSAppearance? {
-        switch SharedAppState.defaults.string(forKey: appearanceKey) {
-        case "system": nil
-        case "light": NSAppearance(named: .aqua)
-        default: NSAppearance(named: .darkAqua)
+        let raw = SharedAppState.defaults.string(forKey: appearanceKey) ?? ""
+        return (WorkspaceAppearance(rawValue: raw) ?? .dark).nsAppearance
+    }
+
+    @MainActor static func selectFromTray(theme: Self, mode: WorkspaceAppearance) {
+        let store = SharedAppState.defaults
+        if Bundle.main.bundleIdentifier == MCConstants.menuBundleIdentifier {
+            store.set([key: theme.rawValue, appearanceKey: mode.rawValue], forKey: pendingTrayChoice)
+        } else {
+            UserDefaults.standard.set(theme.rawValue, forKey: key)
+            UserDefaults.standard.set(mode.rawValue, forKey: appearanceKey)
         }
+        store.set(theme.rawValue, forKey: key)
+        store.set(mode.rawValue, forKey: appearanceKey)
+        activate(theme)
+        if NSApp.appearance?.name != mode.nsAppearance?.name { NSApp.appearance = mode.nsAppearance }
+        DistributedNotificationCenter.default().postNotificationName(
+            changed, object: nil, userInfo: nil, deliverImmediately: true
+        )
     }
     package var id: String { rawValue }
 
