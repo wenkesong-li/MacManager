@@ -179,6 +179,7 @@ struct ShredderView: View {
                     }
                     .buttonStyle(ToolIconStyle())
                     .help(L10n.tr("取消选择", "Deselect", "Снять выбор"))
+                    .accessibilityLabel(url.lastPathComponent + " · " + L10n.tr("取消选择", "Deselect", "Снять выбор"))
                 }.padding(.vertical, 4)
             }
             .listStyle(.inset)

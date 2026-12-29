@@ -9,6 +9,8 @@
 
 [Version 3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [Hämta DMG för Apple-chip](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14 eller senare · [Alla versioner](https://github.com/wenkesong-li/MacManager/releases) · [Handbok på kinesiska](docs/USER_GUIDE.zh-CN.md)
 
+Utvecklare [文可颂](https://github.com/wenkesong-li) · [Utvecklarens kodarkiv](https://github.com/wenkesong-li?tab=repositories) · [Projektets kodarkiv](https://github.com/wenkesong-li/MacManager)
+
 Se hur mycket utrymme du har kvar på datorn direkt i menyraden. Från startsidan kan du ta reda på vilka mappar som tar mest plats och vilka appar som använder mest minne. Öppna en bild direkt från Finder för att beskära den eller lägga till en kommentar.
 
 ![Startsidan med skivanvändning, processor, minne, nätverk och vanliga verktyg](assets/locales/sv.jpg)

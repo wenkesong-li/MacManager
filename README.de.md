@@ -9,6 +9,8 @@
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Versionen](https://github.com/wenkesong-li/MacManager/releases) · [Anleitung auf Chinesisch](docs/USER_GUIDE.zh-CN.md)
 
+Autor [文可颂](https://github.com/wenkesong-li) · [Repositorys des Autors](https://github.com/wenkesong-li?tab=repositories) · [Projektarchiv](https://github.com/wenkesong-li/MacManager)
+
 Prüfe den freien Speicherplatz oder starte einen Dienst direkt in der Menüleiste. Im Hauptfenster kannst du installierte Versionen vergleichen und alte Builds nach Projekt sortieren.
 
 ![Übersicht mit freiem Speicherplatz, CPU- und RAM-Auslastung](assets/locales/de.jpg)
@@ -20,6 +22,8 @@ Prüfe den freien Speicherplatz oder starte einen Dienst direkt in der Menüleis
 1. Diese Anleitung beschreibt den Quellstand 3.0.0. Prüfe Version, Prozessorarchitektur und Signaturhinweise. Ziehe **Mac Manager.app** in den Ordner **Programme**.
 2. Ein Klick auf [**M**](assets/menu_bar.png) zeigt Systemwerte und Favoriten, ein Doppelklick öffnet das Hauptfenster und ein Rechtsklick das Werkzeugmenü.
 3. In der Werkzeugübersicht kannst du Einträge verschieben oder ausblenden. Wähle in den Einstellungen ein Design und Tastenkürzel. Erteile nur benötigte Rechte.
+
+**In der App aktualisieren** · Wenn du 1.38.28 von einer DMG installiert hast, wähle **Einstellungen → Info und Updates → Nach Updates suchen**. Mac Manager lädt nach Möglichkeit nur die Änderungen herunter, bei Bedarf das ganze Paket. Die Signatur wird vor der Installation geprüft.
 
 ## Arbeitsbereich anpassen
 

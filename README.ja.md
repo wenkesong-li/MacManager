@@ -9,6 +9,8 @@
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [配布版](https://github.com/wenkesong-li/MacManager/releases) · [中国語の図解ガイド](docs/USER_GUIDE.zh-CN.md)
 
+作者 [文可颂](https://github.com/wenkesong-li) · [作者のリポジトリ](https://github.com/wenkesong-li?tab=repositories) · [プロジェクトのリポジトリ](https://github.com/wenkesong-li/MacManager)
+
 メニューバーから空き容量を確認し、ローカルサービスを起動できます。メインウインドウでは開発ツールのバージョンを比較したり、プロジェクトごとにビルド成果物を整理したりできます。
 
 ![ディスクの空き容量と CPU、メモリの使用状況](assets/locales/ja.jpg)
@@ -20,6 +22,8 @@
 1. このガイドは 3.0.0 のソースに対応しています。バージョン、対応 CPU、署名の説明を確認し、**Mac Manager.app** を「アプリケーション」にドラッグします。
 2. メニューバーの [**M**](assets/menu_bar.png) をクリックするとシステムの状態とショートカット、ダブルクリックでメインウインドウ、右クリックでツール一覧が開きます。
 3. ツール一覧で項目を並べ替えたり非表示にしたりできます。設定で 3 種類のテーマとショートカットを選び、使う機能に必要な権限だけを許可してください。
+
+**アプリ内でアップデート**　DMG から 1.38.28 をインストールした場合は、「設定」→「このアプリについてとアップデート」→「アップデートを確認」を選びます。対応する差分があれば差分のみを、必要に応じてパッケージ全体をダウンロードし、署名を検証してからインストールします。
 
 ## 使いやすく設定する
 

@@ -258,8 +258,15 @@ public enum MCConstants {
 
     // MARK: - Project links
 
+    public static let authorName = "文可颂"
+    public static let authorURL = URL(string: "https://github.com/wenkesong-li")!
     public static let repoURL = URL(string: "https://github.com/wenkesong-li/MacManager")!
     public static let guideURL = URL(string: "https://github.com/wenkesong-li/MacManager#readme")!
+    public static var localizedGuideURL: URL {
+        let language = AppLanguage.current.resolved
+        let file = language == .zhHans ? "docs/USER_GUIDE.zh-CN.md" : "README.\(language.rawValue).md"
+        return repoURL.appending(path: "blob/main").appending(path: file)
+    }
     public static let releasesURL = URL(string: "https://github.com/wenkesong-li/MacManager/releases")!
     public static let licenseURL = URL(string: "https://github.com/wenkesong-li/MacManager/blob/main/LICENSE")!
     public static let latestReleaseAPI = URL(string: "https://api.github.com/repos/wenkesong-li/MacManager/releases/latest")!

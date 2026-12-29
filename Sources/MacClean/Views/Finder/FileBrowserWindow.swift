@@ -40,7 +40,7 @@ final class FileBrowserWindow: NSWindow {
            event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
             let pane = FileWorkspace.shared.active
             switch event.charactersIgnoringModifiers?.lowercased() {
-            case "r": pane.reload()
+            case "r": if !pane.loading { pane.reload() }
             case "t": pane.navigate(pane.folder, tab: true)
             case "w" where pane.tabs.count > 1: pane.closeTab(pane.index)
             default: return super.performKeyEquivalent(with: event)

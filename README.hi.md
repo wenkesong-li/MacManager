@@ -9,6 +9,8 @@
 
 [संस्करण 3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [Apple Silicon के लिए DMG डाउनलोड करें](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · [सभी रिलीज़](https://github.com/wenkesong-li/MacManager/releases)
 
+डेवलपर [文可颂](https://github.com/wenkesong-li) · [डेवलपर की रिपॉज़िटरी](https://github.com/wenkesong-li?tab=repositories) · [प्रोजेक्ट की रिपॉज़िटरी](https://github.com/wenkesong-li/MacManager)
+
 मेनू बार से देखें कि आपके Mac पर कितनी जगह बची है। जगह कम पड़ रही हो तो होम पर डिस्क के चित्र पर क्लिक करके पता लगाएँ कि कौन से फ़ोल्डर सबसे ज़्यादा जगह ले रहे हैं। आप इसी ऐप में तस्वीरें संपादित कर सकते हैं, लोकल सर्वर चला सकते हैं और पुरानी बिल्ड फ़ाइलें हटाने से पहले उनकी जाँच कर सकते हैं।
 
 ![होम पर डिस्क, CPU, मेमोरी और नेटवर्क की स्थिति](assets/locales/hi.jpg)

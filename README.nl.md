@@ -9,6 +9,8 @@
 
 [Versie 3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [Download de DMG voor Apple silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14 of nieuwer · [Alle versies](https://github.com/wenkesong-li/MacManager/releases) · [Handleiding in het Chinees](docs/USER_GUIDE.zh-CN.md)
 
+Auteur [文可颂](https://github.com/wenkesong-li) · [Repository’s van de auteur](https://github.com/wenkesong-li?tab=repositories) · [Projectrepository](https://github.com/wenkesong-li/MacManager)
+
 Bekijk vanuit de menubalk hoeveel ruimte er nog vrij is op je Mac. Klik door naar de grootste mappen, zoek uit welke apps veel geheugen gebruiken of start een lokale database. Voor het bewerken van een afbeelding kun je rechtstreeks vanuit de Finder aan de slag.
 
 ![Startpagina met schijfgebruik, CPU, geheugen, netwerk en veelgebruikte tools](assets/locales/nl.jpg)

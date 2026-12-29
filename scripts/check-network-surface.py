@@ -37,6 +37,7 @@ APP_URLS = {
     "https://auth.abuse.ch/",
     # Installation help shown for unavailable deployment tools.
     "https://brew.sh/", "https://docs.docker.com/desktop/setup/install/mac-install/",
+    "https://github.com/wenkesong-li",
     "https://github.com/wenkesong-li/MacManager", "https://github.com/wenkesong-li/MacManager/releases",
     "https://github.com/wenkesong-li/MacManager#readme",
     "https://github.com/wenkesong-li/MacManager/blob/main/LICENSE",

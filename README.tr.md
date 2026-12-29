@@ -9,6 +9,8 @@
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Sürümler](https://github.com/wenkesong-li/MacManager/releases) · [Çince kılavuz](docs/USER_GUIDE.zh-CN.md)
 
+Geliştirici [文可颂](https://github.com/wenkesong-li) · [Geliştiricinin depoları](https://github.com/wenkesong-li?tab=repositories) · [Proje deposu](https://github.com/wenkesong-li/MacManager)
+
 Menü çubuğundan boş alanı kontrol edin veya yerel bir servis başlatın. Ana pencerede yüklü sürümleri karşılaştırabilir ve eski derlemeleri projeye göre düzenleyebilirsiniz.
 
 ![Boş alan, CPU ve bellek kullanımı](assets/locales/tr.jpg)
@@ -20,6 +22,8 @@ Menü çubuğundan boş alanı kontrol edin veya yerel bir servis başlatın. An
 1. Bu kılavuz 3.0.0 kaynak kodunu anlatır. Sürümü, işlemci mimarisini ve imza notlarını kontrol edip **Mac Manager.app** dosyasını **Uygulamalar** klasörüne sürükleyin.
 2. [**M**](assets/menu_bar.png) simgesine tıklayınca sistem durumu ve sabitlenen kısayollar, çift tıklayınca ana pencere, sağ tıklayınca araç menüsü açılır.
 3. Araçları kitaplıkta sıralayın veya gizleyin. Ayarlar’dan üç tema arasından seçim yapın, kısayolları düzenleyin ve yalnızca gereken izinleri verin.
+
+**Uygulama içinden güncelleme** · 1.38.28 sürümünü DMG dosyasından yüklediyseniz **Ayarlar → Hakkında ve güncellemeler → Güncellemeleri Kontrol Et** yolunu izleyin. Mac Manager mümkünse yalnızca değişiklikleri, gerekirse paketin tamamını indirir ve yüklemeden önce imzayı doğrular.
 
 ## Çalışma alanınızı kişiselleştirin
 

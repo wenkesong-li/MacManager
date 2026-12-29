@@ -91,8 +91,9 @@ struct FinderActionsView: View {
             Spacer(minLength: 0)
             if !wide {
                 Button { showPreview.toggle() } label: {
-                    Image(systemName: "eye")
+                    Image(systemName: showPreview ? "eye.fill" : "eye")
                 }.buttonStyle(ToolIconStyle())
+                .accessibilityAddTraits(showPreview ? .isSelected : [])
                 .accessibilityLabel(L10n.tr("预览", "Preview"))
                 .help(L10n.tr("预览", "Preview"))
                 .popover(isPresented: $showPreview) { preview.frame(width: 297, height: 358) }
@@ -345,6 +346,7 @@ struct FinderActionsView: View {
                     .accessibilityValue(title)
             }
             Toggle(title, isOn: enabled).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Color.managerAccent)
+                .accessibilityLabel(title)
                 .accessibilityHint(detail)
         }.padding(.horizontal, 16)
     }
@@ -388,6 +390,7 @@ private struct FinderTemplateSheet: View {
                 }.buttonStyle(ToolActionStyle(.secondary, compact: true))
             }
             TextEditor(text: $text)
+                .accessibilityLabel(L10n.tr("初始内容", "Initial contents"))
                 .font(.system(.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
                 .padding(8)

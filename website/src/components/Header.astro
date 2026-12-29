@@ -2,7 +2,8 @@
 import { Image } from 'astro:assets';
 import icon from '../../../assets/app_icon.png';
 import { href } from '../lib/url';
-import { CHINESE_GUIDE_URL, REPO_URL } from '../data/release';
+import { LOCALES } from '../i18n/locales.mjs';
+import { guideURL, REPO_URL } from '../data/release';
 
 interface Props {
   overlay?: boolean;
@@ -17,9 +18,10 @@ const {
 } = Astro.props;
 
 const current = Astro.url.pathname;
+const language = LOCALES.find(l => homePath === `/${l.code}/`)?.hreflang ?? 'en';
 const links = [
   { path: homePath === '/' ? href('/features/') : '#tools', label: labels.features },
-  { path: homePath === '/zh-cn/' ? CHINESE_GUIDE_URL : href('/guide/'), label: labels.guide },
+  { path: guideURL(language, href('/guide/')), label: labels.guide },
   { path: href('/privacy/'), label: labels.privacy },
 ];
 const isCurrent = (path: string) => current.startsWith(path);

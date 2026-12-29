@@ -18,6 +18,12 @@ package enum WorkspaceTranslations {
     ]
 
     private static let catalog: [String: [String]] = [
+        "作者": ["作者", "作者", "개발자", "Autor", "Autor", "Autor", "Auteur", "Autore", "Автор", "Geliştirici", "سازنده"],
+        "作者仓库": ["作者的儲存庫", "作者のリポジトリ", "개발자 저장소", "Repositorys des Autors", "Repositorios del autor", "Repositórios do autor", "Dépôts de l’auteur", "Repository dell’autore", "Репозитории автора", "Geliştiricinin depoları", "مخازن سازنده"],
+        "软件仓库": ["軟體儲存庫", "プロジェクトのリポジトリ", "프로젝트 저장소", "Projektarchiv", "Repositorio del proyecto", "Repositório do projeto", "Dépôt du projet", "Repository del progetto", "Репозиторий проекта", "Proje deposu", "مخزن پروژه"],
+        "关于与更新": ["關於與更新", "このアプリについてとアップデート", "정보 및 업데이트", "Info und Updates", "Información y actualizaciones", "Sobre e atualizações", "À propos et mises à jour", "Informazioni e aggiornamenti", "О программе", "Hakkında ve güncellemeler", "درباره و به‌روزرسانی‌ها"],
+        "项目资料与许可声明": ["專案資訊與授權", "プロジェクトとライセンス", "프로젝트 및 라이선스", "Projekt und Lizenzen", "Proyecto y licencias", "Projeto e licenças", "Projet et licences", "Progetto e licenze", "Проект и лицензии", "Proje ve lisanslar", "پروژه و مجوزها"],
+
         // Navigation and routes · zh-Hant, ja, ko, de, es, pt-BR, fr, it, ru, tr, fa
         "首页": ["首頁", "ホーム", "홈", "Start", "Inicio", "Início", "Accueil", "Home", "Главная", "Ana", "خانه"],
         "主页": ["主頁", "ホーム", "홈", "Start", "Inicio", "Início", "Accueil", "Home", "Главная", "Ana sayfa", "خانه"],

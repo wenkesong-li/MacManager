@@ -72,7 +72,7 @@ struct DeveloperPopover: View {
             .accessibilityLabel(L10n.tr("刷新应用和服务", "Refresh apps and services"))
             .help(L10n.tr("刷新应用和服务", "Refresh apps and services"))
             .modifier(ToolFeedback(radius: 8, tint: ink))
-            .disabled(scanning || control.busy)
+            .disabled(locked || launchers.scanning)
             Button { menu.showOptions() } label: {
                 Image(systemName: "power").font(.system(size: 17, weight: .medium))
                     .frame(width: 29, height: 29).contentShape(Rectangle())
@@ -94,7 +94,7 @@ struct DeveloperPopover: View {
                     Button { control.message = nil; launchers.message = nil } label: {
                         Image(systemName: "xmark.circle.fill")
                     }
-                    .buttonStyle(.plain).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
+                    .buttonStyle(ToolIconStyle(compact: true)).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
                     .help(L10n.tr("关闭提示", "Dismiss"))
                 }.padding(10)
             }
@@ -115,7 +115,9 @@ struct DeveloperPopover: View {
                                 Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable()
                                     .frame(width: 30, height: 30)
                             }
-                            .buttonStyle(.plain).disabled(launchers.busy.contains(app.id))
+                            .buttonStyle(.plain)
+                            .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
+                            .disabled(launchers.busy.contains(app.id))
                             .help(app.name).accessibilityLabel(app.name)
                         }
                     }.padding(.horizontal, 9)
@@ -148,7 +150,9 @@ struct DeveloperPopover: View {
                 }
                 .lineLimit(1).frame(height: 52).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help(hint)
+            .buttonStyle(.plain)
+            .modifier(ToolFeedback(radius: 9, tint: .managerAccent))
+            .help(hint)
             .accessibilityLabel(item.name + " · " + state.status + " · " + L10n.tr("更多操作", "More actions"))
             Toggle(item.name, isOn: Binding(get: { state.running }, set: { requested in
                 guard requested != state.running, !locked, state.allows(action) else { return }
@@ -162,7 +166,6 @@ struct DeveloperPopover: View {
         .padding(.horizontal, 11)
         .background(Color.managerPanel.opacity(state.running ? 0.85 : 0.53), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.06)).allowsHitTesting(false))
-        .modifier(ToolFeedback(radius: 12, tint: Color.managerAccent))
     }
 
     private var footer: some View {
@@ -202,6 +205,7 @@ private struct ServiceSwitchStyle: ToggleStyle {
                 .frame(width: 44, height: 38).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 10, tint: .managerAccent))
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
         }

@@ -12,6 +12,16 @@ enum RegionalTranslations {
 
     // Dutch, Swedish, Polish, Arabic, Hindi, Thai, Vietnamese, Indonesian
     private static let strings: [String: [String]] = [
+        "作者": ["Auteur", "Utvecklare", "Autor", "المطوّر", "डेवलपर", "ผู้พัฒนา", "Tác giả", "Pengembang"],
+        "作者仓库": ["Repository’s van de auteur", "Utvecklarens kodarkiv", "Repozytoria autora", "مستودعات المطوّر", "डेवलपर की रिपॉज़िटरी", "คลังโค้ดของผู้พัฒนา", "Kho mã của tác giả", "Repositori pengembang"],
+        "软件仓库": ["Projectrepository", "Projektets kodarkiv", "Repozytorium projektu", "مستودع المشروع", "प्रोजेक्ट की रिपॉज़िटरी", "คลังโค้ดของโครงการ", "Kho mã dự án", "Repositori proyek"],
+        "使用指南": ["Gebruikershandleiding", "Användarhandbok", "Podręcznik użytkownika", "دليل الاستخدام", "उपयोगकर्ता गाइड", "คู่มือการใช้งาน", "Hướng dẫn sử dụng", "Panduan pengguna"],
+        "发行说明": ["Versie-informatie", "Versionsinformation", "Informacje o wydaniu", "ملاحظات الإصدار", "रिलीज़ नोट्स", "บันทึกประจำรุ่น", "Ghi chú phát hành", "Catatan rilis"],
+        "更新日志和历史版本": ["Wijzigingen en eerdere versies", "Ändringar och tidigare versioner", "Lista zmian i poprzednie wersje", "التغييرات والإصدارات السابقة", "बदलाव और पिछले संस्करण", "รายการเปลี่ยนแปลงและรุ่นก่อนหน้า", "Thay đổi và các phiên bản trước", "Perubahan dan versi terdahulu"],
+        "许可与声明": ["Licenties en vermeldingen", "Licenser och meddelanden", "Licencje i informacje", "التراخيص والإشعارات", "लाइसेंस और सूचनाएँ", "ใบอนุญาตและประกาศ", "Giấy phép và thông báo", "Lisensi dan pemberitahuan"],
+        "项目资料与许可声明": ["Project en licenties", "Projekt och licenser", "Projekt i licencje", "المشروع والتراخيص", "प्रोजेक्ट और लाइसेंस", "โครงการและใบอนุญาต", "Dự án và giấy phép", "Proyek dan lisensi"],
+        "了解 Mac Manager 的功能和设置": ["Functies en instellingen van Mac Manager", "Funktioner och inställningar i Mac Manager", "Funkcje i ustawienia Mac Manager", "ميزات Mac Manager وإعداداته", "Mac Manager की सुविधाएँ और सेटिंग्स", "คุณสมบัติและการตั้งค่า Mac Manager", "Tính năng và cài đặt của Mac Manager", "Fitur dan pengaturan Mac Manager"],
+
         "首页": ["Start", "Hem", "Start", "الرئيسية", "होम", "หน้าแรก", "Trang chủ", "Beranda"],
         "主页": ["Startpagina", "Hem", "Strona główna", "الرئيسية", "मुखपृष्ठ", "หน้าหลัก", "Trang chính", "Utama"],
         "隐私": ["Privacy", "Integritet", "Prywatność", "الخصوصية", "गोपनीयता", "ความเป็นส่วนตัว", "Quyền riêng tư", "Privasi"],

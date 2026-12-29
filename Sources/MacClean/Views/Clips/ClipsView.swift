@@ -58,7 +58,7 @@ struct ClipsView: View {
                 ClipEmptyView(compact: false)
             } else {
                 HStack(spacing: 10) {
-                    ClipSearch(query: $query)
+                    ToolSearchField(L10n.tr("搜索内容、路径、应用或标签", "Search content, path, app or label"), text: $query)
                         .frame(minWidth: 156)
                     if !query.isEmpty {
                         Text("\(rows.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
@@ -344,18 +344,19 @@ private struct ClipEmptyView: View {
 
 private struct ClipSearch: View {
     @Binding var query: String
-    var focusOnAppear = false
     @FocusState private var searching: Bool
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(searching ? Color.managerAccent : .managerMuted)
+                .accessibilityHidden(true)
             TextField(L10n.tr("搜索内容、路径、应用或标签", "Search content, path, app or label"), text: $query)
                 .textFieldStyle(.plain)
                 .focused($searching)
-                .onAppear { if focusOnAppear { searching = true } }
+                .onAppear { searching = true }
             if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                Button { query = ""; searching = true } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(ToolIconStyle(compact: true)).accessibilityLabel(L10n.tr("清空搜索", "Clear search"))
                     .help(L10n.tr("清空搜索", "Clear search"))
             }
@@ -446,7 +447,7 @@ struct ClipsQuickView: View {
                 ClipEmptyView(compact: true)
             } else {
                 HStack(spacing: 6) {
-                    ClipSearch(query: $query, focusOnAppear: true)
+                    ClipSearch(query: $query)
                         .onSubmit { if let selected { choose(selected, operation: .useDefault) } }
                         .onChange(of: query) { _, _ in resetSelection() }
                     Button { pinnedOnly.toggle(); resetSelection() } label: {
@@ -529,6 +530,7 @@ struct ClipsQuickView: View {
                 }
                 .id(entry.id)
                 .listRowInsets(EdgeInsets()).buttonStyle(.plain)
+                .modifier(ToolFeedback(radius: 9, tint: .managerAccent))
                 .contextMenu {
                     Button(L10n.tr("预览", "Preview")) { togglePreview(entry) }
                     Button(L10n.tr("复制", "Copy")) { choose(entry, operation: .copy) }
@@ -546,7 +548,18 @@ struct ClipsQuickView: View {
                 if let id { proxy.scrollTo(id) }
             }
             .overlay {
-                if rows.isEmpty { Text(L10n.tr("无匹配记录", "No matches")).foregroundStyle(.secondary) }
+                if rows.isEmpty {
+                    VStack(spacing: 8) {
+                        Label(L10n.tr("无匹配记录", "No matches"), systemImage: "magnifyingglass")
+                            .foregroundStyle(Color.managerMuted)
+                        Button(L10n.tr("查看全部记录", "Show all entries")) {
+                            query = ""
+                            pinnedOnly = false
+                            resetSelection()
+                        }
+                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    }
+                }
             }
         }
     }

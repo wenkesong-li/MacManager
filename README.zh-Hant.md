@@ -9,6 +9,8 @@
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [版本下載](https://github.com/wenkesong-li/MacManager/releases) · [簡體中文圖解指南](docs/USER_GUIDE.zh-CN.md)
 
+作者 [文可颂](https://github.com/wenkesong-li) · [作者的儲存庫](https://github.com/wenkesong-li?tab=repositories) · [軟體儲存庫](https://github.com/wenkesong-li/MacManager)
+
 從選單列就能查看剩餘空間、啟動本機服務。開啟主視窗後，可比較已安裝的工具版本、按專案整理建置檔案，或替螢幕截圖加上標註。
 
 ![總覽中的可用空間、CPU 和記憶體用量](assets/locales/zh-Hant.jpg)
@@ -20,6 +22,8 @@
 1. 本指南對應 3.0.0 原始碼。請先核對版本、處理器架構和簽署說明，再將 **Mac Manager.app** 拖到「應用程式」。
 2. 按一下選單列的 [**M**](assets/menu_bar.png) 查看系統狀態與常用捷徑。按兩下可開啟主視窗，按右鍵則會顯示工具選單。
 3. 在「工具目錄」拖移或隱藏項目。「設定」提供三種主題和自訂快速鍵，請依實際需求授予權限。
+
+**線上更新**　從 DMG 安裝 1.38.28 的使用者，可在「設定 → 關於與更新」點選「檢查更新」。App 會優先下載相符的已簽署差異更新檔，必要時改用完整安裝檔。
 
 ## 自訂工作區
 

@@ -16,6 +16,20 @@
 
 安装前请保存编辑结果，结束录屏，另存仍需使用的剪贴板记录。重启 Mac Manager 会清空应用内临时历史，包括置顶记录。受管开发服务可能中断，请先核对正在进行的数据库写入和服务任务。更新完成后请在「开发空间 → 环境与部署」逐项查看运行状态，登录自启与本次应用重启是两种不同的触发条件。
 
+![Mac Manager 关于与更新页面](../assets/about-updates.png)
+
+### 3.0.0 安装与故障排查
+
+| 现象 | 建议操作 |
+| --- | --- |
+| 从 1.38.28 升级 | 用「检查更新」获取签名增量包。若当前副本无法应用补丁，允许更新器下载完整包。无需手动运行 `.delta` 文件。 |
+| 提示当前已是 3.0.0，但缺少正式版功能 | 同版本预览构建不会被识别为新版本。保存工作，退出应用，用[正式版 DMG](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) 覆盖「应用程序」中的副本。 |
+| 无法连接更新源 | 在浏览器中检查[最新发布](https://github.com/wenkesong-li/MacManager/releases/latest)是否可访问，确认网络和代理后再检查。 |
+| 下载校验或签名验证失败 | 停止安装。核对软件仓库、版本与对应发布页的校验值。保留可运行的副本，勿关闭签名验证。 |
+| 更新完成后服务未启动 | 先确认端口和运行状态，再从「环境与部署」启动本次需要的服务。 |
+
+「帮助」菜单提供使用指南、发行说明、软件仓库和作者主页。「设置 → 关于与更新」可打开[作者仓库](https://github.com/wenkesong-li?tab=repositories)和[软件仓库](https://github.com/wenkesong-li/MacManager)。使用指南会按当前界面语言打开，简体中文打开详细手册，其他语言打开对应的快速入门。
+
 ## 配置与信任边界
 
 本项目在 [macmanager-channel.sh](../scripts/macmanager-channel.sh) 中维护 GitHub 稳定渠道的公开配置。

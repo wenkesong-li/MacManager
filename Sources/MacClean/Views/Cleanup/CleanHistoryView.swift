@@ -73,6 +73,7 @@ struct CleanHistoryView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
                             .disabled(isRestoring)
                             .help(L10n.tr("查看文件", "View files", "Файлы"))
                             Button(L10n.tr("查看文件", "View files", "Файлы")) { details = session }

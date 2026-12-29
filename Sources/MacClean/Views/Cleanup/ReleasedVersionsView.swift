@@ -121,7 +121,7 @@ struct ReleasedVersionsView: View {
             Button { dismiss() } label: { Image(systemName: "xmark") }
                 .buttonStyle(ToolIconStyle()).disabled(local.saving)
                 .keyboardShortcut(review == nil && pending == nil && !showingLog ? .cancelAction : nil)
-                .accessibilityLabel(L10n.tr("关闭", "Close"))
+                .accessibilityLabel(L10n.tr("关闭", "Close")).help(L10n.tr("关闭", "Close"))
         }
     }
 

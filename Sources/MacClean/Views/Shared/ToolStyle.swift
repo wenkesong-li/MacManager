@@ -94,12 +94,13 @@ struct ToolFeedback: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let highlight = enabled && hover
+        let border = enabled && contrast == .increased ? 0.5 : (highlight ? 0.24 : 0)
         let ring = enabled && focused
+        let edge = ring ? Color.managerAccent : tint.opacity(border)
         content
             .overlay {
                 shape.fill(tint.opacity(enabled && pressed ? 0.14 : highlight ? 0.075 : 0))
-                    .overlay(shape.strokeBorder(ring ? Color.managerAccent : tint.opacity(
-                        highlight ? 0.21 : (contrast == .increased && enabled ? 0.44 : 0)), lineWidth: ring ? 2 : 1))
+                    .overlay(shape.strokeBorder(edge, lineWidth: ring ? 2 : 1))
                     .allowsHitTesting(false)
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: highlight)
@@ -107,6 +108,7 @@ struct ToolFeedback: ViewModifier {
                 layer.scaleEffect(pressed && enabled && !reduceMotion ? 0.972 : 1)
             }
             .onHover { hover = $0 }
+            .onDisappear { hover = false }
     }
 }
 
@@ -123,10 +125,11 @@ struct ToolActionStyle: ButtonStyle {
     }
 
     func makeBody(configuration: Configuration) -> some View {
-        let secondary = kind == .secondary
+        let danger = kind == .destructive || configuration.role == .destructive
+        let secondary = kind == .secondary && !danger
         let radius: CGFloat = compact ? 10 : 13
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let fill = kind == .destructive ? Color(red: 0.765, green: 0.145, blue: 0.18) : .managerFill
+        let fill = danger ? Color(red: 0.765, green: 0.145, blue: 0.18) : .managerFill
         let neutral = scheme == .light ? Color.managerMuted.opacity(0.068) : Color.white.opacity(0.073)
         configuration.label
             .font(.system(size: compact ? 12 : 13, weight: secondary ? .medium : .semibold))
@@ -137,7 +140,7 @@ struct ToolActionStyle: ButtonStyle {
             .padding(.vertical, 4)
             .frame(minHeight: compact ? 28 : 34)
             .background {
-                if enabled && kind == .primary {
+                if enabled && kind == .primary && !danger {
                     shape.fill(ManagerTheme.current.actionGradient)
                         .overlay(shape.strokeBorder(.white.opacity(0.22)))
                 } else {
@@ -160,7 +163,8 @@ struct ToolIconStyle: ButtonStyle {
     var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let ink = destructive ? Color.red : Color.primary
+        let danger = destructive || configuration.role == .destructive
+        let ink = danger ? Color.red : Color.primary
         let side: CGFloat = compact ? 26 : 32
         configuration.label
             .font(.system(size: compact ? 12 : 14, weight: .medium))
@@ -170,7 +174,7 @@ struct ToolIconStyle: ButtonStyle {
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
             .modifier(ToolFeedback(radius: compact ? 6 : 8, pressed: configuration.isPressed,
-                                   tint: destructive ? .red : .managerAccent))
+                                   tint: danger ? .red : .managerAccent))
     }
 }
 
@@ -214,7 +218,7 @@ struct ToolSearchField: View {
                 .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
-        .onTapGesture { focused = true }
+        .onTapGesture { if isSelected { focused = true } }
         .onChange(of: isSelected) { _, visible in
             if !visible { focused = false }
         }

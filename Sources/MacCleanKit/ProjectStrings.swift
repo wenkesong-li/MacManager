@@ -1,5 +1,9 @@
 /// Localized labels for Settings and the optional post-clean guide.
 public enum ProjectStrings {
+    public static var author: String { L10n.tr("作者", "Author") + " · " + MCConstants.authorName }
+    public static var authorProjects: String { L10n.tr("作者仓库", "Author’s repositories") }
+    public static var repository: String { L10n.tr("软件仓库", "Project repository") }
+
     public static var guide: String {
         L10n.tr("使用指南", "User guide", "Руководство пользователя")
     }

@@ -21,6 +21,8 @@ struct SupportCard: View {
                 askCard
                     .opacity(revealed ? 1 : 0)
                     .offset(y: revealed ? 0 : 14)
+                    .allowsHitTesting(revealed)
+                    .accessibilityHidden(!revealed)
                     .onAppear(perform: reveal)
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
@@ -40,6 +42,7 @@ struct SupportCard: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.primary.opacity(0.85))
                         .symbolEffect(.bounce, value: iconBounce)
+                        .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(ProjectStrings.guide)
@@ -65,38 +68,30 @@ struct SupportCard: View {
                     optOutButton
                 }
             }
-            .padding(.leading, 50)
+            .padding(.leading, 12)
         }
         .padding(16)
         .frame(maxWidth: 460, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.indigo.opacity(0.45), lineWidth: 1)
-        )
+        .toolSurface()
     }
 
     @ViewBuilder private var primaryActions: some View {
         Button(action: openGuide) {
-            Label("GitHub", systemImage: "arrow.up.right")
+            Label(ProjectStrings.guide, systemImage: "arrow.up.right")
         }
-        .buttonStyle(.borderedProminent)
-        .tint(.indigo)
-        .help(MCConstants.guideURL.absoluteString)
+        .buttonStyle(ToolActionStyle(.primary, compact: true))
+        .help(MCConstants.localizedGuideURL.absoluteString)
 
         Button(L10n.tr("以后再说", "Maybe later", "Может, позже"), action: dismiss)
-            .buttonStyle(.plain)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.primary.opacity(0.6))
-            .fixedSize()
+            .buttonStyle(ToolActionStyle(.secondary, compact: true))
     }
 
     private var optOutButton: some View {
         Button(L10n.tr("不再提示", "Don't ask again", "Больше не спрашивать"), action: optOut)
             .buttonStyle(.plain)
-            .font(.system(size: 11))
-            .foregroundStyle(.primary.opacity(0.5))
-            .fixedSize()
+            .font(.callout).foregroundStyle(Color.managerMuted)
+            .padding(.horizontal, 6).frame(minHeight: 28)
+            .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
     }
 
     // MARK: - Actions
@@ -118,7 +113,7 @@ struct SupportCard: View {
     }
 
     private func openGuide() {
-        if NSWorkspace.shared.open(MCConstants.guideURL) { optOut() }
+        if NSWorkspace.shared.open(MCConstants.localizedGuideURL) { optOut() }
     }
 
     private func dismiss() {

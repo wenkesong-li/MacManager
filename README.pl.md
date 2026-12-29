@@ -9,6 +9,8 @@
 
 [Wersja 3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [Pobierz obraz DMG dla Maca z układem Apple](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14 lub nowszy · [Wszystkie wydania](https://github.com/wenkesong-li/MacManager/releases) · [Podręcznik po chińsku](docs/USER_GUIDE.zh-CN.md)
 
+Autor [文可颂](https://github.com/wenkesong-li) · [Repozytoria autora](https://github.com/wenkesong-li?tab=repositories) · [Repozytorium projektu](https://github.com/wenkesong-li/MacManager)
+
 Sprawdź na pasku menu, ile wolnego miejsca zostało na dysku. Na stronie głównej zobaczysz, które foldery zajmują najwięcej miejsca i które aplikacje zużywają najwięcej pamięci. Zdjęcie do edycji możesz otworzyć bezpośrednio z Findera.
 
 ![Strona główna z użyciem dysku, procesora, pamięci i sieci oraz listą często używanych narzędzi](assets/locales/pl.jpg)

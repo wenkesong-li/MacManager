@@ -9,6 +9,8 @@
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Versões](https://github.com/wenkesong-li/MacManager/releases) · [Guia em chinês](docs/USER_GUIDE.zh-CN.md)
 
+Autor [文可颂](https://github.com/wenkesong-li) · [Repositórios do autor](https://github.com/wenkesong-li?tab=repositories) · [Repositório do projeto](https://github.com/wenkesong-li/MacManager)
+
 Confira o espaço livre ou inicie um serviço pela barra de menus. Na janela principal, compare as versões instaladas e organize as compilações por projeto.
 
 ![Espaço livre e uso de CPU e memória](assets/locales/pt-BR.jpg)
@@ -20,6 +22,8 @@ Confira o espaço livre ou inicie um serviço pela barra de menus. Na janela pri
 1. Este guia descreve o código da versão 3.0.0. Confira a versão, a arquitetura e as informações de assinatura antes de arrastar **Mac Manager.app** para **Aplicativos**.
 2. Clique em [**M**](assets/menu_bar.png) para ver o estado do sistema e os atalhos favoritos. Dois cliques abrem a janela principal. O clique direito mostra o menu de ferramentas.
 3. Reordene ou oculte ferramentas na biblioteca. Em Ajustes, escolha um dos três temas, personalize os atalhos e conceda apenas as permissões necessárias.
+
+**Atualizar pelo app** · Se você instalou a versão 1.38.28 pelo DMG, acesse **Ajustes → Sobre e atualizações → Verifique se há atualizações**. O Mac Manager baixa apenas as alterações quando possível ou o pacote completo se necessário. A assinatura é verificada antes da instalação.
 
 ## Personalize seu espaço
 

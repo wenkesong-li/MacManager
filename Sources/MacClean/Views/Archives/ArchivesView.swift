@@ -317,6 +317,21 @@ struct ArchivesView: View {
                        "Extracted \(extracted) · Verified \(verified) · Failed \(failed)")
     }
 
+    private var outputStem: String {
+        let value = name.trimmingCharacters(in: .whitespaces)
+        let suffix = "." + format.rawValue
+        return !extracting && value.lowercased().hasSuffix(suffix) ? String(value.dropLast(suffix.count)) : value
+    }
+
+    // Reject invalid names before asking for a password or processing a large archive.
+    private var validOutput: Bool {
+        guard !batching else { return true }
+        let stem = outputStem
+        return !stem.isEmpty && stem != "." && stem != ".." && stem.utf8.count <= 4096
+            && !stem.contains("/") && !stem.contains("\\") && !stem.contains(":")
+            && stem.rangeOfCharacter(from: .controlCharacters) == nil
+    }
+
     private var destination: some View {
         VStack(spacing: 10) {
             if !batching {
@@ -329,6 +344,11 @@ struct ArchivesView: View {
                         }.labelsHidden().frame(width: 100)
                         .accessibilityLabel(L10n.tr("压缩格式", "Format"))
                     }
+                }
+                if !validOutput {
+                    Label(L10n.tr("请换一个输出名称。", "Choose a different output name."), systemImage: "exclamationmark.triangle")
+                        .font(.callout).foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             if !extracting {
@@ -383,7 +403,7 @@ struct ArchivesView: View {
                         }
                     }
                         .buttonStyle(ToolActionStyle(.primary))
-                        .disabled(folder == nil || (!batching && (name.trimmingCharacters(in: .whitespaces).isEmpty || extracting && selected.isEmpty)))
+                        .disabled(folder == nil || !validOutput || (!batching && extracting && selected.isEmpty))
                 }
                 Text(batching
                      ? L10n.tr("每个压缩包解压到独立文件夹，重名自动编号，跳过已完成项。", "Use a separate folder per archive. Conflicts get numbered and completed items are skipped.")
@@ -559,7 +579,8 @@ struct ArchivesView: View {
             processBatch(.extract(to: folder), password: password)
             return
         }
-        let name = name.trimmingCharacters(in: .whitespaces)
+        guard validOutput else { return }
+        let name = outputStem
         if extracting, let archive = preview {
             let files = selected
             let collapse = collapseMatchingRoot
@@ -572,11 +593,9 @@ struct ArchivesView: View {
             let format = format
             let level = level
             let verifyAfterWriting = verifyAfterWriting
-            let suffix = "." + format.rawValue
-            let stem = name.lowercased().hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : name
             run(L10n.tr("正在压缩…", "Compressing…")) { job in
                 try ArchiveService.create(files, format: format, level: level, verifyAfterWriting: verifyAfterWriting,
-                                          password: password, folder: folder, name: stem, progress: job)
+                                          password: password, folder: folder, name: name, progress: job)
             } done: { finish($0) }
         }
     }

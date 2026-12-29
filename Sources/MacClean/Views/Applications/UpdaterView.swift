@@ -183,7 +183,7 @@ struct UpdaterView: View {
                 HStack(spacing: 6) {
                     Text(verbatim: row.currentVersion)
                     if row.hasUpdate, let version = row.availableVersion {
-                        Image(systemName: "arrow.right")
+                        Image(systemName: "arrow.forward")
                         Text(verbatim: version).foregroundStyle(.primary).fontWeight(.medium)
                     }
                     if row.source != .custom || row.status != .pending {
@@ -196,9 +196,12 @@ struct UpdaterView: View {
             let tint = row.hasUpdate ? Color.managerAccent : row.status == .failed ? .orange : Color.managerMuted
             Text(row.status.title).font(.caption.weight(.semibold))
                 .foregroundStyle(tint)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 145)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(tint.opacity(0.10), in: Capsule())
-                .fixedSize()
+                .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.vertical, 4).contentShape(Rectangle())
         .help(row.app.path.path)

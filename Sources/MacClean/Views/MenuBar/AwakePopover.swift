@@ -175,9 +175,11 @@ struct AwakePopover: View {
                     Image(systemName: editingKey ? "chevron.down" : "chevron.forward").font(.caption).accessibilityHidden(true)
                 }.font(.callout).frame(minHeight: 28).contentShape(Rectangle())
             }.buttonStyle(.plain)
+            .modifier(ToolFeedback(radius: 7, tint: .managerAccent))
             .help(L10n.tr("键盘快捷键", "Keyboard shortcut"))
             .accessibilityLabel(L10n.tr("键盘快捷键", "Keyboard shortcut"))
             .accessibilityValue(key ?? L10n.tr("设置", "Set"))
+            .accessibilityAddTraits(editingKey ? .isSelected : [])
             if editingKey {
                 ShortcutRecorder(value: shortcuts.preference(.awake).binding, onChange: { shortcuts.assign($0, to: .awake) },
                                  onRecording: { shortcuts.record(.awake, active: $0) }).padding(.leading, 29)

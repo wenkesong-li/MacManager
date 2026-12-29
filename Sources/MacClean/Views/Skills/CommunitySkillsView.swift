@@ -32,7 +32,7 @@ struct CommunitySkillsView: View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return CommunitySkill.catalog.filter { entry in
             (category.isEmpty || entry.category == category) &&
-            (term.isEmpty || [entry.id, entry.name, entry.summary, entry.english, entry.localizedCategory]
+            (term.isEmpty || [entry.id, entry.name, entry.summary, entry.english, entry.localizedSummary, entry.localizedCategory]
                 .contains { $0.localizedCaseInsensitiveContains(term) })
         }
     }
@@ -77,6 +77,7 @@ struct CommunitySkillsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
                 .help(entry.source.title)
             }
             .listStyle(.inset).scrollContentBackground(.hidden)

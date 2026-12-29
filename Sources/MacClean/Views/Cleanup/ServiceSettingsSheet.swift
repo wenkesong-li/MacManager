@@ -71,6 +71,7 @@ struct ServiceSettingsSheet: View {
                     else {
                         Button { generation += 1 } label: { Image(systemName: "arrow.clockwise") }
                             .buttonStyle(ToolIconStyle()).help(L10n.tr("重新读取", "Reload"))
+                            .accessibilityLabel(L10n.tr("重新读取", "Reload"))
                     }
                 }.disabled(blocked)
                 if passwordMode {

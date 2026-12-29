@@ -77,10 +77,12 @@ struct SpaceLensView: View {
                             .buttonStyle(ToolIconStyle())
                             .disabled(!nav.canGoUp)
                             .help(L10n.tr("上一级", "Up one level", "На уровень выше"))
+                            .accessibilityLabel(L10n.tr("上一级", "Up one level", "На уровень выше"))
                         Button { nav.home(); startScan() } label: { Image(systemName: "house") }
                             .buttonStyle(ToolIconStyle())
                             .disabled(!nav.canGoUp)
                             .help(L10n.tr("返回起点", "Back to start", "Вернуться в начало"))
+                            .accessibilityLabel(L10n.tr("返回起点", "Back to start", "Вернуться в начало"))
 
                         ForEach(nav.breadcrumbs, id: \.self) { url in
                             Button(url.lastPathComponent) {
@@ -88,9 +90,13 @@ struct SpaceLensView: View {
                                 startScan()
                             }
                             .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                            .help(url.path(percentEncoded: false))
+                            .disabled(url == nav.current)
+                            .accessibilityAddTraits(url == nav.current ? .isSelected : [])
 
                             if url != nav.breadcrumbs.last {
-                                Image(systemName: "chevron.right")
+                                Image(systemName: "chevron.forward")
+                                    .accessibilityHidden(true)
                                     .font(.system(size: 9))
                                     .foregroundStyle(.primary.opacity(0.4))
                             }
@@ -98,6 +104,7 @@ struct SpaceLensView: View {
                     }
                     .padding(.horizontal, 24)
                     .padding(.bottom, 8)
+                    .disabled(isScanning)
                 }
             }
         }
@@ -201,12 +208,14 @@ struct SpaceLensView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
                 .help(node.url.path(percentEncoded: false))
                 Button { NSWorkspace.shared.activateFileViewerSelecting([node.url]) } label: {
                     Image(systemName: "magnifyingglass")
                 }
                 .buttonStyle(ToolIconStyle())
                 .help(L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder"))
+                .accessibilityLabel(node.name + " · " + L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder"))
             }
         }
         .listStyle(.inset)
@@ -261,32 +270,32 @@ struct SpaceLensView: View {
         let cat = item.node.fileTypeCategory
         let cellColor = color(for: cat)
 
-        return RoundedRectangle(cornerRadius: 7)
-            .fill(LinearGradient(colors: [cellColor.opacity(0.48), cellColor.opacity(0.22)],
-                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-            .frame(width: max(item.rect.width - 3, 0), height: max(item.rect.height - 3, 0))
-            .overlay {
-                if item.rect.width > 60 && item.rect.height > 30 {
-                    VStack(spacing: 2) {
-                        Text(item.node.name)
-                            .font(.system(size: max(9, min(13, item.rect.width / 10))))
-                            .lineLimit(1)
-                        Text(item.node.formattedSize)
-                            .font(.system(size: max(8, min(10, item.rect.width / 12))))
-                            .opacity(0.7)
+        return Button { inspect(item.node) } label: {
+            RoundedRectangle(cornerRadius: 7)
+                .fill(LinearGradient(colors: [cellColor.opacity(0.48), cellColor.opacity(0.22)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: max(item.rect.width - 3, 0), height: max(item.rect.height - 3, 0))
+                .overlay {
+                    if item.rect.width > 60 && item.rect.height > 30 {
+                        VStack(spacing: 2) {
+                            Text(item.node.name)
+                                .font(.system(size: max(9, min(13, item.rect.width / 10))))
+                                .lineLimit(1)
+                            Text(item.node.formattedSize)
+                                .font(.system(size: max(8, min(10, item.rect.width / 12))))
+                                .opacity(0.7)
+                        }
+                        .foregroundStyle(.primary)
+                        .padding(4)
                     }
-                    .foregroundStyle(.primary)
-                    .padding(4)
                 }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { inspect(item.node) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(item.node.name + " · " + item.node.formattedSize)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { inspect(item.node) }
-            .help(item.node.name + " · " + item.node.formattedSize + " · " + item.node.fileTypeCategory.label)
-            .position(x: item.rect.midX, y: item.rect.midY)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 7, tint: .managerAccent))
+        .accessibilityLabel(item.node.name + " · " + item.node.formattedSize)
+        .help(item.node.name + " · " + item.node.formattedSize + " · " + item.node.fileTypeCategory.label)
+        .position(x: item.rect.midX, y: item.rect.midY)
     }
 
     private var legend: some View {

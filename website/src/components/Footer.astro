@@ -2,7 +2,7 @@
 import { href } from '../lib/url';
 import { LOCALES } from '../i18n/locales.mjs';
 import { FEATURE_PAGES } from '../data/pages';
-import { CHINESE_GUIDE_URL, release, REPO_URL } from '../data/release';
+import { guideURL, LANGUAGE_GUIDES_URL, release, REPO_URL } from '../data/release';
 
 interface Props {
   currentLang?: string;
@@ -40,16 +40,17 @@ const year = new Date().getFullYear();
       <h2>Mac Manager</h2>
       <ul>
         <li><a href={href('/download/')}>Download {release.version ?? ""}</a></li>
-        <li><a href={chinese ? CHINESE_GUIDE_URL : href('/guide/')}>{chinese ? '中文使用指南' : 'Getting started'}</a></li>
+        <li><a href={guideURL(currentLang, href('/guide/'))}>{chinese ? '中文使用指南' : 'Getting started'}</a></li>
         <li><a href={href('/privacy/')}>Privacy and verification</a></li>
-        <li><a href={REPO_URL} rel="noopener">Source code on GitHub</a></li>
+        <li><a href={REPO_URL} rel="noopener">{chinese ? '软件仓库' : 'Project repository'}</a></li>
+        <li><a href="https://github.com/wenkesong-li?tab=repositories" rel="noopener">{chinese ? '作者仓库' : 'Author’s repositories'} · 文可颂</a></li>
         <li><a href={`${REPO_URL}/releases`} rel="noopener">Release notes</a></li>
         <li><a href={`${REPO_URL}/blob/main/${chinese ? 'README.md' : 'README.en.md'}`} rel="noopener">{chinese ? '项目介绍' : 'Project overview'}</a></li>
       </ul>
     </nav>
 
     <nav aria-label={labels.languages}>
-      <h2>{labels.languages}</h2>
+      <h2><a href={LANGUAGE_GUIDES_URL}>{labels.languages} ↗</a></h2>
       <ul class="langs">
         {LOCALES.map((l) => (
           <li>

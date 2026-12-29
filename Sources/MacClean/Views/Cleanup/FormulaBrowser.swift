@@ -19,6 +19,7 @@ struct FormulaBrowser: View {
                 Text(L10n.tr("Homebrew 软件库", "Homebrew catalog")).font(.title2.bold())
                 Spacer()
                 Button(L10n.tr("返回", "Back")) { dismiss() }.buttonStyle(ToolActionStyle(.secondary))
+                    .keyboardShortcut(.cancelAction)
             }
             ToolSearchField(L10n.tr("查找软件，例如 ffmpeg、nginx、git", "Find formulae, e.g. ffmpeg, nginx, git"), text: $query)
             if center.scanning { ProgressView().controlSize(.small) }
@@ -29,7 +30,7 @@ struct FormulaBrowser: View {
             if results.isEmpty && !center.scanning {
                 ContentUnavailableView.search(text: query)
             }
-            ScrollView {
+            DirectionalScrollView {
                 LazyVStack(spacing: 5) {
                     ForEach(results, id: \.self) { name in
                         let installed = center.installed.contains(name)
@@ -39,19 +40,26 @@ struct FormulaBrowser: View {
                                 Text(name).font(.body.monospaced())
                                 Spacer()
                                 Text(installed ? L10n.tr("已安装", "Installed") : L10n.tr("查看安装", "Review"))
-                            }.padding(10).contentShape(Rectangle()).modifier(ToolFeedback(radius: 10))
-                        }.buttonStyle(.plain).disabled(installed || center.busy)
+                            }
+                            .padding(10)
+                            .background(Color.managerAccent.opacity(choice == name ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 10))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .modifier(ToolFeedback(radius: 10, tint: .managerAccent))
+                        .accessibilityAddTraits(choice == name ? .isSelected : [])
+                        .disabled(installed || center.busy || center.scanning || !center.brewAvailable)
                     }
                 }
             }.frame(maxWidth: .infinity).toolSurface()
-            if let choice {
+            if let choice, results.contains(choice), !center.installed.contains(choice), center.brewAvailable {
                 HStack {
                     Text("brew install " + choice).font(.body.monospaced()).textSelection(.enabled)
                     Spacer()
                     Button(L10n.tr("确认安装", "Confirm install")) {
                         center.install(formula: choice)
                         if center.busy { dismiss() }
-                    }.buttonStyle(ToolActionStyle(.primary)).disabled(center.busy)
+                    }.buttonStyle(ToolActionStyle(.primary)).disabled(center.busy || center.scanning)
                 }
             } else {
                 Text(L10n.tr("匹配 \(results.count) 个配方。安装会同时下载所需依赖。",

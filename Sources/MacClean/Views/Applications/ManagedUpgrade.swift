@@ -59,7 +59,8 @@ struct ManagedUpgradeStatus: View {
                 Text(message).lineLimit(3).help(message).textSelection(.enabled)
                 Spacer()
                 Button { center.feedback = nil } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
+                    .buttonStyle(ToolIconStyle(compact: true))
+                    .help(L10n.tr("关闭提示", "Dismiss")).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
             }.font(.callout).padding(10).toolSurface()
         }
     }

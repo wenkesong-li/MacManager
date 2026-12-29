@@ -101,6 +101,15 @@ private struct MainScene: Scene {
                     .disabled(!SelfUpdateController.shared.canCheckForUpdates)
                 }
             }
+            CommandGroup(replacing: .help) {
+                Button(ProjectStrings.guide) { NSWorkspace.shared.open(MCConstants.localizedGuideURL) }
+                Button(L10n.tr("发行说明", "Release notes", "Примечания к выпуску")) {
+                    NSWorkspace.shared.open(MCConstants.releasesURL)
+                }
+                Divider()
+                Button(ProjectStrings.repository) { NSWorkspace.shared.open(MCConstants.repoURL) }
+                Button(ProjectStrings.author) { NSWorkspace.shared.open(MCConstants.authorURL) }
+            }
             CommandGroup(replacing: .appSettings) {
                 Button(L10n.tr("设置…", "Settings…", "Настройки…")) {
                     ManagerStatus.shared.open(.settings)

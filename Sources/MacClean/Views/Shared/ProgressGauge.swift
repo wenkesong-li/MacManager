@@ -18,13 +18,14 @@ public struct ProgressGauge: View {
 
     public var body: some View {
         let value = progress.isFinite ? min(1, max(0, progress)) : 0
+        let percent = value.formatted(.percent.precision(.fractionLength(0)).rounded(rule: .down))
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(label)
                     .font(.headline)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Text(value.formatted(.percent.precision(.fractionLength(0)).rounded(rule: .down)))
+                Text(percent).fixedSize()
                     .font(.system(size: 26, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(Color.managerAccent)
             }
@@ -33,10 +34,9 @@ public struct ProgressGauge: View {
                 .frame(height: 8)
                 .overlay(alignment: .leading) {
                     GeometryReader { bounds in
-                        Capsule().fill(LinearGradient(colors: [.indigo, Color.managerAccent, .cyan],
-                                                       startPoint: .leading, endPoint: .trailing))
+                        Capsule().fill(ManagerTheme.current.actionGradient)
                             .frame(width: bounds.size.width * value)
-                            .shadow(color: .blue.opacity(0.22), radius: 4)
+                            .shadow(color: Color.managerAccent.opacity(0.22), radius: 4)
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: value)
                     }
                 }
@@ -47,7 +47,9 @@ public struct ProgressGauge: View {
             }
         }
         .frame(maxWidth: 450)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue([percent, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
     }
 }
 

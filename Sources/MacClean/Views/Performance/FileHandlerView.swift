@@ -107,7 +107,7 @@ struct FileHandlerView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(ToolIconStyle())
-                .accessibilityLabel(L10n.tr("关闭", "Close"))
+                .accessibilityLabel(L10n.tr("关闭", "Close")).help(L10n.tr("关闭", "Close"))
                 .keyboardShortcut(.cancelAction)
                 .disabled(viewModel.isRestoring)
             }

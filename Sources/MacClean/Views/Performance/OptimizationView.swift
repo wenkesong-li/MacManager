@@ -233,6 +233,7 @@ private struct ItemRow: View {
                 }
                 .buttonStyle(ToolIconStyle())
                 .help(L10n.tr("在 Finder 中查看配置文件", "Show config in Finder", "Показать файл конфигурации в Finder"))
+                .accessibilityLabel(item.name + " · " + L10n.tr("在 Finder 中查看配置文件", "Show config in Finder", "Показать файл конфигурации в Finder"))
             }
         }
         .frame(maxWidth: .infinity)

@@ -175,6 +175,8 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
     <string>6.0</string>
     <key>CFBundleName</key>
     <string>${APP_NAME}</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Mac Manager 3.0 · 文可颂 · github.com/wenkesong-li/MacManager</string>
     <key>CFBundleDisplayName</key>
     <string>${APP_NAME}</string>
     <key>CFBundlePackageType</key>

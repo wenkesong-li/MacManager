@@ -83,7 +83,8 @@ struct DeveloperControlView: View {
                     Text(message).font(.callout).lineLimit(3).help(message).textSelection(.enabled)
                     Spacer()
                     Button { launchers.message = nil; control.message = nil } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
+                        .buttonStyle(ToolIconStyle(compact: true))
+                        .help(L10n.tr("关闭提示", "Dismiss")).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
                 }.padding(10).toolSurface()
             }
             if section == .services && !local.missingLoginPaths.isEmpty {
@@ -276,6 +277,7 @@ struct DeveloperControlView: View {
 
     private func application(_ app: DeveloperLaunchers.App) -> some View {
         let fixed = pinned.contains(app.id)
+        let pinAction = fixed ? L10n.tr("取消置顶", "Unpin") : L10n.tr("菜单栏置顶", "Pin in menu")
         return HStack(spacing: 10) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable().frame(width: 33, height: 33)
             VStack(alignment: .leading, spacing: 4) {
@@ -288,11 +290,13 @@ struct DeveloperControlView: View {
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Button { pin(app) } label: {
                 Image(systemName: fixed ? "pin.fill" : "pin").foregroundStyle(fixed ? Color.managerAccent : .secondary)
-            }.buttonStyle(ToolIconStyle()).help(L10n.tr("菜单栏置顶", "Pin in menu"))
-                .accessibilityLabel(L10n.tr("菜单栏置顶", "Pin in menu"))
+            }.buttonStyle(ToolIconStyle()).help(pinAction)
+                .accessibilityLabel(app.name + " · " + pinAction)
+                .accessibilityAddTraits(fixed ? .isSelected : [])
             Toggle(L10n.tr("登录自启", "At login"), isOn: Binding(get: { app.atLogin }, set: { enabled in
                 if enabled { pendingLogin = app } else { launchers.setAutoStart(false, for: app) }
             })).toggleStyle(.switch).controlSize(.small).fixedSize().disabled(!app.available && !app.atLogin)
+                .accessibilityLabel(app.name + " · " + L10n.tr("登录自启", "At login"))
             Button(app.running ? L10n.tr("切换", "Show") : L10n.tr("打开", "Open")) {
                 launchers.open(app)
             }.buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(!app.available)
@@ -301,8 +305,10 @@ struct DeveloperControlView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([app.url])
                 }.disabled(!app.available)
                 if app.manual { Button(L10n.tr("移出列表…", "Remove…")) { removing = app } }
-            } label: { Image(systemName: "ellipsis.circle") }
-            .menuStyle(.borderlessButton).fixedSize()
+            } label: { Image(systemName: "ellipsis.circle").frame(width: 26, height: 26).contentShape(Rectangle()) }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help(L10n.tr("更多操作", "More actions"))
+            .accessibilityLabel(app.name + " · " + L10n.tr("更多操作", "More actions"))
         }
         .disabled(launchers.busy.contains(app.id))
         .padding(.vertical, 10)
@@ -436,7 +442,8 @@ private struct DeveloperServiceLine: View {
             RuntimeVersionButton(request: $versions, scope: "developer.control", item: item)
             Button { NSWorkspace.shared.activateFileViewerSelecting([item.root]) } label: {
                 Image(systemName: "folder")
-            }.buttonStyle(ToolIconStyle()).help(L10n.tr("在访达中显示", "Reveal in Finder"))
+            }.buttonStyle(ToolIconStyle()).help(L10n.tr("在访达中显示", "Reveal in Finder") + " · " + item.root.path)
+                .accessibilityLabel(item.name + " · " + L10n.tr("在访达中显示", "Reveal in Finder"))
         }.padding(.vertical, 10)
         .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
         .disabled(control.busy || control.scanning || ManagedUpgradeCenter.shared.busy)

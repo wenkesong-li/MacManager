@@ -59,7 +59,7 @@ struct SkillBatchView: View {
                 ProgressView(value: Double(progress), total: Double(max(1, total))).tint(.indigo)
             }
             HStack {
-                Picker("", selection: $filter) {
+                Picker(L10n.tr("更新状态", "Update status"), selection: $filter) {
                     Text(L10n.tr("全部", "All") + " \(results.count)").tag(nil as SkillCheck.Status?)
                     ForEach(SkillCheck.Status.allCases, id: \.self) { status in
                         let count = results.filter { $0.status == status }.count

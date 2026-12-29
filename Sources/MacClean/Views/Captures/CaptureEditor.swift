@@ -172,7 +172,10 @@ struct MarkupEditor: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(tool.title + " · " + tool.hint)
+        .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 9, tint: active ? .white : .managerAccent))
+        .help(tool.title + " · " + tool.hint)
+        .accessibilityHint(tool.hint)
         .accessibilityLabel(tool.title).accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -182,7 +185,9 @@ struct MarkupEditor: View {
                 .frame(width: 29, height: 29)
                 .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain).help(title).accessibilityLabel(title)
+        }.buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
+        .help(title).accessibilityLabel(title)
     }
 
     private var attributes: some View {
@@ -207,6 +212,8 @@ struct MarkupEditor: View {
                     get: { Color(nsColor: document.color.color) },
                     set: { document.setInk(CaptureSwatch(NSColor($0))) }), supportsOpacity: false)
                 .labelsHidden().frame(width: 32)
+                .accessibilityLabel(L10n.tr("自定义颜色", "Custom color"))
+                .accessibilityValue(document.color.hex)
                 .help(L10n.tr("自定义颜色", "Custom color"))
                 Divider().frame(height: 18)
             }
@@ -214,9 +221,8 @@ struct MarkupEditor: View {
                 Button {
                     let board = NSPasteboard.general
                     board.clearContents()
-                    if board.setString(document.color.hex, forType: .string) {
-                        document.message = L10n.tr("色值已复制", "Color copied")
-                    }
+                    document.message = board.setString(document.color.hex, forType: .string)
+                        ? L10n.tr("色值已复制", "Color copied") : L10n.tr("复制失败", "Copy failed")
                 } label: {
                     Label(document.color.hex, systemImage: "doc.on.doc")
                 }.help(L10n.tr("复制色值", "Copy HEX"))
@@ -240,7 +246,8 @@ struct MarkupEditor: View {
             }.disabled(document.magnification <= 1)
             Button(document.magnification == 1 ? L10n.tr("适应", "Fit") : String(format: "%.1f×", document.magnification)) {
                 document.magnification = 1
-            }.buttonStyle(.plain).frame(minWidth: 33)
+            }.buttonStyle(.plain).frame(minWidth: 33, minHeight: 29)
+                .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
                 .help(L10n.tr("适应窗口", "Fit to window"))
                 .accessibilityLabel(L10n.tr("适应窗口", "Fit to window"))
             editButton("plus.magnifyingglass", L10n.tr("放大", "Zoom in")) {

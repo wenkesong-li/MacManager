@@ -99,8 +99,8 @@ struct SkillInstallView: View {
                 Text(L10n.tr("选择 Skill 目录", "Choose a folder")).font(.headline)
                 Text("\(rows.count)").foregroundStyle(.secondary)
                 Spacer()
-                TextField(L10n.tr("筛选目录", "Filter folders"), text: $search)
-                    .textFieldStyle(.roundedBorder).frame(width: 200)
+                ToolSearchField(L10n.tr("筛选目录", "Filter folders"), text: $search)
+                    .frame(width: 220)
             }
             List(rows, id: \.path) { option in
                 Button { fetch(option) } label: {
@@ -110,9 +110,12 @@ struct SkillInstallView: View {
                         Spacer()
                         Image(systemName: "chevron.forward").foregroundStyle(.secondary)
                     }
-                    .frame(minHeight: 36).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, minHeight: 36).contentShape(Rectangle())
+                    .help(option.path.isEmpty ? "/" : option.path)
                 }.buttonStyle(.plain)
+                .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
             }
+            .overlay { if rows.isEmpty { ContentUnavailableView.search(text: search) } }
             .listStyle(.inset).scrollContentBackground(.hidden).toolSurface()
         }
     }

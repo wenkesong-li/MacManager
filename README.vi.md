@@ -9,6 +9,8 @@
 
 [Phiên bản 3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [Tải DMG cho Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14 trở lên · [Các bản phát hành](https://github.com/wenkesong-li/MacManager/releases) · [Hướng dẫn bằng tiếng Trung](docs/USER_GUIDE.zh-CN.md)
 
+Tác giả [文可颂](https://github.com/wenkesong-li) · [Kho mã của tác giả](https://github.com/wenkesong-li?tab=repositories) · [Kho mã dự án](https://github.com/wenkesong-li/MacManager)
+
 Xem dung lượng trống ngay trên thanh menu, tìm tiến trình đang chiếm bộ nhớ hoặc mở ảnh từ Finder để chú thích. Khi làm việc với dự án, bạn có thể đổi phiên bản JDK, khởi động cơ sở dữ liệu và kiểm tra các bản dựng cũ theo từng thư mục.
 
 ![Trang chủ hiển thị dung lượng ổ đĩa, CPU, bộ nhớ, mạng và công cụ thường dùng](assets/locales/vi.jpg)
@@ -20,6 +22,8 @@ Bộ cài được ký cục bộ và chưa qua quy trình công chứng ứng d
 1. Mở tệp DMG, kéo **Mac Manager.app** vào thư mục **Ứng dụng**, đẩy ảnh đĩa ra rồi mở ứng dụng từ thư mục vừa cài.
 2. Bấm **M** trên thanh menu để xem tình trạng máy, bấm hai lần để mở cửa sổ chính hoặc bấm chuột phải để xem danh sách công cụ. Nhấn **⌘F** để tìm kiếm.
 3. Mặc định, ứng dụng chọn ngôn ngữ theo thứ tự ưu tiên của macOS. Vào **Cài đặt → Giao diện → Ngôn ngữ giao diện** để chọn một trong 21 ngôn ngữ hoặc quay về **Theo hệ thống**. Các ngôn ngữ mới hỗ trợ giao diện chính. Những mục chưa dịch sẽ hiển thị bằng tiếng Anh.
+
+**Cập nhật trong ứng dụng** · Nếu đã cài phiên bản 1.38.28 từ tệp DMG, hãy chọn **Cài đặt → Giới thiệu và cập nhật → Kiểm tra bản cập nhật**. Mac Manager sẽ chỉ tải phần thay đổi nếu có hoặc tải cả gói khi cần và xác minh chữ ký trước khi cài đặt.
 
 ## Mở công cụ từ trang chủ
 

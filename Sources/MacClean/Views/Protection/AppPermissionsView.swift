@@ -167,6 +167,9 @@ struct AppPermissionsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
+                .accessibilityLabel(permissionTitle(permission))
+                .accessibilityHint(L10n.tr("在系统设置中打开", "Open in System Settings", "Открыть в Системных настройках"))
                 .help(L10n.tr("在系统设置中打开", "Open in System Settings", "Открыть в Системных настройках"))
             }
         } header: {

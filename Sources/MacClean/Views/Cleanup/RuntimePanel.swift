@@ -278,6 +278,7 @@ private struct RuntimeLine: View {
                 .accessibilityLabel(item.name + " · " + L10n.tr("在访达中显示", "Show in Finder"))
             Button { showDetail.toggle() } label: { Image(systemName: "info.circle") }
                 .buttonStyle(ToolIconStyle()).accessibilityLabel(L10n.tr("管理 ", "Manage ") + item.name)
+                .help(L10n.tr("版本、路径与管理", "Version, path and actions"))
                 .popover(isPresented: $showDetail, arrowEdge: .trailing) { details }
         }
         .padding(.horizontal, 8)

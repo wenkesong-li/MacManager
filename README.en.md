@@ -9,6 +9,8 @@
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Releases](https://github.com/wenkesong-li/MacManager/releases) · [Guide in Chinese](docs/USER_GUIDE.zh-CN.md)
 
+Author [文可颂](https://github.com/wenkesong-li) · [Author’s repositories](https://github.com/wenkesong-li?tab=repositories) · [Project repository](https://github.com/wenkesong-li/MacManager)
+
 Use the menu bar to check free space or start a local service. Open the main window to compare installed versions, review cleanup candidates by project or annotate a screenshot.
 
 ![Overview with disk space, CPU and memory usage](assets/locales/en.jpg)
@@ -20,6 +22,8 @@ Use the menu bar to check free space or start a local service. Open the main win
 1. Check the version, architecture and signing notes in **Releases**. Drag **Mac Manager.app** to **Applications**.
 2. Click [**M**](assets/menu_bar.png) for system metrics and pinned actions. Double-click to open the main window or right-click for the tools menu.
 3. Use **Library** to reorder or hide tools. In **Settings**, choose one of three themes, set shortcuts and grant permissions only as needed.
+
+**Update in the app** · If you installed 1.38.28 from a DMG, go to **Settings → About & updates → Check for Updates**. Mac Manager verifies the update signature and uses a smaller delta download when available, falling back to the full package if needed.
 
 ## Make the workspace yours
 

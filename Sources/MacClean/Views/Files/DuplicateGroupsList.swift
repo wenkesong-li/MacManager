@@ -147,6 +147,8 @@ private struct DuplicateGroupHeaderRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
+            .accessibilityValue(isExpanded ? L10n.tr("已展开", "Expanded") : L10n.tr("已折叠", "Collapsed"))
             .accessibilityHint(isExpanded ? L10n.tr("折叠", "Collapse") : L10n.tr("展开", "Expand"))
         }
     }

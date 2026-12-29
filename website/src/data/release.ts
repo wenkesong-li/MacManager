@@ -3,6 +3,14 @@
 const REPO = 'wenkesong-li/MacManager';
 export const REPO_URL = `https://github.com/${REPO}`;
 export const CHINESE_GUIDE_URL = `${REPO_URL}/blob/main/docs/USER_GUIDE.zh-CN.md`;
+export const LANGUAGE_GUIDES_URL = `${REPO_URL}/blob/main/docs/LANGUAGES.md`;
+
+export function guideURL(lang: string, englishPage: string): string {
+  if (lang === 'zh-Hans') return CHINESE_GUIDE_URL;
+  if (lang === 'en') return englishPage;
+  return `${REPO_URL}/blob/main/README.${lang}.md`;
+}
+
 export const RELEASES_URL = `${REPO_URL}/releases/latest`;
 
 interface ReleaseInfo {

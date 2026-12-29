@@ -35,10 +35,11 @@ struct ShapeFillControl: View {
                     }
                     .foregroundStyle(active ? Color.white : Color.primary)
                     .padding(.horizontal, 7).frame(height: 24)
-                    .background(active ? Color.blue : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .background(active ? Color.managerFill : .clear, in: RoundedRectangle(cornerRadius: 6))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .modifier(ToolFeedback(radius: 6, tint: active ? .white : .managerAccent))
                 .accessibilityLabel(mode.title)
                 .accessibilityAddTraits(active ? .isSelected : [])
                 .help(mode.title)
@@ -100,6 +101,7 @@ struct MarkupSizeControl: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 6, tint: .managerAccent))
         .disabled(!MarkupDocument.textSizes.contains(next))
         .help(title)
         .accessibilityLabel(title)

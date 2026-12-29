@@ -9,6 +9,8 @@
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [배포 버전](https://github.com/wenkesong-li/MacManager/releases) · [중국어 그림 가이드](docs/USER_GUIDE.zh-CN.md)
 
+개발자 [文可颂](https://github.com/wenkesong-li) · [개발자 저장소](https://github.com/wenkesong-li?tab=repositories) · [프로젝트 저장소](https://github.com/wenkesong-li/MacManager)
+
 메뉴 막대에서 디스크 여유 공간을 확인하고 로컬 서비스를 시작하세요. 기본 윈도우에서는 개발 도구 버전을 비교하고 프로젝트별로 빌드 결과물을 정리할 수 있습니다.
 
 ![디스크 여유 공간과 CPU 및 메모리 사용량](assets/locales/ko.jpg)
@@ -20,6 +22,8 @@
 1. 이 가이드는 소스 버전 3.0.0을 기준으로 합니다. 버전, 지원 아키텍처와 서명 안내를 확인한 후 **Mac Manager.app**을 응용 프로그램 폴더로 드래그하세요.
 2. 메뉴 막대의 [**M**](assets/menu_bar.png)을 클릭하면 시스템 상태와 즐겨찾기가, 두 번 클릭하면 기본 윈도우가, 우클릭하면 도구 메뉴가 열립니다.
 3. 도구 목록에서 항목을 숨기거나 순서를 바꾸세요. 설정에서 세 가지 테마와 단축키를 선택하고 필요한 기능에만 권한을 허용하세요.
+
+**앱에서 업데이트**　DMG로 1.38.28을 설치했다면 **설정 → 정보 및 업데이트 → 업데이트 확인**을 선택하세요. Mac Manager는 가능한 경우 변경된 부분만 다운로드하고 필요한 경우 전체 패키지를 받습니다. 설치 전에 서명을 확인합니다.
 
 ## 작업 공간 맞춤 설정
 

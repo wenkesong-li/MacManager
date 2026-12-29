@@ -33,6 +33,7 @@ struct SkillsView: View {
     var body: some View {
         let rows = visible
         let managed = items.filter(\.readOnly).count
+        let preferChinese = [.zhHans, .zhHant].contains(AppLanguage.current.resolved)
         VStack(spacing: 13) {
             HStack {
                 ToolHeader(item: .skills, subtitle: community
@@ -61,14 +62,14 @@ struct SkillsView: View {
                 .onChange(of: community) { _, _ in query = "" }
                 ToolSearchField(L10n.tr("名称、描述或路径", "Name, description or path"), text: $query)
                 if community {
-                    Picker("", selection: $category) {
+                    Picker(L10n.tr("全部分类", "Categories"), selection: $category) {
                         Text(L10n.tr("全部分类", "Categories") + " \(CommunitySkill.catalog.count)").tag("")
                         ForEach(["开发", "效率", "设计", "研究"], id: \.self) { key in
                             Text(CommunitySkill.catalog.first { $0.category == key }?.localizedCategory ?? key).tag(key)
                         }
                     }.labelsHidden().frame(width: 132)
                 } else {
-                    Picker("", selection: $scope) {
+                    Picker(L10n.tr("Skill 来源", "Skill source"), selection: $scope) {
                         Text(L10n.tr("全部", "All") + " \(items.count)").tag(Scope.all)
                         Text(L10n.tr("可管理", "Editable") + " \(items.count - managed)").tag(Scope.local)
                         Text(L10n.tr("只读", "Read only") + " \(managed)").tag(Scope.managed)
@@ -107,7 +108,7 @@ struct SkillsView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.vertical, 6)
                                     .contentShape(Rectangle())
-                                    .help(skill.chinese ?? skill.id).tag(skill.id)
+                                    .help(preferChinese ? (skill.chinese ?? skill.id) : skill.id).tag(skill.id)
                                 }
                                 .listStyle(.inset).scrollContentBackground(.hidden)
                                 .onAppear { if let selection { proxy.scrollTo(selection) } }
@@ -191,6 +192,13 @@ private struct SkillDetail: View {
     private var current: SkillManifest { installed ?? skill.manifest }
     @State private var inspection: Task<Void, Never>?
 
+    private var chineseTitle: String {
+        let language = AppLanguage.current.resolved
+        if language == .zhHans { return "中文说明" }
+        if language == .zhHant { return "中文說明" }
+        return Locale(identifier: language.localeIdentifier).localizedString(forLanguageCode: "zh") ?? "中文"
+    }
+
     init(skill: InstalledSkill, reload: @escaping () -> Void) {
         self.skill = skill
         self.reload = reload
@@ -198,7 +206,7 @@ private struct SkillDetail: View {
     }
 
     var body: some View {
-        ScrollView {
+        DirectionalScrollView {
             VStack(alignment: .leading, spacing: 15) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(skill.name).font(.title2.bold()).textSelection(.enabled)
@@ -211,7 +219,7 @@ private struct SkillDetail: View {
                     let useChinese = [.zhHans, .zhHant].contains(AppLanguage.current.resolved) != showOriginal
                     Text(verbatim: useChinese ? chinese : current.summary)
                         .font(.body).lineSpacing(4).textSelection(.enabled)
-                    Button(useChinese ? L10n.tr("查看原文", "Show original") : "中文说明") {
+                    Button(useChinese ? L10n.tr("查看原文", "Show original") : chineseTitle) {
                         showOriginal.toggle()
                     }.buttonStyle(.link)
                 } else if !current.summary.isEmpty {

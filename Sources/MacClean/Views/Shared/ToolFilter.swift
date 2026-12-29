@@ -34,7 +34,9 @@ struct ToolFilter<Value: Hashable>: View {
                     Label(item.label, systemImage: item.icon).tag(item.value)
                 }
             }
-            .pickerStyle(.menu).labelsHidden().fixedSize()
+            .pickerStyle(.menu).labelsHidden()
+            .accessibilityLabel(title)
+            .help(options.first(where: { $0.value == selection })?.label ?? title)
         }
     }
 
@@ -68,6 +70,7 @@ struct ToolFilter<Value: Hashable>: View {
                 .buttonStyle(.plain)
                 .modifier(ToolFeedback(radius: 7, tint: .managerAccent))
                 .focused($focus, equals: item.value)
+                .help(item.label)
                 .accessibilityLabel(item.label)
                 .accessibilityAddTraits(active ? .isSelected : [])
             }

@@ -9,6 +9,8 @@
 
 [3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · macOS 14+ · Swift 6 · [使用指南](docs/USER_GUIDE.zh-CN.md) · [下载与版本记录](https://github.com/wenkesong-li/MacManager/releases) · [English](README.en.md) · [多语言指南](docs/LANGUAGES.md)
 
+作者 [文可颂](https://github.com/wenkesong-li) · [作者仓库](https://github.com/wenkesong-li?tab=repositories) · [软件仓库](https://github.com/wenkesong-li/MacManager)
+
 Mac Manager 把常用工具放进 Mac 菜单栏。单击 **M** 看内存和磁盘余量，从访达打开图片直接编辑，或在构建项目时让 Mac 保持唤醒。需要切换 JDK、启动数据库或清理旧安装包时，打开「开发空间」。
 
 [![Mac Manager 3.0 首页，显示磁盘、处理器、内存、网络、废纸篓与常用工具](assets/demo.png)](docs/USER_GUIDE.zh-CN.md#菜单栏与首页)
@@ -17,7 +19,7 @@ Mac Manager 把常用工具放进 Mac 菜单栏。单击 **M** 看内存和磁�
 
 本文对应 [VERSION](VERSION) 中的 **3.0.0**，示例图使用演示项目和文件。[下载 3.0.0 安装包](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · [中文更新说明](docs/releases/v3.0.0.zh-CN.md)。此安装包适用于 Apple Silicon，采用本地代码签名，未经 Apple 公证。
 
-已安装 1.38.28 的用户可在「设置 → 关于与更新」检查更新，应用会自动选择适用的签名增量包。
+**在线更新**　在「设置 → 关于与更新」点「检查更新」。从 DMG 安装的 1.38.28 正式版会优先下载匹配的签名增量包，必要时使用完整包。若已安装早期的同版本 3.0.0，请使用完整 DMG 覆盖安装。
 
 1. 打开 DMG，将 **Mac Manager.app** 拖入「应用程序」，推出磁盘映像后从「应用程序」启动。
 2. 双击菜单栏 **M** 打开主窗口，按 **⌘F** 搜索工具。打开「工具目录」即可拖动排序或隐藏不常用的入口。

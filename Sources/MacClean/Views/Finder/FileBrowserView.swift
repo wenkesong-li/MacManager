@@ -475,9 +475,10 @@ private struct BrowserPane: View {
                 }
                 Button(L10n.tr("打开图片…", "Open images…")) { ImageViewer.shared.choose() }
                 Button(L10n.tr("在终端中打开", "Open in Terminal")) { openTerminal(pane.folder) }
-                Button(L10n.tr("刷新", "Refresh")) { pane.reload() }
+                Button(L10n.tr("刷新", "Refresh")) { pane.reload() }.disabled(pane.loading)
             } label: { Image(systemName: "ellipsis.circle") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24)
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 26, height: 26)
+                .modifier(ToolFeedback(radius: 7, tint: .managerAccent))
                 .accessibilityLabel(L10n.tr("窗格选项", "Pane options"))
                 .help(L10n.tr("窗格选项", "Pane options"))
         }.padding(.horizontal, 9).frame(height: 40)
@@ -498,6 +499,7 @@ private struct BrowserPane: View {
         HStack(spacing: 6) {
             ToolSearchField(L10n.tr("筛选", "Filter"), text: $pane.query)
             iconButton("arrow.clockwise", L10n.tr("刷新", "Refresh")) { pane.reload() }
+                .disabled(pane.loading)
             Text(pane.selection.isEmpty ? L10n.tr("\(count) 项", "\(count) items") : L10n.tr("选中 \(pane.selection.count) 项", "\(pane.selection.count) selected"))
                 .font(.caption).foregroundStyle(.secondary).fixedSize()
             iconButton("eye", L10n.tr("快速预览", "Quick Look")) { workspace.preview = pane.selected.first }
@@ -573,11 +575,32 @@ private struct BrowserPane: View {
 private struct BrowserConfirmation: View {
     let action: FileRequest
     @State private var name = ""
+    @FocusState private var naming: Bool
     @Environment(\.dismiss) private var dismiss
+
+    private var validName: Bool {
+        guard action.initialName != nil else { return true }
+        let component = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !component.isEmpty && component != "." && component != ".."
+            && !component.contains("/") && !component.contains(":") && !component.contains("\0")
+    }
+
+    private var symbol: String {
+        switch action.action {
+        case .copy: "doc.on.doc"
+        case .move: "arrow.forward.square"
+        case .folder: "folder.badge.plus"
+        case .text: "doc.badge.plus"
+        case .rename: "pencil"
+        case .trash: "trash"
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             HStack(spacing: 10) {
-                Image(systemName: action.action == .trash ? "trash" : "folder")
+                Image(systemName: symbol)
+                    .accessibilityHidden(true)
                     .font(.title3).frame(width: 34, height: 34)
                     .foregroundStyle(action.action == .trash ? Color.red : .managerAccent)
                     .background((action.action == .trash ? Color.red : .managerAccent).opacity(0.12),
@@ -585,7 +608,12 @@ private struct BrowserConfirmation: View {
                 Text(action.title).font(.headline)
             }
             if action.initialName != nil {
-                TextField(L10n.tr("文件名", "File name"), text: $name).textFieldStyle(.roundedBorder)
+                TextField(L10n.tr("文件名", "File name"), text: $name)
+                    .textFieldStyle(.roundedBorder).focused($naming)
+                if !validName {
+                    Label(L10n.tr("文件名无效。", "Invalid file name."), systemImage: "exclamationmark.triangle")
+                        .font(.callout).foregroundStyle(.orange)
+                }
             }
             if !action.urls.isEmpty {
                 Text(action.urls.prefix(5).map(\.lastPathComponent).joined(separator: "\n"))
@@ -613,9 +641,15 @@ private struct BrowserConfirmation: View {
                 Button(action.title) { FileWorkspace.shared.perform(action, name: name) }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(ToolActionStyle(action.action == .trash ? .destructive : .primary))
-                    .disabled(action.initialName != nil && name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!validName || (action.action == .rename && name.trimmingCharacters(in: .whitespacesAndNewlines) == action.initialName))
             }
         }
-        .frame(width: 414).padding(22).onAppear { name = action.initialName ?? "" }
+        .frame(width: 414).padding(22)
+        .onAppear {
+            if let initial = action.initialName {
+                name = initial
+                naming = true
+            }
+        }
     }
 }

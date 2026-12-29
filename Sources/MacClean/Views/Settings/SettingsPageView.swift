@@ -167,8 +167,8 @@ struct SettingsPageView: View {
             Match(.permissions, L10n.tr("登录时启动", "Launch at login"), .login, "开机自启 登录项 login"),
             Match(.permissions, L10n.tr("菜单栏小组件", "Menu bar widget"), .widget, "监控 status widget"),
             Match(.permissions, L10n.tr("文件夹读写", "Folder access"), .folder, "保存位置 截图 归档 压缩 解压 folder access"),
-            Match(.about, L10n.tr("软件更新", "Software updates"), .updates, "版本 检查更新 自动更新 升级 version updates"),
-            Match(.about, L10n.tr("项目资料与许可声明", "Project and licenses"), .about, "授权 声明 版权 开源协议 源代码 发行说明 GitHub License OCR")
+            Match(.about, L10n.tr("软件更新", "Software updates"), .updates, "版本 检查更新 自动更新 在线更新 升级 version updates Sparkle \(L10n.tr("检查更新", "Check for Updates"))"),
+            Match(.about, L10n.tr("项目资料与许可声明", "Project and licenses"), .about, "授权 声明 版权 开源协议 源代码 发行说明 GitHub License OCR 文可颂 wenkesong-li author repositories \(ProjectStrings.author) \(ProjectStrings.authorProjects) \(ProjectStrings.repository) \(ProjectStrings.guide)")
         ]
         if #available(macOS 15, *) {
             items.append(Match(.permissions, L10n.tr("麦克风", "Microphone"), .microphone, "录屏 录音 声音 audio microphone"))
@@ -549,19 +549,30 @@ struct SettingsPageView: View {
 
     // MARK: - Header (version + update check)
 
+    private var installedProduct: some View {
+        HStack(spacing: 12) {
+            ManagerMark(size: 46).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(MCConstants.appName).font(.title2.weight(.semibold))
+                Text(L10n.tr("版本", "Version", "Версия") + " " + selfUpdater.installedVersion)
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                ManagerMark(size: 46)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(MCConstants.appName)
-                        .font(.title2.weight(.semibold))
-                    Text(L10n.tr("版本", "Version", "Версия") + " " + selfUpdater.installedVersion)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    installedProduct
+                    Spacer(minLength: 8)
+                    updateControl
                 }
-                Spacer()
-                updateControl
+                VStack(alignment: .leading, spacing: 12) {
+                    installedProduct
+                    updateControl
+                }
             }
             if !selfUpdater.usesInAppUpdates, case .failed(let message) = updateState {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -634,8 +645,11 @@ struct SettingsPageView: View {
     @ViewBuilder
     private var updateControl: some View {
         if selfUpdater.usesInAppUpdates {
-            Button(L10n.tr("检查更新", "Check for Updates", "Проверить обновления")) {
+            Button {
                 selfUpdater.checkForUpdates()
+            } label: {
+                Label(L10n.tr("检查更新", "Check for Updates", "Проверить обновления"),
+                      systemImage: "arrow.triangle.2.circlepath")
             }
             .buttonStyle(ToolActionStyle(.primary))
             .disabled(!selfUpdater.canCheckForUpdates || selfUpdater.isPreparingInstallation)
@@ -653,6 +667,12 @@ struct SettingsPageView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     Text(L10n.tr("已是最新", "Up to date", "Установлена последняя версия"))
+                    Button(action: startUpdateCheck) {
+                        Label(L10n.tr("检查更新", "Check for Updates", "Проверить обновления"),
+                              systemImage: "arrow.clockwise").labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(ToolIconStyle(compact: true))
+                    .help(L10n.tr("检查更新", "Check for Updates", "Проверить обновления"))
                 }
             case .available:
                 EmptyView()   // detail rendered by updateAvailableRow
@@ -1076,13 +1096,17 @@ struct SettingsPageView: View {
 
     private var aboutSection: some View {
         card(L10n.tr("关于", "About", "О программе")) {
+            aboutRow(icon: "person.crop.circle", tint: accent,
+                     title: ProjectStrings.author, caption: ProjectStrings.authorProjects + " · @wenkesong-li",
+                     url: MCConstants.authorURL.appending(queryItems: [URLQueryItem(name: "tab", value: "repositories")]))
+            Divider().padding(.leading, 42)
             aboutRow(icon: "chevron.left.forwardslash.chevron.right", tint: .orange,
-                     title: L10n.tr("源代码", "Source code", "Исходный код"), caption: L10n.tr("在 GitHub 上浏览代码库", "Browse the codebase on GitHub", "Открыть репозиторий на GitHub"),
+                     title: ProjectStrings.repository, caption: "github.com/wenkesong-li/MacManager",
                      url: MCConstants.repoURL)
             Divider().padding(.leading, 42)
             aboutRow(icon: "book", tint: .blue,
                      title: ProjectStrings.guide, caption: ProjectStrings.guideCaption,
-                     url: MCConstants.guideURL)
+                     url: MCConstants.localizedGuideURL)
             Divider().padding(.leading, 42)
             aboutRow(icon: "tag", tint: .green,
                      title: L10n.tr("发行说明", "Release notes", "Примечания к выпуску"), caption: L10n.tr("更新日志和历史版本", "Changelog and previous versions", "История изменений и предыдущие версии"),
@@ -1092,7 +1116,7 @@ struct SettingsPageView: View {
                 HStack(spacing: 12) {
                     rowLabel("doc.text", .indigo, ProjectStrings.license,
                              L10n.tr("3.0 新增自有内容仅限非商业使用。查看项目和第三方声明", "New original 3.0 materials are for noncommercial use. View terms and third-party notices."))
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 4).contentShape(Rectangle())
@@ -1103,9 +1127,7 @@ struct SettingsPageView: View {
     }
 
     private func aboutRow(icon: String, tint: Color, title: String, caption: String, url: URL) -> some View {
-        Button {
-            NSWorkspace.shared.open(url)
-        } label: {
+        Link(destination: url) {
             HStack(spacing: 12) {
                 rowLabel(icon, tint, title, caption)
                 Image(systemName: "arrow.up.right")
@@ -1117,7 +1139,8 @@ struct SettingsPageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: accent))
-        .accessibilityAddTraits(.isLink)
+        .help(url.absoluteString)
+        .accessibilityLabel(title + " · " + caption)
     }
 
     // MARK: - Widget status (carried over from the old Settings window)

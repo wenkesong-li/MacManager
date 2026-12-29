@@ -204,7 +204,8 @@ struct DeveloperDataView: View {
                         Text(feedback).font(.callout).lineLimit(5).textSelection(.enabled)
                         Spacer()
                         Button { self.feedback = nil } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
+                            .buttonStyle(ToolIconStyle(compact: true))
+                            .help(L10n.tr("关闭提示", "Dismiss")).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
                     }.padding(10).toolSurface()
                 }
                 inventory(items, chosen: chosen)

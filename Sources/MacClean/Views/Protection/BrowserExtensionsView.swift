@@ -167,7 +167,7 @@ struct BrowserExtensionsView: View {
                 }
                 .buttonStyle(ToolIconStyle())
                 .help(hint + " · " + host.lastPathComponent)
-                .accessibilityLabel(hint)
+                .accessibilityLabel(hint + " · " + host.lastPathComponent)
             }
             Button(actionLabel(for: ext)) {
                 if ext.origin == .safariApp {

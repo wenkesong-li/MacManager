@@ -56,11 +56,12 @@ struct CaptureModeBar: View {
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(active ? Color.white : Color.primary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(active ? (video ? Color.red : Color.blue) : Color.clear,
+            .background(active ? (video ? Color.red : Color.managerFill) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 9, tint: active ? .white : .managerAccent))
         .disabled(locked)
         .help(title + " · " + hint)
         .accessibilityLabel(title)
@@ -193,6 +194,8 @@ struct SelectionToolbar: View {
                             .overlay(Image(systemName: "plus").font(.system(size: 11, weight: .black)).foregroundStyle(.white).shadow(radius: 2))
                             .frame(width: 21, height: 21).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel(L10n.tr("自定义颜色", "Custom color"))
+                        .accessibilityAddTraits(document.editingColor ? .isSelected : [])
+                        .accessibilityValue(document.color.hex)
                         .help(L10n.tr("自定义颜色或输入 HEX", "Choose a color or enter HEX"))
                     separator
                 }
@@ -236,8 +239,8 @@ private struct SelectionItemStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let engaged = enabled && (hovering || configuration.isPressed)
-        let tint = Color(nsColor: .systemBlue)
-        let fill = prominent ? tint : (selected ? tint.opacity(0.14) : Color.clear)
+        let tint = Color.managerAccent
+        let fill = prominent ? Color.managerFill : (selected ? tint.opacity(0.14) : Color.clear)
         configuration.label
             .foregroundStyle(prominent ? .white : (selected ? tint : .primary))
             .frame(width: 30, height: 30)

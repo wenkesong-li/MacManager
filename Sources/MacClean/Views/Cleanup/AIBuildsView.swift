@@ -166,7 +166,8 @@ struct AIBuildsView: View {
                     Text(message).font(.callout).lineLimit(4).textSelection(.enabled)
                     Spacer()
                     Button { self.message = nil } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
+                        .buttonStyle(ToolIconStyle(compact: true))
+                        .help(L10n.tr("关闭提示", "Dismiss")).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
                 }.padding(10).toolSurface()
             }
             VStack(spacing: 0) {
@@ -651,12 +652,14 @@ private struct BuildRow: View {
                     }.fixedSize()
                 }.lineLimit(1).padding(.vertical, 9).contentShape(Rectangle())
             }.buttonStyle(.plain).help(entry.lock ?? entry.id)
+                .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
                 .accessibilityAddTraits(checked ? .isSelected : [])
             Button(action: reveal) { Image(systemName: "folder") }
                 .buttonStyle(ToolIconStyle()).help(entry.finderTitle)
                 .accessibilityLabel(entry.finderTitle + " · " + candidate.url.lastPathComponent)
             Button { details.toggle() } label: { Image(systemName: "info.circle") }
-                .buttonStyle(ToolIconStyle()).accessibilityLabel(L10n.tr("查看详情", "Details"))
+                .buttonStyle(ToolIconStyle()).help(L10n.tr("查看详情", "Details"))
+                .accessibilityLabel(entry.name + " · " + L10n.tr("查看详情", "Details"))
                 .popover(isPresented: $details, arrowEdge: .trailing) { detail }
         }
         .padding(.horizontal, 7)
@@ -725,7 +728,9 @@ private struct BuildReview: View {
                             }
                             .fixedSize(horizontal: false, vertical: true).padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityAddTraits(removed.contains(item.id) ? [] : .isSelected)
+                        }.buttonStyle(.plain)
+                            .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
+                            .accessibilityAddTraits(removed.contains(item.id) ? [] : .isSelected)
                         Divider()
                     }
                 }.padding(.horizontal, 12)
@@ -772,7 +777,8 @@ private struct BuildScope: View {
                     Text(path).lineLimit(1).truncationMode(.middle).help(path)
                     Spacer()
                     Button { folders.removeAll { $0 == path } } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.plain).help(L10n.tr("从扫描范围移除", "Remove from scope"))
+                        .buttonStyle(ToolIconStyle(compact: true)).help(L10n.tr("从扫描范围移除", "Remove from scope"))
+                        .accessibilityLabel(L10n.tr("从扫描范围移除", "Remove from scope") + " · " + path)
                 }
             }.listStyle(.inset).scrollContentBackground(.hidden)
                 .overlay { if folders.isEmpty { Text(L10n.tr("仅使用默认范围", "Using default locations")).foregroundStyle(.secondary) } }

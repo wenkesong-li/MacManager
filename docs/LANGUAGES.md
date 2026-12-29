@@ -2,7 +2,11 @@
 
 [Download for Apple silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · [Release notes in Chinese](releases/v3.0.0.zh-CN.md) · [Security](../SECURITY.md)
 
+Author [文可颂](https://github.com/wenkesong-li) · [Author’s repositories](https://github.com/wenkesong-li?tab=repositories) · [Project repository](https://github.com/wenkesong-li/MacManager)
+
 ## Choose a guide
+
+Use **Help → User guide** in Mac Manager to open the guide for the active interface language. See **Settings → About & updates → Check for Updates** to check for a release. [Installation and update options](../README.en.md) vary by installation method.
 
 Each quick start covers installation, the menu bar, common tasks and local development. Choose a language to open its guide and screenshots.
 

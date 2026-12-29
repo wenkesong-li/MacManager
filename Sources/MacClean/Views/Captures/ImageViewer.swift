@@ -129,6 +129,11 @@ final class ImageViewer: NSObject, NSWindowDelegate {
         select((index + amount + files.count) % files.count)
     }
 
+    // Follow the visual order of the thumbnail rail for arrows and swipes.
+    func stepVisually(_ direction: Int) {
+        step(InterfaceLanguage.shared.resolved.isRightToLeft ? -direction : direction)
+    }
+
     func scale(_ factor: Double) {
         zoom = min(max(64, fit), max(0.01, (zoom == 0 ? fit : zoom) * factor))
     }
@@ -305,27 +310,29 @@ private final class PictureWindow: NSWindow {
             }
             return true
         }
+        if viewer.working { return super.performKeyEquivalent(with: event) }
         if flags == .command {
             switch key {
             case "e": viewer.perform(.markup)
             case "o": viewer.choose()
             case "w": performClose(nil)
-            case "i": viewer.info.toggle()
+            case "i" where viewer.frame != nil: viewer.info.toggle()
             case "s": viewer.perform(.save)
             case "c" where !(firstResponder is NSTextView): viewer.perform(.copy)
-            case "0": viewer.zoom = 0
-            case "1": viewer.zoom = 1
-            case "r": viewer.rotation = (viewer.rotation + 1) % 4
-            case "=", "+": viewer.scale(1.25)
-            case "-": viewer.scale(0.8)
+            case "0" where viewer.frame != nil: viewer.zoom = 0
+            case "1" where viewer.frame != nil: viewer.zoom = 1
+            case "r" where viewer.frame != nil: viewer.rotation = (viewer.rotation + 1) % 4
+            case "=", "+":
+                if viewer.frame != nil { viewer.scale(1.25) }
+            case "-" where viewer.frame != nil: viewer.scale(0.8)
             default: return super.performKeyEquivalent(with: event)
             }
             return true
         }
         guard flags.isEmpty else { return super.performKeyEquivalent(with: event) }
         switch event.keyCode {
-        case 123: viewer.step(-1)
-        case 124: viewer.step(1)
+        case 123: viewer.stepVisually(-1)
+        case 124: viewer.stepVisually(1)
         case 115: viewer.select(0)
         case 119: viewer.select(viewer.files.count - 1)
         case 53:
@@ -334,7 +341,7 @@ private final class PictureWindow: NSWindow {
             else { performClose(nil) }
         case 49:
             if viewer.frame?.animated != nil { viewer.playing.toggle() }
-            else if viewer.files.count > 1 { viewer.slideshow.toggle() }
+            else if viewer.files.count > 1, viewer.frame != nil { viewer.slideshow.toggle() }
         default: return super.performKeyEquivalent(with: event)
         }
         return true
@@ -385,6 +392,7 @@ private struct PictureWorkspace: View {
                 Divider()
                 ViewerFilmstrip(files: viewer.files, index: viewer.index, select: viewer.select)
                     .frame(height: 82)
+                    .disabled(viewer.working)
             }
         }
         .background(GradientBackgroundView(theme: .files).ignoresSafeArea())
@@ -424,7 +432,7 @@ private struct PictureWorkspace: View {
                 let fit = min(proxy.size.width * displayScale / CGFloat(rotated ? frame.height : frame.width),
                               proxy.size.height * displayScale / CGFloat(rotated ? frame.width : frame.height))
                 ViewerCanvas(frame: frame, identity: url, rotation: viewer.rotation, mirrored: viewer.mirrored,
-                             playing: viewer.active && viewer.playing, zoom: $viewer.zoom, step: viewer.step)
+                             playing: viewer.active && viewer.playing, zoom: $viewer.zoom, step: viewer.stepVisually)
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .onChange(of: fit, initial: true) { _, value in viewer.fit = value }
                     .accessibilityLabel(url.lastPathComponent)
@@ -494,6 +502,7 @@ private struct PictureWorkspace: View {
             Button { viewer.perform(.save) } label: {
                 Label(L10n.tr("另存", "Save a copy"), systemImage: "square.and.arrow.down")
             }.buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
+                .help(L10n.tr("另存", "Save a copy") + " ⌘S")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .disabled(viewer.frame == nil || viewer.working)
@@ -525,6 +534,18 @@ private struct PictureWorkspace: View {
                 action("chevron.forward", L10n.tr("下一张", "Next")) { viewer.step(1) }
             }
             Spacer(minLength: 1)
+            transforms.disabled(viewer.frame == nil)
+            Spacer(minLength: 1)
+            playback
+            action("info.circle", L10n.tr("图片信息", "Image information"), selected: viewer.info) { viewer.info.toggle() }
+                .disabled(viewer.frame == nil)
+            action("arrow.up.left.and.arrow.down.right", L10n.tr("切换全屏", "Toggle full screen"), viewer.fullscreen)
+            moreActions
+        }
+    }
+
+    private var transforms: some View {
+        Group {
             action("minus.magnifyingglass", L10n.tr("缩小", "Zoom out")) { viewer.scale(0.8) }
             Menu {
                 Button(L10n.tr("适应窗口", "Fit to window")) { viewer.zoom = 0 }
@@ -540,46 +561,58 @@ private struct PictureWorkspace: View {
             action("rotate.right", L10n.tr("顺时针旋转", "Rotate right")) { viewer.rotation = (viewer.rotation + 1) % 4 }
             action("arrow.left.and.right.righttriangle.left.righttriangle.right", L10n.tr("水平镜像", "Flip horizontally"),
                    selected: viewer.mirrored) { viewer.mirrored.toggle() }
-            Spacer(minLength: 1)
-            if viewer.frame?.animated != nil {
-                action(viewer.playing ? "pause.fill" : "play.fill",
-                       viewer.playing ? L10n.tr("暂停动图", "Pause GIF") : L10n.tr("播放动图", "Play GIF")) { viewer.playing.toggle() }
-            }
-            if viewer.files.count > 1 {
-                action("film", L10n.tr("缩略图", "Thumbnails"), selected: viewer.thumbnails) { viewer.thumbnails.toggle() }
-                action(viewer.slideshow ? "pause.circle.fill" : "play.rectangle",
-                       viewer.slideshow ? L10n.tr("停止轮播", "Stop slideshow") : L10n.tr("幻灯片播放", "Slideshow"),
-                       selected: viewer.slideshow) { viewer.slideshow.toggle() }
-            }
-            action("info.circle", L10n.tr("图片信息", "Image information"), selected: viewer.info) { viewer.info.toggle() }
-            action("arrow.up.left.and.arrow.down.right", L10n.tr("切换全屏", "Toggle full screen"), viewer.fullscreen)
-            Menu {
-                if let url = viewer.current {
-                    Button(L10n.tr("提取配色", "Extract palette")) { viewer.perform(.palette) }
-                        .disabled(viewer.frame == nil)
-                    Button(L10n.tr("贴到桌面", "Pin to screen")) { viewer.perform(.pin) }
-                        .disabled(viewer.frame == nil)
-                    Divider()
-                    Button(L10n.tr("默认看图设置", "Default image viewer")) {
-                        viewer.slideshow = false
-                        viewer.sheet = .associations
-                    }
-                    Button(L10n.tr("复制原文件", "Copy original file")) {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.writeObjects([url as NSURL])
-                    }
-                    Button(L10n.tr("在访达中显示", "Reveal in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                }
-            } label: { Image(systemName: "ellipsis.circle").font(.title3) }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel(L10n.tr("更多图片操作", "More image actions"))
-            .help(L10n.tr("更多图片操作", "More image actions"))
         }
+    }
+
+    @ViewBuilder private var playback: some View {
+        if viewer.frame?.animated != nil {
+            action(viewer.playing ? "pause.fill" : "play.fill",
+                   viewer.playing ? L10n.tr("暂停动图", "Pause GIF") : L10n.tr("播放动图", "Play GIF")) { viewer.playing.toggle() }
+        }
+        if viewer.files.count > 1 {
+            action("film", L10n.tr("缩略图", "Thumbnails"), selected: viewer.thumbnails) { viewer.thumbnails.toggle() }
+            action(viewer.slideshow ? "pause.circle.fill" : "play.rectangle",
+                   viewer.slideshow ? L10n.tr("停止轮播", "Stop slideshow") : L10n.tr("幻灯片播放", "Slideshow"),
+                   selected: viewer.slideshow) { viewer.slideshow.toggle() }
+                .disabled(viewer.frame == nil)
+        }
+    }
+
+    private var moreActions: some View {
+        Menu {
+            if let url = viewer.current {
+                Button(L10n.tr("提取配色", "Extract palette")) { viewer.perform(.palette) }
+                    .disabled(viewer.frame == nil)
+                Button(L10n.tr("贴到桌面", "Pin to screen")) { viewer.perform(.pin) }
+                    .disabled(viewer.frame == nil)
+                Divider()
+                Button(L10n.tr("默认看图设置", "Default image viewer")) {
+                    viewer.slideshow = false
+                    viewer.sheet = .associations
+                }
+                Button(L10n.tr("复制原文件", "Copy original file")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.writeObjects([url as NSURL])
+                }
+                Button(L10n.tr("在访达中显示", "Reveal in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.title3)
+                .frame(width: 26, height: 26).contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .modifier(ToolFeedback(radius: 7, tint: .managerAccent))
+        .accessibilityLabel(L10n.tr("更多图片操作", "More image actions"))
+        .help(L10n.tr("更多图片操作", "More image actions"))
     }
 
     private func action(_ symbol: String, _ title: String, selected: Bool = false, _ perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
-            Image(systemName: symbol).foregroundStyle(selected ? theme.accent : Color.primary)
+            if selected {
+                Image(systemName: symbol).foregroundStyle(theme.accent)
+            } else {
+                Image(systemName: symbol)
+            }
         }
         .buttonStyle(ToolIconStyle(compact: true))
         .background(theme.accent.opacity(selected ? 0.15 : 0), in: RoundedRectangle(cornerRadius: 8))

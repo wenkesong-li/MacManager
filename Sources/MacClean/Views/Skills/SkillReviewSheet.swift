@@ -50,6 +50,7 @@ struct SkillReviewSheet: View {
                 } else {
                     Button { comparison = entry } label: { changeRow(entry, canCompare: true) }
                         .buttonStyle(.plain)
+                        .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
                 }
             }.listStyle(.inset).scrollContentBackground(.hidden).toolSurface()
             Button { NSWorkspace.shared.open(review.folder) } label: {

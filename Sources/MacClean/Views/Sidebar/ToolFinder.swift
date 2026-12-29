@@ -35,6 +35,7 @@ struct ToolFinder: View {
                         Image(systemName: "xmark.circle.fill")
                     }
                     .buttonStyle(ToolIconStyle(compact: true))
+                    .help(L10n.tr("清空搜索", "Clear search"))
                     .accessibilityLabel(L10n.tr("清空搜索", "Clear search"))
                 }
                 Button(L10n.tr("取消", "Cancel")) { dismiss() }
@@ -59,7 +60,6 @@ struct ToolFinder: View {
                         }
                         .padding(10)
                     }
-                    .onChange(of: query) { choice = nil }
                     .onChange(of: highlight) { _, value in
                         if let value { proxy.scrollTo(value) }
                     }
@@ -78,6 +78,8 @@ struct ToolFinder: View {
         .background(Color.managerPanel)
         .frame(width: 540, height: 430)
         .onAppear { typing = true }
+        // Reset even across an empty result set, when the scroll view is absent.
+        .onChange(of: query) { choice = nil }
     }
 
     private func sectionHeading(_ item: SidebarItem) -> String? {
@@ -94,10 +96,15 @@ struct ToolFinder: View {
         Button { launch(item) } label: {
             HStack(spacing: 11) {
                 ToolGlyph(item: item, size: 28)
-                Text(item == .smartScan ? item.sidebarTitle : item.title).font(.system(size: 14, weight: .medium))
-                if item.title != item.sidebarParent.sidebarTitle && item != .smartScan {
-                    Text(item.sidebarParent.sidebarTitle).font(.callout).foregroundStyle(Color.managerMuted)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item == .smartScan ? item.sidebarTitle : item.title)
+                        .font(.system(size: 14, weight: .medium))
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    if item.title != item.sidebarParent.sidebarTitle && item != .smartScan {
+                        Text(item.sidebarParent.sidebarTitle).font(.caption).foregroundStyle(Color.managerMuted)
+                    }
                 }
+                .layoutPriority(1)
                 Spacer(minLength: 4)
                 if layout.hidden.contains(item) {
                     Image(systemName: "eye.slash").foregroundStyle(.secondary)
@@ -107,15 +114,17 @@ struct ToolFinder: View {
                     Text(binding.display).monospaced().foregroundStyle(.secondary)
                 }
                 Image(systemName: item.opensInOwnWindow ? "arrow.up.right" : "return")
+                    .accessibilityHidden(true)
                     .foregroundStyle(Color.managerAccent).opacity(active || item.opensInOwnWindow ? 1 : 0)
             }
-            .lineLimit(1).padding(.horizontal, 10).frame(height: 40)
+            .padding(.horizontal, 10).padding(.vertical, 5).frame(minHeight: 42)
             .background(Color.managerAccent.opacity(active ? 0.105 : 0), in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
             .modifier(ToolFeedback(radius: 9, tint: .managerAccent))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? .isSelected : [])
+        .help(item.launchHelp)
     }
 
     private func move(_ delta: Int, in pages: [SidebarItem], from current: SidebarItem?) -> KeyPress.Result {

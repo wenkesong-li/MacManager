@@ -4,7 +4,7 @@ import PageHero from '../components/PageHero.astro';
 import AppWindow from '../components/AppWindow.astro';
 import { breadcrumbs } from '../lib/schema';
 import { href } from '../lib/url';
-import { RELEASES_URL } from '../data/release';
+import { LANGUAGE_GUIDES_URL, RELEASES_URL } from '../data/release';
 
 const title = 'Getting started with Mac Manager';
 const description = 'Learn how to set up local services, remove old builds, capture your screen and manage sleep from the menu bar.';
@@ -51,6 +51,7 @@ const steps = [
   <PageHero title={title} lede="Start with the M in the menu bar. Click it for system usage, double-click for the main window or right-click to open a tool." crumbs={crumbs} />
   <article class="wrap">
     <p>These examples show Mac Manager 3.0.0 with sample files and services. See the <a href={RELEASES_URL}>release notes</a> for compatibility and installation details.</p>
+    <p><a href={LANGUAGE_GUIDES_URL}>Read the quick start in your language</a>. Choose Settings → About &amp; updates → Check for Updates to update a direct installation. Save your work before installing. Restarting clears temporary clipboard history and may stop managed services.</p>
     {steps.map(({ shot, title, text, alt }, i) => (
       <section>
         <h2>{i + 1}. {title}</h2>

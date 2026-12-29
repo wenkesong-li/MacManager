@@ -9,6 +9,8 @@
 
 [Versi 3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [Unduh DMG untuk Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14 atau lebih baru · [Semua rilis](https://github.com/wenkesong-li/MacManager/releases) · [Panduan dalam bahasa Mandarin](docs/USER_GUIDE.zh-CN.md)
 
+Pengembang [文可颂](https://github.com/wenkesong-li) · [Repositori pengembang](https://github.com/wenkesong-li?tab=repositories) · [Repositori proyek](https://github.com/wenkesong-li/MacManager)
+
 Periksa sisa ruang disk dari bar menu, cari proses yang memakai banyak memori, atau buka gambar dari Finder untuk menambahkan anotasi. Di ruang pengembang, Anda dapat beralih versi JDK, menjalankan basis data, dan meninjau hasil build lama per proyek.
 
 ![Beranda menampilkan penggunaan disk, CPU, memori, jaringan, dan alat yang sering dipakai](assets/locales/id.jpg)
@@ -20,6 +22,8 @@ Penginstal ditandatangani secara lokal dan belum dinotarisasi oleh Apple. Periks
 1. Buka DMG, seret **Mac Manager.app** ke folder **Aplikasi**, keluarkan image disk, lalu buka app dari folder tersebut.
 2. Klik **M** di bar menu untuk memeriksa status Mac. Klik dua kali untuk membuka jendela utama atau klik kanan untuk membuka daftar alat. Tekan **⌘F** untuk mencari alat.
 3. Secara default, app mengikuti urutan bahasa pilihan di macOS. Buka **Pengaturan → Antarmuka → Bahasa antarmuka** untuk memilih salah satu dari 21 bahasa atau kembali ke **Ikuti sistem**. Bahasa yang baru ditambahkan mencakup antarmuka utama. Teks yang belum diterjemahkan akan tampil dalam bahasa Inggris.
+
+**Perbarui dari app** · Jika Anda menginstal versi 1.38.28 dari DMG, buka **Pengaturan → Tentang dan pembaruan → Periksa pembaruan**. Mac Manager hanya mengunduh perubahan jika tersedia atau paket lengkap jika diperlukan. Tanda tangan digital diperiksa sebelum penginstalan.
 
 ## Membuka alat dari Beranda
 
