@@ -35,7 +35,7 @@ struct SkillsView: View {
         let managed = items.filter(\.readOnly).count
         VStack(spacing: 13) {
             HStack {
-                ToolHeader(item: .diskHogs, subtitle: community
+                ToolHeader(item: .skills, subtitle: community
                     ? L10n.tr("精选开源 Skill，安装前可预览文件", "Curated public skills with file previews")
                     : L10n.tr("管理本机 Skill 和更新来源", "Manage skills and update sources"))
                 Button { reload() } label: {
@@ -53,22 +53,13 @@ struct SkillsView: View {
                 .disabled(loading)
                 .help(L10n.tr("检查全部 Skill，包括当前筛选以外的项目。", "Check all skills, including filtered items."))
             }
-            DeveloperNavigation(page: .skills)
             HStack(spacing: 12) {
-                Picker("", selection: $community) {
-                    Text(L10n.tr("本机", "Installed") + " \(items.count)").tag(false)
-                    Text(L10n.tr("社区推荐", "Community")).tag(true)
-                }.labelsHidden().pickerStyle(.segmented).fixedSize()
-                    .onChange(of: community) { _, _ in query = "" }
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField(L10n.tr("名称、描述或路径", "Name, description or path"), text: $query)
-                        .textFieldStyle(.plain)
-                    if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).accessibilityLabel(L10n.tr("清空", "Clear"))
-                    }
-                }.padding(9).toolSurface()
+                ToolFilter(title: L10n.tr("Skill 来源", "Skill source"), selection: $community, options: [
+                    .init(false, L10n.tr("本机", "Installed"), "desktopcomputer", count: items.count),
+                    .init(true, L10n.tr("社区推荐", "Community"), "person.2")
+                ])
+                .onChange(of: community) { _, _ in query = "" }
+                ToolSearchField(L10n.tr("名称、描述或路径", "Name, description or path"), text: $query)
                 if community {
                     Picker("", selection: $category) {
                         Text(L10n.tr("全部分类", "Categories") + " \(CommunitySkill.catalog.count)").tag("")

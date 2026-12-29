@@ -35,7 +35,8 @@ const surfaceCheck = `bash scripts/check-network-surface.sh "/Applications/Mac M
     <ul>
       <li><strong>Mac Manager updates.</strong> The updater checks GitHub for a signed feed and downloads release notes or packages. You can disable automatic checks in Settings.</li>
       <li><strong>App and skill updates.</strong> Checks can contact publisher feeds, the Homebrew catalog, App Store lookup or GitHub. Requests may include the identifier or repository of the item being checked.</li>
-      <li><strong>Local development.</strong> Supported versions can check the availability of managed MinIO and Nacos services on loopback. Services and package managers can make their own connections.</li>
+      <li><strong>Local development.</strong> Version lists and installation tools contact software providers. Service readiness checks use loopback. Services and package managers can make their own connections.</li>
+      <li><strong>Images and text.</strong> Text recognition runs on the Mac. Apple Translation may download language packs.</li>
       <li><strong>Optional malware list.</strong> A manual MalwareBazaar update sends the configured abuse.ch authentication key and a request to download the list. macOS may also contact Apple for certificate checks.</li>
     </ul>
     <h2>Local data</h2>

@@ -48,10 +48,28 @@ private actor StatusReader {
         return pid
     }
 
+    // AX handles cross the main queue only for one synchronous operation.
+    // The reader never accesses the handle until the main-thread call returns.
+    private struct HitHandle: @unchecked Sendable {
+        let element: AXUIElement
+    }
+
     private func hit(_ point: CGPoint, root: AXUIElement) -> AXUIElement? {
-        var value: AXUIElement?
-        AXUIElementCopyElementAtPosition(root, Float(point.x), Float(point.y), &value)
-        return value
+        // A system-wide hit test can synchronously re-enter our own AppKit
+        // windows. Keep this call on the main thread even when the scan
+        // began before a selection panel was presented. All enumeration,
+        // foreign AX attribute reads and bookkeeping remain on the worker.
+        guard !Task.isCancelled else { return nil }
+        let system = HitHandle(element: root)
+        @MainActor func resolve() -> HitHandle? {
+            guard !CaptureManager.shared.busy,
+                  !NSApp.windows.contains(where: { $0 is SelectionPanel && $0.isVisible }) else { return nil }
+            var value: AXUIElement?
+            AXUIElementCopyElementAtPosition(system.element, Float(point.x), Float(point.y), &value)
+            return value.map { HitHandle(element: $0) }
+        }
+        if Thread.isMainThread { return MainActor.assumeIsolated { resolve() }?.element }
+        return DispatchQueue.main.sync { resolve() }?.element
     }
 
     private func overflowState(_ bundle: String, _ identifier: String?) -> Bool? {
@@ -276,7 +294,7 @@ struct ShelfDrop {
 }
 
 private final class ShelfPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    nonisolated override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { orderOut(nil) }
     override func resignKey() {
         super.resignKey()
@@ -407,6 +425,7 @@ final class MenuShelf {
         loading = items.isEmpty
         let observed = granted ? await reader.inspect(band) : []
         guard generation == token, !Task.isCancelled else { return }
+        guard !CaptureManager.shared.busy else { loading = false; return }
         let visibleLeft = observed.filter(\.visible).map(\.frame.minX).min()
         let left = max(band.minX, min(band.maxX - 480, (visibleLeft ?? band.midX) - 12))
         let region = CGRect(x: floor(left), y: band.minY, width: band.maxX-floor(left), height: height)
@@ -427,7 +446,7 @@ final class MenuShelf {
         guard generation == token, !Task.isCancelled else { return }
         // Publish a single frame. Never crop a new screenshot with the
         // previous scan's coordinates after an app or status item moved.
-        guard !moving, NSEvent.pressedMouseButtons == 0, CGDisplayBounds(id) == bounds else {
+        guard !moving, !CaptureManager.shared.busy, NSEvent.pressedMouseButtons == 0, CGDisplayBounds(id) == bounds else {
             loading = false
             return
         }

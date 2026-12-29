@@ -1,168 +1,150 @@
 import Foundation
+import Darwin
 import MacCleanKit
 
-/// Walks a user-chosen root and builds `ProjectTreeNode`s for the junk finder.
 public struct ProjectJunkScanner: Sendable {
     public init() {}
 
-    /// Junk folder names: listed when a project marker sits beside them, and
-    /// never descended into (they can hold hundreds of thousands of files).
-    static let junkNames: Set<String> = [
-        "node_modules", "target", "build", "dist", ".next", "Pods", ".venv", "venv",
-    ]
-    /// Hidden folders that can be junk. Every other hidden folder (.git,
-    /// .cache, ...) is skipped during the walk.
-    private static let hiddenJunkNames: Set<String> = [".next", ".venv"]
-
-    /// Share of the progress bar spent walking the folder tree; measuring the
-    /// matched folders fills the rest.
     static let walkShare = 0.4
+    static let junkNames = ProjectJunkFinder.candidateNames
+    private static let metadata: Set<URLResourceKey> = [
+        .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isPackageKey, .contentModificationDateKey
+    ]
 
-    /// `onProgress` gets 0...1: `walkShare` once the walk is done, then one
-    /// step per matched folder as its size is measured.
     public func scan(
         root: URL,
         maxDepth: Int = 6,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) -> [ProjectJunkItem] {
-        guard Self.isAllowedRoot(root) else { return [] }
-        let nodes = collectNodes(root: root, maxDepth: maxDepth)
+        guard !Task.isCancelled, Self.isAllowedRoot(root) else { return [] }
+        let exclusions = FolderExclusionPreferences.paths
+        let nodes = discover(in: root, depth: maxDepth, exclusions: exclusions)
+        guard !Task.isCancelled else { return [] }
         let matches = ProjectJunkFinder.find(nodes: nodes)
         onProgress?(Self.walkShare)
-        // Size only the matches, never every folder on the way down.
-        var items: [ProjectJunkItem] = []
-        for (index, item) in matches.enumerated() {
-            if Task.isCancelled { return [] }
-            items.append(ProjectJunkItem(
-                path: item.path,
-                projectPath: item.projectPath,
-                kind: item.kind,
-                bytes: Self.directoryBytes(URL(filePath: item.path, directoryHint: .isDirectory)),
-                projectModified: item.projectModified
-            ))
-            onProgress?(Self.walkShare + (1 - Self.walkShare) * Double(index + 1) / Double(matches.count))
+        if matches.isEmpty { onProgress?(1) }
+
+        var output: [ProjectJunkItem] = []
+        for (offset, item) in matches.enumerated() {
+            guard !Task.isCancelled else { return [] }
+            let folder = URL(filePath: item.path, directoryHint: .isDirectory)
+            if CleanFilter.isActionable(folder, excludedFolders: exclusions), Self.realDirectory(item.path) {
+                let size = Self.directoryBytes(folder)
+                guard !Task.isCancelled else { return [] }
+                output.append(ProjectJunkItem(path: item.path, projectPath: item.projectPath,
+                                              kind: item.kind, bytes: size, projectModified: item.projectModified))
+            }
+            let fraction = Double(offset + 1) / Double(matches.count)
+            onProgress?(Self.walkShare + (1 - Self.walkShare) * fraction)
         }
-        return items
+        return output.sorted(by: ProjectJunkFinder.precedes)
     }
 
-    /// Refuses roots where a "build" or "target" folder belongs to the OS or
-    /// to apps rather than to the user's own projects.
     static func isAllowedRoot(_ root: URL) -> Bool {
-        let path = normalized(root.resolvingSymlinksInPath())
-        if path == "/" { return false }
-        let home = normalized(FileManager.default.homeDirectoryForCurrentUser)
-        let forbidden = ["/System", "/Library", "/Applications", "/usr", "/bin", "/sbin",
-                         "/opt", home + "/Library"]
-        return !forbidden.contains { path == $0 || path.hasPrefix($0 + "/") }
+        guard root.isFileURL else { return false }
+        let resolved = normalized(root.resolvingSymlinksInPath())
+        let system = ["/System", "/Library", "/Applications", "/usr", "/bin", "/sbin", "/opt",
+                      normalized(FileManager.default.homeDirectoryForCurrentUser) + "/Library"]
+        return resolved != "/" && !system.contains { PathExclusion.isInside(resolved, root: $0) }
     }
 
-    /// Paths without a trailing slash, so a child's `deletingLastPathComponent`
-    /// matches its parent's key. Directory URLs from the enumerator end in "/".
     static func normalized(_ url: URL) -> String {
-        var path = url.standardizedFileURL.path(percentEncoded: false)
-        while path.count > 1 && path.hasSuffix("/") { path.removeLast() }
-        return path
+        let path = url.standardizedFileURL.path(percentEncoded: false)
+        return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
     }
 
     public func asScanResults(_ items: [ProjectJunkItem]) -> [ScanResult] {
         guard !items.isEmpty else { return [] }
         let files = items.map { item in
-            FileItem(
-                url: URL(filePath: item.path),
-                name: (item.path as NSString).lastPathComponent,
-                size: item.bytes,
-                allocatedSize: item.bytes,
-                isDirectory: true
-            )
+            let url = URL(filePath: item.path, directoryHint: .isDirectory)
+            return FileItem(url: url, name: url.lastPathComponent, size: item.bytes,
+                            allocatedSize: item.bytes, isDirectory: true)
         }
-        return [
-            ScanResult(
-                category: .projectJunk,
-                items: files,
-                autoSelect: false
-            )
-        ]
+        return [ScanResult(category: .projectJunk, items: files, autoSelect: false)]
     }
 
-    private func collectNodes(root: URL, maxDepth: Int) -> [ProjectTreeNode] {
+    /// List each project once. Retain only manifests and repository boundaries,
+    /// and never walk dependencies just to collect their child names.
+    private func discover(in root: URL, depth: Int, exclusions: [String]) -> [ProjectTreeNode] {
         let fm = FileManager.default
-        let home = Self.normalized(fm.homeDirectoryForCurrentUser)
-        guard let enumerator = fm.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey],
-            options: [.skipsPackageDescendants]
-        ) else { return [] }
-
+        let library = Self.normalized(fm.homeDirectoryForCurrentUser) + "/Library"
+        var pending = [(root, 0)]
         var nodes: [ProjectTreeNode] = []
-        // Include the root itself so project markers at the top level work.
-        nodes.append(node(path: Self.normalized(root), url: root, fm: fm))
+        while let (folder, level) = pending.popLast() {
+            guard !Task.isCancelled else { return [] }
+            let path = Self.normalized(folder)
+            guard level < depth, path != library,
+                  !exclusions.contains(where: { PathExclusion.isInside(path, root: $0) }),
+                  let children = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(Self.metadata))
+            else { continue }
 
-        while let url = enumerator.nextObject() as? URL {
-            if Task.isCancelled { return [] }
-            let name = url.lastPathComponent
-            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            // Symlinks are never followed or listed: trashing one would only
-            // move the link, and following one could leave the chosen folder.
-            guard values?.isDirectory == true, values?.isSymbolicLink != true else { continue }
-            let path = Self.normalized(url)
-            if path == home + "/Library" || (name.hasPrefix(".") && !Self.hiddenJunkNames.contains(name)) {
-                enumerator.skipDescendants()
-                continue
+            var markers: [String] = []
+            var rules: [String] = []
+            for entry in children {
+                guard !Task.isCancelled else { return [] }
+                let name = entry.lastPathComponent
+                if name == ".git" { markers.append(name); continue }
+                guard let values = try? entry.resourceValues(forKeys: Self.metadata),
+                      values.isSymbolicLink != true else { continue }
+                if values.isRegularFile == true {
+                    if ProjectJunkFinder.manifestNames.contains(name) { markers.append(name) }
+                    if name == ".gitignore" { rules = Self.readIgnore(entry) }
+                    continue
+                }
+                guard values.isDirectory == true, values.isPackage != true else { continue }
+                if Self.junkNames.contains(name) {
+                    let candidate = Self.normalized(entry)
+                    guard !PathExclusion.isExcluded(path: candidate, by: exclusions) else { continue }
+                    let venv = (name == "venv" || name == ".venv") && Self.hasConfig(entry)
+                    nodes.append(ProjectTreeNode(path: candidate, bytes: 0, modified: values.contentModificationDate,
+                                                 childNames: venv ? ["pyvenv.cfg"] : []))
+                } else if !name.hasPrefix("."), level + 1 < depth {
+                    pending.append((entry, level + 1))
+                }
             }
-            if enumerator.level > maxDepth {
-                enumerator.skipDescendants()
-                continue
-            }
-            nodes.append(node(path: path, url: url, fm: fm))
-            if Self.junkNames.contains(name) {
-                enumerator.skipDescendants()
-            }
+            let date = try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            nodes.append(ProjectTreeNode(path: path, bytes: 0, modified: date,
+                                         childNames: markers, gitignoreLines: rules))
         }
         return nodes
     }
 
-    private func node(path: String, url: URL, fm: FileManager) -> ProjectTreeNode {
-        let children = (try? fm.contentsOfDirectory(atPath: path)) ?? []
-        let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        return ProjectTreeNode(
-            path: path,
-            bytes: 0,
-            modified: modified,
-            childNames: children,
-            gitignoreLines: children.contains(".gitignore") ? Self.gitignoreLines(in: path) : []
-        )
+    private static func hasConfig(_ folder: URL) -> Bool {
+        var info = stat()
+        return lstat(folder.appending(path: "pyvenv.cfg").path(percentEncoded: false), &info) == 0
+            && info.st_mode & S_IFMT == S_IFREG
     }
 
-    /// Reads a folder's .gitignore, capped so a huge generated file can't
-    /// stall the scan.
-    private static func gitignoreLines(in directory: String) -> [String] {
-        let path = (directory as NSString).appendingPathComponent(".gitignore")
-        guard let handle = FileHandle(forReadingAtPath: path) else { return [] }
+    private static func realDirectory(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+    }
+
+    private static func readIgnore(_ url: URL) -> [String] {
+        let fd = Darwin.open(url.path(percentEncoded: false), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
+        guard fd >= 0 else { return [] }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: 256 * 1024),
-              let text = String(data: data, encoding: .utf8) else { return [] }
-        return text.components(separatedBy: .newlines)
+        let limit = 256 * 1024
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              let bytes = try? handle.read(upToCount: limit + 1), bytes.count <= limit,
+              let text = String(data: bytes, encoding: .utf8) else { return [] }
+        return text.split(whereSeparator: \.isNewline).map(String.init)
     }
 
-    /// Counts hidden files too: pnpm keeps the whole store in node_modules/.pnpm.
     static func directoryBytes(_ url: URL) -> UInt64 {
-        guard let enumerator = FileManager.default.enumerator(
-            at: url,
-            includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey, .linkCountKey],
-            options: []
-        ) else { return 0 }
-        var total: UInt64 = 0
-        var hardLinks = HardLinkTracker()
-        for case let fileURL as URL in enumerator {
-            if Task.isCancelled { break }
-            let values = try? fileURL.resourceValues(forKeys: [
-                .totalFileAllocatedSizeKey, .isRegularFileKey, .linkCountKey,
-            ])
-            if values?.isRegularFile == true,
-               hardLinks.shouldCount(fileURL, linkCount: values?.linkCount) {
-                total += UInt64(values?.totalFileAllocatedSize ?? 0)
-            }
+        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .isRegularFileKey, .linkCountKey, .isSymbolicLinkKey]
+        guard let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys)) else { return 0 }
+        var links = HardLinkTracker()
+        var bytes: UInt64 = 0
+        for case let file as URL in files {
+            if Task.isCancelled { return 0 }
+            guard let info = try? file.resourceValues(forKeys: keys), info.isRegularFile == true,
+                  info.isSymbolicLink != true, links.shouldCount(file, linkCount: info.linkCount) else { continue }
+            let (sum, overflow) = bytes.addingReportingOverflow(UInt64(clamping: info.totalFileAllocatedSize ?? 0))
+            bytes = overflow ? .max : sum
         }
-        return total
+        return bytes
     }
 }

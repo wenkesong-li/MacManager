@@ -36,6 +36,7 @@ export const ko: HomeStrings = {
       'environment': { name: "환경 제어", summary: "서비스와 앱을 실행하고 로그인 시 시작하도록 설정합니다." },
       'skills': { name: "스킬 관리", summary: "업데이트를 확인하고 GitHub에서 스킬을 설치합니다." },
       'builds': { name: "AI 캐시 및 빌드", summary: "오래된 파일을 검토하고 최신 버전을 유지합니다." },
+      'viewer': { name: "이미지 뷰어", summary: "이미지를 자르고 주석을 달거나 텍스트를 추출하세요. macOS 15 이상에서는 번역도 가능합니다." },
       'capture': { name: "화면 캡처", summary: "영역을 선택하고 주석을 달거나 문자를 추출하고 녹화합니다." },
       'awake': { name: "잠자기 방지", summary: "커피잔에서 시간을 지정합니다." },
       'menu': { name: "메뉴 막대 및 Dock", summary: "표시할 항목과 바로가기를 정렬합니다." },

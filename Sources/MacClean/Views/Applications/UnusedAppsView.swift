@@ -4,14 +4,27 @@ import MacCleanKit
 
 struct UnusedAppsView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.moduleIsSelected) private var visible
     @State private var horizon: UnusedAppHorizon = .sixMonths
+    @State private var query = ""
     @State private var records: [UnusedAppRecord] = []
     @State private var isLoading = true
     @State private var loadGeneration = 0
+    @State private var loadedRevision: UInt64?
 
-    private var apps: [UnusedAppRecord] { UnusedApps.unused(from: records, horizon: horizon) }
+    private func filtered(_ apps: [UnusedAppRecord]) -> [UnusedAppRecord] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return apps }
+        return apps.filter { app in
+            [app.name, app.bundleIdentifier, app.path].contains { $0.localizedCaseInsensitiveContains(term) }
+        }
+    }
 
     var body: some View {
+        // One definition of "unused": Spotlight usage, excluding Apple and running apps.
+        let candidates = UnusedApps.unused(from: records, horizon: horizon)
+        let apps = filtered(candidates)
+        let unavailable = UnusedApps.usageDataUnavailable(in: records)
         VStack(spacing: 0) {
             HStack {
                 ToolHeader(item: .unusedApps, subtitle: L10n.tr("按占用空间排序，选择应用可查看关联文件", "Sorted by disk space. Review associated files before uninstalling.", "По размеру. Проверьте файлы перед удалением."))
@@ -27,41 +40,53 @@ struct UnusedAppsView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
 
-            HStack(spacing: 12) {
-                Picker(L10n.tr("时间", "Horizon", "Период"), selection: $horizon) {
-                    ForEach(UnusedAppHorizon.allCases) { h in
-                        Text(h.label).tag(h)
+            VStack(spacing: 0) {
+                if !isLoading && !unavailable {
+                    CatalogSearch(
+                        query: $query,
+                        placeholder: L10n.tr("搜索应用、标识符或路径", "Search apps, IDs or paths", "Поиск по имени, идентификатору или пути"),
+                        visible: apps.count, total: candidates.count
+                    ) {
+                        Picker(L10n.tr("未使用时长", "Inactive for"), selection: $horizon) {
+                            ForEach(UnusedAppHorizon.allCases) { h in
+                                Text(h.label).tag(h)
+                            }
+                        }
+                        .pickerStyle(.menu).labelsHidden().frame(width: 120)
+                        .help(L10n.tr("选择未使用时长", "Choose an inactivity period"))
+                    }
+                    if !apps.isEmpty {
+                        let size = apps.reduce(UInt64(0)) { sum, app in
+                            let next = sum.addingReportingOverflow(app.totalBytes)
+                            return next.overflow ? UInt64.max : next.partialValue
+                        }
+                        HStack {
+                            Text(L10n.tr("应用与支持文件", "Apps and support files"))
+                            Spacer()
+                            Text(FileSizeFormatter.format(size))
+                                .fontWeight(.semibold).monospacedDigit()
+                                .foregroundStyle(Color.managerAccent)
+                        }
+                        .font(.callout).foregroundStyle(Color.managerMuted)
+                        .padding(.horizontal, 16).padding(.vertical, 7)
+                        .background(Color.managerAccent.opacity(0.05))
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 320)
-                Spacer(minLength: 8)
-                if !isLoading && !apps.isEmpty {
-                    Label(FileSizeFormatter.format(apps.reduce(UInt64(0)) { $0 + $1.totalBytes }),
-                          systemImage: "internaldrive")
-                        .font(.headline.monospacedDigit())
-                }
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 14)
-
-            Group {
                 if isLoading {
                     VStack(spacing: 12) {
                         Spacer()
                         ProgressView().controlSize(.large)
                         Text(L10n.tr("正在查找未使用的应用…", "Looking for unused apps…", "Поиск неиспользуемых приложений…"))
                             .font(.system(size: 13))
-                            .foregroundStyle(.primary.opacity(0.6))
+                            .foregroundStyle(Color.managerMuted)
                         Spacer()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if UnusedApps.usageDataUnavailable(in: records) {
+                } else if unavailable {
                     VStack(spacing: 8) {
                         Spacer()
                         Image(systemName: "magnifyingglass.circle")
-                            .font(.system(size: 44)).foregroundStyle(.secondary)
+                            .font(.system(size: 44)).foregroundStyle(Color.managerMuted)
                         Text(L10n.tr("Spotlight 没有应用的使用记录", "Spotlight has no usage history for your apps", "В Spotlight нет истории использования приложений"))
                             .font(.system(size: 13, weight: .medium))
                         Text(L10n.tr(
@@ -70,17 +95,19 @@ struct UnusedAppsView: View {
                             "Невозможно определить неиспользуемые приложения. Проверьте, что индексация Spotlight включена."
                         ))
                         .font(.system(size: 12))
-                        .foregroundStyle(.primary.opacity(0.5))
+                        .foregroundStyle(Color.managerMuted)
                         Spacer()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if !candidates.isEmpty && apps.isEmpty {
+                    CatalogNoMatches { query = "" }
                 } else if apps.isEmpty {
                     VStack {
                         Spacer()
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 44)).foregroundStyle(.teal)
+                            .font(.system(size: 44)).foregroundStyle(Color.managerAccent)
                         Text(L10n.tr("没有符合条件的应用", "No unused apps in this window", "Нет неиспользуемых приложений за этот период"))
-                            .font(.headline).foregroundStyle(.secondary)
+                            .font(.headline).foregroundStyle(Color.managerMuted)
                         Spacer()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -108,13 +135,12 @@ struct UnusedAppsView: View {
                                     }
                                     Text(subtitle(for: app))
                                         .font(.system(size: 11))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.managerMuted)
                                 }
                                 Spacer()
                                 Text(FileSizeFormatter.format(app.totalBytes))
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                                    .font(.callout.weight(.semibold)).monospacedDigit().fixedSize()
+                                Image(systemName: "chevron.forward").foregroundStyle(Color.managerAccent)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 9)
@@ -123,6 +149,15 @@ struct UnusedAppsView: View {
                         }
                         .listRowInsets(EdgeInsets())
                         .buttonStyle(.plain)
+                        .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
+                        .contextMenu {
+                            Button(L10n.tr("查看关联文件", "Review related files")) {
+                                appState.openUninstaller(forAppPath: app.path)
+                            }
+                            Button(L10n.tr("在访达中显示", "Reveal in Finder")) {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: app.path)])
+                            }
+                        }
                         .help(L10n.tr("在卸载器中查看关联文件", "Review associated files in the uninstaller"))
                     }
                     .listStyle(.inset)
@@ -133,7 +168,12 @@ struct UnusedAppsView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
         }
-        .task { await reload() }
+        // The tab stays mounted. Refresh after an uninstall without rescanning
+        // every application while a different module is in use.
+        .onChange(of: visible ? appState.localTrashRevision : nil, initial: true) { _, revision in
+            guard let revision, revision != loadedRevision else { return }
+            Task { await reload() }
+        }
         .respondsToModuleShortcuts(onScan: { Task { await reload() } }, canScan: !isLoading)
     }
 
@@ -151,6 +191,7 @@ struct UnusedAppsView: View {
     }
 
     private func reload() async {
+        loadedRevision = appState.localTrashRevision
         loadGeneration &+= 1
         let generation = loadGeneration
         isLoading = true

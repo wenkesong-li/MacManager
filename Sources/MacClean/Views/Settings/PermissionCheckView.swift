@@ -93,12 +93,15 @@ struct PermissionCheckView: View {
                 .disabled(checking)
             }
 
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(L10n.tr("隐私与设备", "Privacy and devices"))
+                    .font(.headline).padding(.vertical, 8).accessibilityAddTraits(.isHeader)
                 row("internaldrive.fill", .indigo, L10n.tr("完全磁盘访问权限", "Full Disk Access"),
                     disk == .passed
                         ? L10n.tr("清理与权限总览可访问检测用的受保护文件，其他目录仍可能受限。", "Cleanup and permission tools can open the protected test file. Other folders may still be restricted.")
                         : L10n.tr("深度清理与权限总览需要访问受保护的文件。允许后请重新启动应用。", "Deep cleanup and permission listings need access to protected files. Restart the app after granting access."),
                     disk) { openSettings(.fullDiskAccess) }
+                .id(SettingsAnchor.disk)
                 Divider()
                 row("camera.viewfinder", .cyan, L10n.tr("屏幕录制", "Screen recording"),
                     captureHint, screen,
@@ -109,10 +112,12 @@ struct PermissionCheckView: View {
                         openSettings(.screenRecording)
                     }
                 }
+                .id(SettingsAnchor.recording)
                 Divider()
                 row("accessibility", .indigo, MenuShelf.permissionName,
                     accessibility ? L10n.tr("授权范围由系统管理。如缺少图标，请检查对应应用的控制权限。", "If icons are missing, check access for the corresponding apps.") : MenuShelf.permissionGuide,
                     accessibility ? .passed : .ask) { MenuShelf.shared.permissions() }
+                .id(SettingsAnchor.accessibility)
                 Divider()
                 if #available(macOS 15, *) {
                     row("mic", .pink, L10n.tr("麦克风", "Microphone"),
@@ -120,6 +125,7 @@ struct PermissionCheckView: View {
                         microphone == .authorized ? .passed : microphone == .notDetermined ? .firstUse : .denied) {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") { openURL(url) }
                     }
+                    .id(SettingsAnchor.microphone)
                     Divider()
                 }
                 row("doc.on.clipboard.fill", .blue, L10n.tr("剪贴板历史", "Clipboard history"),
@@ -132,19 +138,24 @@ struct PermissionCheckView: View {
                         state.selectedSidebarItem = .clips
                     }
                 }
+                .id(SettingsAnchor.clipboard)
                 Divider()
                 row("gearshape.2.fill", .purple, L10n.tr("自动化", "Automation"),
                     automation == .unknown
                         ? L10n.tr("仅在“系统事件”运行时可检测。首次在优化中管理登录项时，按系统提示授权。", "Checks require System Events to be running. Follow the prompt when managing login items in Optimization.")
                         : L10n.tr("优化工具通过“系统事件”查看和管理登录项。", "Optimization uses System Events to view and manage login items."),
                     automation) { openSettings(.automation) }
+                .id(SettingsAnchor.automation)
             }
-            .padding(.horizontal, 18).padding(.vertical, 8).toolSurface()
+            .padding(.horizontal, 14).padding(.vertical, 8).toolSurface()
 
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(L10n.tr("登录与后台运行", "Login and background activity"))
+                    .font(.headline).padding(.vertical, 8).accessibilityAddTraits(.isHeader)
                 row("power", .teal, L10n.tr("登录时启动", "Launch at login"),
                     L10n.tr("在通用设置中启用。如被系统阻止，请在“登录项与扩展”中允许。", "Enable in General. If blocked, allow the app in Login Items & Extensions."),
                     login) { SMAppService.openSystemSettingsLoginItems() }
+                .id(SettingsAnchor.login)
                 Divider()
                 row("menubar.rectangle", .blue, L10n.tr("菜单栏小组件", "Menu bar widget"),
                     widgetHint, widget, actionTitle: widget == .denied ? nil : manage) {
@@ -154,14 +165,16 @@ struct PermissionCheckView: View {
                         state.selectedSidebarItem = .menuBar
                     }
                 }
+                .id(SettingsAnchor.widget)
             }
-            .padding(.horizontal, 18).padding(.vertical, 8).toolSurface()
+            .padding(.horizontal, 14).padding(.vertical, 8).toolSurface()
 
             row("folder.fill", .orange, L10n.tr("文件夹读写", "Folder access"),
                 folderHint, folderAccess, actionTitle: L10n.tr("选择文件夹", "Choose folder")) {
                 chooseFolder()
             }
-            .padding(.horizontal, 18).padding(.vertical, 8).toolSurface()
+            .id(SettingsAnchor.folder)
+            .padding(.horizontal, 14).padding(.vertical, 8).toolSurface()
 
             if let lastCheck {
                 HStack(spacing: 4) {
@@ -195,8 +208,9 @@ struct PermissionCheckView: View {
     private var manage: String { L10n.tr("管理", "Manage") }
 
     private var summary: String {
-        let count = [disk, screen, automation, clipboard, login, widget, folderAccess]
-            .filter(\.requiresAttention).count
+        var checks = [disk, screen, automation, clipboard, login, widget, folderAccess]
+        if #available(macOS 15, *), microphone == .denied || microphone == .restricted { checks.append(.denied) }
+        let count = checks.filter(\.requiresAttention).count
         if count > 0 {
             return L10n.tr("有 \(count) 项需要留意，仅开启所需的权限。", "Items needing attention: \(count). Enable only the access you need.")
         }
@@ -259,9 +273,9 @@ struct PermissionCheckView: View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.managerAccent)
                 .frame(width: 30, height: 30)
-                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(Color.managerAccent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 ViewThatFits(in: .horizontal) {
@@ -285,6 +299,8 @@ struct PermissionCheckView: View {
         Text(title).font(.body.weight(.medium))
         Label(result.label, systemImage: result.symbol)
             .font(.caption.weight(.medium)).foregroundStyle(result.color)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(result.color.opacity(0.10), in: Capsule())
     }
 
     private func openSettings(_ permission: PrivacyPermission) {
@@ -322,6 +338,7 @@ struct PermissionCheckView: View {
         let database = AppPermissionsClient.live().systemDatabaseURL
         let destination = folder
         await capturePermission.refresh()
+        guard !Task.isCancelled else { return }
         clipboard = clipboardCheck()
         login = serviceCheck(SMAppService.mainApp.status)
         let launcher = MenuBarLauncher.shared

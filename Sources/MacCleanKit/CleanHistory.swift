@@ -39,7 +39,7 @@ public struct CleanHistorySession: Equatable, Codable, Sendable, Identifiable {
     public var isPartial: Bool { (omittedCount ?? 0) > 0 }
 
     public var totalBytes: UInt64 {
-        items.reduce(0) { $0 &+ $1.bytes }
+        items.reduce(into: UInt64.zero) { $0.addFileBytes($1.bytes) }
     }
 }
 
@@ -72,98 +72,107 @@ public enum CleanHistoryRestore {
         originalExists: Bool,
         isSafe: Bool
     ) -> CleanHistoryRestoreAction {
-        if !trashExists {
-            return .skippedEmptied(originalPath: item.originalPath)
+        let target = item.originalPath
+        switch (trashExists, isSafe, originalExists) {
+        case (false, _, _): return .skippedEmptied(originalPath: target)
+        case (_, false, _): return .skippedUnsafe(originalPath: target)
+        case (_, _, true): return .skippedReappeared(originalPath: target)
+        default: return .restore(fromTrash: item.trashPath, to: target)
         }
-        if !isSafe {
-            return .skippedUnsafe(originalPath: item.originalPath)
-        }
-        if originalExists {
-            return .skippedReappeared(originalPath: item.originalPath)
-        }
-        return .restore(fromTrash: item.trashPath, to: item.originalPath)
     }
 
-    /// True when `path` is an item inside the user's Trash (`trashRoot`) or a
-    /// volume Trash (`/Volumes/<name>/.Trashes/<uid>/...`). Anything else, or
-    /// a path with `..`, is rejected, so a corrupted or edited history file
-    /// can never turn Restore into "move any file anywhere".
     public static func isInsideTrash(_ path: String, trashRoot: String, uid: UInt32) -> Bool {
-        guard isNormalizedAbsolute(path) else { return false }
-        let root = trashRoot.hasSuffix("/") ? trashRoot : trashRoot + "/"
-        if path.hasPrefix(root) && path.count > root.count { return true }
-        let parts = URL(filePath: path).pathComponents
-        return parts.count >= 6 && parts[0] == "/" && parts[1] == "Volumes"
-            && parts[3] == ".Trashes" && parts[4] == String(uid)
+        classify(path, trash: trashRoot, owner: uid) == .trashed
     }
 
-    /// True when `path` is a plausible place to put an item back: absolute,
-    /// already normalized, and not itself inside a Trash.
     public static func isRestorableDestination(_ path: String, trashRoot: String, uid: UInt32) -> Bool {
-        isNormalizedAbsolute(path) && !isInsideTrash(path, trashRoot: trashRoot, uid: uid)
+        classify(path, trash: trashRoot, owner: uid) == .destination
     }
 
-    private static func isNormalizedAbsolute(_ path: String) -> Bool {
-        guard path.hasPrefix("/"), !path.contains("\0") else { return false }
-        // On macOS 15 standardization adds a directory marker when the
-        // item exists, even with a non-directory URL hint. Ignore only that
-        // marker when comparing; traversal and non-normalized input still
-        // differ and remain rejected.
-        let normalized = URL(filePath: path).standardizedFileURL.path(percentEncoded: false)
-        let comparable = normalized.count > 1 && normalized.hasSuffix("/")
-            ? String(normalized.dropLast()) : normalized
-        return comparable == path
+    private enum Location { case trashed, destination, invalid }
+
+    /// Interpret path components without resolving symlinks or querying the
+    /// file system. The recorder separately verifies identity before moving.
+    private static func classify(_ path: String, trash: String, owner: UInt32) -> Location {
+        guard path.hasPrefix("/"), !path.utf8.contains(0), trash.hasPrefix("/") else { return .invalid }
+        let parts = path.dropFirst().split(separator: "/", omittingEmptySubsequences: false)
+        guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+            return .invalid
+        }
+
+        let homeTrash = trash.split(separator: "/")
+        guard !homeTrash.isEmpty else { return .invalid }
+        if parts.starts(with: homeTrash) {
+            return parts.count > homeTrash.count ? .trashed : .invalid
+        }
+        if parts.count >= 3, parts[0] == "Volumes", parts[2] == ".Trashes" {
+            guard parts.count >= 5, parts[3] == Substring(String(owner)) else { return .invalid }
+            return .trashed
+        }
+        return .destination
     }
 }
 
+/// Existing archives are JSON arrays. Optional fields must remain optional
+/// so a session saved before partial records or file IDs can still be read.
 public enum CleanHistoryStore {
     public static let maxSessions = 20
     public static let maxItemsPerSession = 5_000
-    public static let maxAge: TimeInterval = 30 * 24 * 60 * 60
+    public static let maxAge: TimeInterval = 30 * 86_400
 
     public static func adding(
         _ session: CleanHistorySession,
         to existing: [CleanHistorySession],
         now: Date = Date()
     ) -> [CleanHistorySession] {
-        pruned([session] + existing, now: now)
+        var recent = pruned(existing, now: now)
+        if session.date >= now.addingTimeInterval(-maxAge) {
+            // Several sessions may serialize to the same second. Insert
+            // the newly recorded one ahead of older entries in that case.
+            let index = recent.firstIndex { $0.date <= session.date } ?? recent.endIndex
+            recent.insert(session, at: index)
+            if recent.count > maxSessions { recent.removeLast() }
+        }
+        return recent
     }
 
-    /// Newest first, nothing older than `maxAge`, at most `maxSessions`.
     public static func pruned(_ sessions: [CleanHistorySession], now: Date = Date()) -> [CleanHistorySession] {
-        let cutoff = now.addingTimeInterval(-maxAge)
-        return sessions
-            .filter { $0.date >= cutoff }
-            .sorted { $0.date > $1.date }
-            .prefix(maxSessions)
-            .map { $0 }
+        let threshold = now.addingTimeInterval(-maxAge)
+        let ordered = newestFirst(sessions)
+        return Array(ordered.prefix(maxSessions).prefix(while: { $0.date >= threshold }))
     }
 
-    /// Drops restored items, and sessions left with nothing to restore, so a
-    /// session can't be restored twice.
     public static func removing(
         itemIDs: Set<UUID>,
         from sessions: [CleanHistorySession]
     ) -> [CleanHistorySession] {
         sessions.compactMap { session in
-            let left = session.items.filter { !itemIDs.contains($0.id) }
-            return left.isEmpty
-                ? nil
-                : CleanHistorySession(id: session.id, date: session.date, items: left, omittedCount: session.omittedCount)
+            guard !session.items.isEmpty else { return nil }
+            guard session.items.contains(where: { itemIDs.contains($0.id) }) else { return session }
+            let kept = session.items.filter { !itemIDs.contains($0.id) }
+            guard !kept.isEmpty else { return nil }
+            return CleanHistorySession(id: session.id, date: session.date, items: kept,
+                                       omittedCount: session.omittedCount)
         }
     }
 
     public static func encode(_ sessions: [CleanHistorySession]) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(sessions)
+        let json = JSONEncoder()
+        json.outputFormatting = .sortedKeys
+        json.dateEncodingStrategy = .iso8601
+        return try json.encode(sessions)
     }
 
     public static func decode(_ data: Data) throws -> [CleanHistorySession] {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode([CleanHistorySession].self, from: data)
-            .sorted { $0.date > $1.date }
+        let json = JSONDecoder()
+        json.dateDecodingStrategy = .iso8601
+        return try newestFirst(json.decode([CleanHistorySession].self, from: data))
+    }
+
+    private static func newestFirst(_ input: [CleanHistorySession]) -> [CleanHistorySession] {
+        for index in input.indices.dropFirst() where input[index].date > input[index - 1].date {
+            return input.sorted { $0.date > $1.date }
+        }
+        return input
     }
 }

@@ -75,9 +75,7 @@ enum FinderMenuBridge {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
             case .archive:
-                guard let state = ManagerStatus.shared.appState else { return }
-                state.incomingFiles = urls
-                ManagerStatus.shared.open(.archives)
+                ManagerStatus.shared.openTool(.archives) { $0.incomingFiles = urls }
             case .terminal:
                 try open([first.hasDirectoryPath ? first : first.deletingLastPathComponent()], with: "com.apple.Terminal")
             case .text, .markdown, .csv, .json:

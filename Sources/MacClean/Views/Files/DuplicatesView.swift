@@ -77,14 +77,10 @@ struct DuplicatesView: View {
                     resultsContent: {
                         AnyView(
                             VStack(spacing: 12) {
-                                Picker(SidebarItem.duplicates.title, selection: $actionMode) {
-                                    Text(L10n.tr("删除重复项", "Remove duplicates", "Удалить дубликаты"))
-                                        .tag(DuplicatesActionMode.remove)
-                                    Text(L10n.tr("合并", "Consolidate", "Объединить"))
-                                        .tag(DuplicatesActionMode.consolidate)
-                                }
-                                .pickerStyle(.segmented)
-                                .labelsHidden()
+                                ToolFilter(title: SidebarItem.duplicates.title, selection: $actionMode, options: [
+                                    .init(.remove, L10n.tr("删除重复项", "Remove duplicates", "Удалить дубликаты"), "trash"),
+                                    .init(.consolidate, L10n.tr("合并", "Consolidate", "Объединить"), "square.on.square")
+                                ])
                                 .padding(.horizontal, 20)
 
                                 // Spell out how the two modes differ, otherwise
@@ -283,6 +279,7 @@ struct DuplicatesView: View {
                 }
             )
             cleaning = nil
+            if result.removedCount > 0 { appState.localTrashRevision &+= 1 }
             completion = CleanSummary(
                 selectedCount: preCleanSelectedCount,
                 removedCount: result.removedCount,

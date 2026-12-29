@@ -36,6 +36,7 @@ export const de: HomeStrings = {
       'environment': { name: "Umgebungen", summary: "Lokale Dienste und Apps starten oder für die Anmeldung vormerken." },
       'skills': { name: "Skills", summary: "Updates prüfen und Skills von GitHub installieren." },
       'builds': { name: "KI-Cache und Builds", summary: "Alte Pakete prüfen und die neueste Version behalten." },
+      'viewer': { name: "Bildbetrachter", summary: "Bilder zuschneiden, markieren und Text erkennen. Übersetzung ab macOS 15." },
       'capture': { name: "Aufnahme", summary: "Einen Bereich markieren, Text erkennen oder ein Video aufnehmen." },
       'awake': { name: "Wach halten", summary: "Mit der Kaffeetasse einen Timer setzen." },
       'menu': { name: "Menüleiste und Dock", summary: "Anzeigen und Kurzbefehle anordnen." },

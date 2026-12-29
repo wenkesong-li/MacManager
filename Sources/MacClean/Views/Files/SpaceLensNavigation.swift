@@ -14,6 +14,11 @@ struct SpaceLensNavigation: Equatable {
     var current: URL { breadcrumbs.last! }
     var canGoUp: Bool { breadcrumbs.count > 1 }
 
+    mutating func changeRoot(to url: URL) {
+        beginPendingNavigation()
+        breadcrumbs = [url]
+    }
+
     mutating func drillInto(_ url: URL) {
         beginPendingNavigation()
         breadcrumbs.append(url)

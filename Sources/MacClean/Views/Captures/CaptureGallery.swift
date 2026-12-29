@@ -7,6 +7,10 @@ struct CaptureGallery: View {
     var history: Binding<URL?>?
     private let manager = CaptureManager.shared
     @State private var query = ""
+    private enum Ordering: String { case recent, largest, name }
+    @State private var ordering = Ordering.recent
+    @State private var recentDays = 0
+    private var hasFilters: Bool { !query.isEmpty || recentDays != 0 }
     @State private var capturesOnly = true
     @State private var selecting = false
     // Selection tracks the original file, not just its path. A replacement
@@ -20,19 +24,30 @@ struct CaptureGallery: View {
     private var filtered: [CaptureFile] {
         guard source == manager.source else { return [] }
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return manager.files.filter {
-            (!capturesOnly || $0.isCapture) && (term.isEmpty || $0.name.localizedCaseInsensitiveContains(term))
+        let since = recentDays == 0 ? Date.distantPast : Date.now.addingTimeInterval(-Double(recentDays) * 86_400)
+        let rows = manager.files.filter {
+            $0.date >= since && (!capturesOnly || $0.isCapture)
+                && (term.isEmpty || $0.name.localizedStandardContains(term))
+        }
+        switch ordering {
+        case .recent: return rows
+        case .largest: return rows.sorted { $0.bytes > $1.bytes }
+        case .name: return rows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         }
     }
 
     var body: some View {
         let files = filtered
-        VStack(spacing: 9) {
+        VStack(spacing: 0) {
             toolbar(files)
+            Divider()
             grid(files)
         }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .toolSurface()
         .onChange(of: files) { _, current in
             selected.formIntersection(current)
+            if current.isEmpty && !manager.scanning { selecting = false }
             if let preview, !current.contains(preview) { self.preview = nil }
             if let movie, !current.contains(where: { $0.url == movie }) { self.movie = nil }
         }
@@ -46,6 +61,8 @@ struct CaptureGallery: View {
                presenting: removal) { files in
             Button(L10n.tr("取消", "Cancel"), role: .cancel) {}
             Button(L10n.tr("移到废纸篓", "Move to Trash"), role: .destructive) {
+                guard source == manager.source, !manager.busy, !manager.scanning,
+                      Set(files).isSubset(of: Set(manager.files)) else { return }
                 manager.trash(files, from: source)
                 selected.removeAll()
                 selecting = false
@@ -57,29 +74,68 @@ struct CaptureGallery: View {
         }
     }
 
+    private var dateFilter: some View {
+        Menu {
+            Picker(L10n.tr("修改时间", "Modified"), selection: $recentDays) {
+                Text(L10n.tr("全部时间", "Any time")).tag(0)
+                Text(L10n.tr("最近 24 小时", "Last 24 hours")).tag(1)
+                Text(L10n.tr("最近 7 天", "Last 7 days")).tag(7)
+            }.pickerStyle(.inline)
+        } label: {
+            Label(recentDays == 0 ? L10n.tr("时间", "Date") : recentDays == 1 ? "24h" : "7d",
+                  systemImage: recentDays == 0 ? "calendar" : "calendar.badge.clock")
+                .foregroundStyle(recentDays == 0 ? Color.managerMuted : Color.managerAccent)
+        }.menuStyle(.borderlessButton).fixedSize()
+        .accessibilityLabel(L10n.tr("按修改时间筛选", "Filter by modification time"))
+    }
+
+    private func displaySize(_ files: [CaptureFile]) -> String {
+        var total: UInt64 = 0
+        for file in files where !selecting || selected.contains(file) {
+            let (sum, overflow) = total.addingReportingOverflow(file.bytes)
+            total = overflow ? UInt64.max : sum
+        }
+        return FileSizeFormatter.format(total)
+    }
+
     private func toolbar(_ files: [CaptureFile]) -> some View {
         VStack(spacing: 8) {
-            HStack(spacing: 9) {
-                Label(recordings ? L10n.tr("录屏文件", "Recordings") : L10n.tr("截图库", "Screenshots"),
-                      systemImage: recordings ? "film" : "photo.on.rectangle").font(.headline)
-                Text("\(files.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-                if manager.scanning { ProgressView().controlSize(.small) }
-                Button { manager.refresh() } label: {
-                    Label(L10n.tr("刷新", "Refresh"), systemImage: "arrow.clockwise")
+            HStack(spacing: 7) {
+                Image(systemName: recordings ? "film" : "photo.on.rectangle")
+                    .foregroundStyle(Color.managerAccent).accessibilityHidden(true)
+                Text(selecting ? L10n.tr("已选 \(selected.count) 项", "\(selected.count) selected")
+                     : recordings ? L10n.tr("录屏文件", "Recordings") : L10n.tr("截图库", "Screenshots"))
+                    .font(.headline).lineLimit(1).layoutPriority(1)
+                if !selecting {
+                    Text(files.count.formatted()).font(.caption.monospacedDigit()).foregroundStyle(Color.managerMuted)
                 }
-                .disabled(manager.busy || manager.scanning)
-                .help(L10n.tr("刷新文件列表 ⌘R", "Refresh files ⌘R"))
+                if !files.isEmpty {
+                    ViewThatFits(in: .horizontal) {
+                        Text(displaySize(files))
+                        .font(.caption.monospacedDigit()).foregroundStyle(Color.managerMuted).fixedSize()
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                }
+                Spacer(minLength: 0)
+                if manager.scanning { ProgressView().controlSize(.small) }
+                if !selecting {
+                    Button { manager.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(ToolIconStyle())
+                        .accessibilityLabel(L10n.tr("刷新文件列表", "Refresh files"))
+                        .disabled(manager.busy || manager.scanning)
+                        .help(ShortcutCenter.shared.hint(.scan, label: L10n.tr("刷新文件列表", "Refresh files")))
+                }
                 Button(selecting ? L10n.tr("完成", "Done") : L10n.tr("选择", "Select")) {
                     selecting.toggle()
                     selected.removeAll()
                 }.disabled((files.isEmpty || manager.busy) && !selecting)
                 if selecting {
-                    Button(!files.isEmpty && selected.count == files.count ? L10n.tr("取消全选", "Deselect all") : L10n.tr("全选", "Select all")) {
-                        selected = selected.count == files.count ? [] : Set(files)
-                    }.disabled(files.isEmpty)
+                    let allSelected = !files.isEmpty && files.allSatisfy(selected.contains)
+                    Button(allSelected ? L10n.tr("取消全选", "Deselect all") : L10n.tr("全选", "Select all")) {
+                        selected = allSelected ? [] : Set(files)
+                    }.disabled(files.isEmpty || manager.scanning || manager.busy)
                     Button { removal = files.filter(selected.contains) } label: {
-                        Label(L10n.tr("删除 \(selected.count) 项", "Delete \(selected.count)"), systemImage: "trash")
+                        Label(L10n.tr("移到废纸篓…", "Move to Trash…"), systemImage: "trash")
                     }
                     .buttonStyle(ToolActionStyle(.destructive, compact: true))
                     .disabled(selected.isEmpty || manager.busy || manager.scanning)
@@ -88,31 +144,40 @@ struct CaptureGallery: View {
                 }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
             HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField(L10n.tr("搜索文件名", "Search filenames"), text: $query).textFieldStyle(.plain)
-                    if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).accessibilityLabel(L10n.tr("清空", "Clear"))
-                    }
+                ToolSearchField(L10n.tr("搜索文件名", "Search filenames"), text: $query)
+                dateFilter
+                Menu {
+                    Picker(L10n.tr("排序", "Sort"), selection: $ordering) {
+                        Text(L10n.tr("最近修改", "Newest first")).tag(Ordering.recent)
+                        Text(L10n.tr("占用最大", "Largest first")).tag(Ordering.largest)
+                        Text(L10n.tr("文件名", "Filename")).tag(Ordering.name)
+                    }.pickerStyle(.inline)
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .foregroundStyle(ordering == .recent ? Color.secondary : .managerAccent)
+                        .frame(width: 28, height: 28).contentShape(Rectangle())
                 }
-                .padding(.horizontal, 9).frame(height: 29)
-                .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
-                Picker(L10n.tr("文件范围", "Files"), selection: $capturesOnly) {
-                    Text(recordings ? L10n.tr("仅录屏", "Recordings") : L10n.tr("仅截图", "Screenshots")).tag(true)
-                    Text(recordings ? L10n.tr("视频与 GIF", "Videos & GIFs") : L10n.tr("全部图片", "All images")).tag(false)
-                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel(L10n.tr("文件排序", "Sort files"))
+                .help(L10n.tr("按修改时间、占用大小或文件名排序", "Sort by modification time, size or filename"))
+                ToolFilter(title: L10n.tr("文件范围", "Files"), selection: $capturesOnly, options: [
+                    .init(true, recordings ? L10n.tr("仅录屏", "Recordings") : L10n.tr("仅截图", "Screenshots"),
+                          recordings ? "record.circle" : "viewfinder"),
+                    .init(false, recordings ? L10n.tr("视频与 GIF", "Videos & GIFs") : L10n.tr("全部图片", "All images"),
+                          recordings ? "film" : "photo.on.rectangle")
+                ])
             }
         }
-        .padding(.horizontal, 13).padding(.vertical, 10).toolSurface()
+        .padding(.horizontal, 13).padding(.vertical, 10)
     }
 
     @ViewBuilder private var destination: some View {
         Button { NSWorkspace.shared.open(source.directory) } label: {
-            Label((source.directory.path as NSString).abbreviatingWithTildeInPath, systemImage: "folder")
-                .lineLimit(1).truncationMode(.middle).frame(maxWidth: 190, alignment: .leading)
+            Label(source.directory.path == "/" ? "/" : source.directory.lastPathComponent, systemImage: "folder")
+                .lineLimit(1).truncationMode(.middle).frame(maxWidth: 145, alignment: .leading)
         }
         .help(source.directory.path)
+        .accessibilityLabel(L10n.tr("在访达中打开", "Open in Finder") + " " + source.directory.path)
         .disabled(!FileManager.default.fileExists(atPath: source.directory.path))
         Group {
             if recordings || manager.directory == nil {
@@ -143,25 +208,39 @@ struct CaptureGallery: View {
                 } description: {
                     Text(manager.failure)
                 } actions: {
+                    Button(L10n.tr("重新读取", "Retry")) { manager.refresh() }
+                        .buttonStyle(ToolActionStyle(.primary)).disabled(manager.busy || manager.scanning)
                     Button(L10n.tr("选择文件夹", "Choose folder")) { chooseFolder() }
                         .buttonStyle(ToolActionStyle(.secondary)).disabled(manager.busy)
                 }
             } else if manager.scanning && files.isEmpty {
                 ProgressView()
             } else if files.isEmpty {
-                ContentUnavailableView {
-                    Label(recordings ? L10n.tr("未找到录屏", "No recordings") : L10n.tr("未找到图片", "No images"),
-                          systemImage: recordings ? "film" : "photo.on.rectangle")
-                } description: {
-                    if capturesOnly && query.isEmpty {
-                        Text(recordings
-                            ? L10n.tr("录制完成后会自动显示。切换到“视频与 GIF”查看其他文件。", "Finished recordings appear here. Choose Videos & GIFs to see other files.")
-                            : L10n.tr("切换到“全部图片”查看其他文件，或更换文件夹。", "Choose All images or select a different folder."))
-                    } else { Text(L10n.tr("请更换文件夹或搜索词。", "Try another folder or search term.")) }
+                FitOrScroll {
+                    VStack(spacing: 9) {
+                        Image(systemName: recordings ? "film" : "photo.on.rectangle")
+                            .font(.title2).foregroundStyle(Color.managerAccent)
+                        Text(recordings ? L10n.tr("未找到录屏", "No recordings") : L10n.tr("未找到图片", "No images")).font(.headline)
+                        if hasFilters {
+                            Button(L10n.tr("清除筛选", "Clear filters")) { query = ""; recentDays = 0 }
+                                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                        } else if capturesOnly && !manager.files.isEmpty {
+                            Button(recordings ? L10n.tr("查看视频与 GIF", "Show videos and GIFs") : L10n.tr("查看全部图片", "Show all images")) {
+                                capturesOnly = false
+                            }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                        } else {
+                            Text(recordings ? L10n.tr("录制完成后会自动显示在此处。", "Finished recordings will appear here.")
+                                            : manager.directory == nil ? L10n.tr("正在查看历史目录，新截图仅复制到剪贴板。", "Viewing history. New captures go to the clipboard only.")
+                                            : L10n.tr("截图会自动显示在此处，也可以拖入图片进行标注。", "Saved captures appear here. Drop an image to annotate it."))
+                                .font(.callout).foregroundStyle(.secondary)
+                            Button(L10n.tr("选择其他文件夹…", "Choose another folder…")) { chooseFolder() }
+                                .buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(manager.busy)
+                        }
+                    }.padding(10).multilineTextAlignment(.center)
                 }
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 194, maximum: 310), spacing: 15)], spacing: 18) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 205, maximum: 320), spacing: 12)], spacing: 18) {
                         ForEach(files) { file in card(file) }
                     }
                     .padding(15)
@@ -169,7 +248,7 @@ struct CaptureGallery: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 17)).toolSurface()
+
     }
 
     private func open(_ file: CaptureFile) {
@@ -186,19 +265,19 @@ struct CaptureGallery: View {
                 } else { open(file) }
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    Rectangle().fill(Color.primary.opacity(0.055))
+                    Rectangle().fill(Color.managerCanvas)
                         .aspectRatio(1.85, contentMode: .fit)
                         .overlay { CaptureImage(file: file, pixels: 620) }
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .overlay {
                             RoundedRectangle(cornerRadius: 10).strokeBorder(
-                                checked ? Color.accentColor : .primary.opacity(0.09), lineWidth: checked ? 3 : 1)
+                                checked ? Color.managerAccent : .primary.opacity(0.09), lineWidth: checked ? 3 : 1)
                         }
                         .overlay(alignment: .topTrailing) {
                             if selecting {
                                 Image(systemName: checked ? "checkmark.circle.fill" : "circle")
                                     .symbolRenderingMode(.palette)
-                                    .foregroundStyle(checked ? Color.white : Color.primary, Color.accentColor)
+                                    .foregroundStyle(checked ? Color.white : Color.primary, Color.managerAccent)
                                     .font(.title2).background(.regularMaterial, in: Circle()).padding(8)
                             } else if recordings {
                                 Text(file.url.pathExtension.uppercased()).font(.caption.bold())
@@ -214,8 +293,10 @@ struct CaptureGallery: View {
                 }.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .modifier(ToolFeedback(radius: 10, tint: .managerAccent))
             .accessibilityAddTraits(checked ? .isSelected : [])
             .help(file.name)
+            .accessibilityHint(selecting ? L10n.tr("切换选择", "Toggle selection") : L10n.tr("预览文件", "Preview file"))
             if !selecting {
                 HStack(spacing: 6) {
                     Button { open(file) } label: {
@@ -260,6 +341,7 @@ struct CaptureGallery: View {
                     if file.unchanged { NSWorkspace.shared.open(file.url) }
                 }
             } else {
+                Button(L10n.tr("图片预览", "Image Viewer")) { ImageViewer.shared.open([file.url]) }
                 Button(L10n.tr("标注与马赛克", "Annotate & pixelate")) { manager.edit(file) }.disabled(manager.busy)
                 Button(L10n.tr("提取配色", "Extract palette")) { manager.palette(file) }.disabled(manager.busy)
                 Button(L10n.tr("贴到桌面", "Pin to screen")) { manager.pin(file) }.disabled(manager.busy)

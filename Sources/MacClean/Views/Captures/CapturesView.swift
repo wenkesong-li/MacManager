@@ -24,11 +24,12 @@ struct CapturesView: View {
     }
 
     var body: some View {
-        VStack(spacing: 13) {
-            HStack(spacing: 8) {
+        VStack(spacing: 11) {
+            HStack(spacing: 9) {
                 ToolHeader(item: .captures, subtitle: recorder.recordingPage
-                    ? L10n.tr("录制屏幕、窗口或选定区域", "Record a display, window or area")
-                    : L10n.tr("单击选窗口 · 拖动框选 · 空格切换窗口", "Click a window · Drag a region · Space to cycle"))
+                    ? L10n.tr("选择范围和输出格式", "Record a display, window or area")
+                    : L10n.tr("单击选窗口，拖动框选区域", "Click a window or drag a region"))
+                if showingProgress { ProgressView().controlSize(.small) }
                 Menu {
                     Button { manager.captureAppWindow() } label: {
                         Label(DesktopShortcut.captureApp.title, systemImage: "macwindow")
@@ -36,24 +37,30 @@ struct CapturesView: View {
                     Divider()
                     Toggle(L10n.tr("截图和录屏前隐藏本应用", "Hide Mac Manager before capture"), isOn: $hideWindows)
                 } label: {
-                    Label(hideWindows ? L10n.tr("隐藏本应用", "Hide app") : L10n.tr("保留本应用", "Keep app"),
-                          systemImage: hideWindows ? "eye.slash" : "eye")
+                    Image(systemName: hideWindows ? "eye.slash" : "eye")
+                        .foregroundStyle(hideWindows ? Color.managerAccent : Color.managerMuted)
+                        .frame(width: 20)
                 }
+                .accessibilityLabel(hideWindows ? L10n.tr("隐藏本应用", "Hide app") : L10n.tr("保留本应用", "Keep app"))
+                .accessibilityValue(hideWindows ? L10n.tr("截图时隐藏", "Hidden during capture") : L10n.tr("截图时可见", "Visible during capture"))
+                .accessibilityHint(L10n.tr("设置本应用在截图或录屏时是否可见", "Configure visibility when capturing"))
                 .menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
                 .help(L10n.tr("直接截取本应用窗口，或设置截图和录屏时是否隐藏本应用。", "Capture this window or set visibility for screenshots and recordings."))
                 .disabled(showingProgress).allowsHitTesting(!manager.busy)
-                Picker(L10n.tr("工具模式", "Mode"), selection: Binding(
-                    get: { recorder.recordingPage }, set: { recorder.showPage($0) })) {
-                    Text(L10n.tr("截图", "Capture")).tag(false)
-                    Text(L10n.tr("录屏", "Record")).tag(true)
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 134).disabled(showingProgress).allowsHitTesting(!manager.busy)
+                ToolFilter(title: L10n.tr("工具模式", "Mode"), selection: Binding(
+                    get: { recorder.recordingPage }, set: { recorder.showPage($0) }), options: [
+                        .init(false, L10n.tr("截图", "Capture"), "camera"),
+                        .init(true, L10n.tr("录屏", "Record"), "video")
+                    ])
+                    .disabled(showingProgress).allowsHitTesting(!manager.busy)
                 ShortcutSettingsLink()
             }
             if permission.denied { permissionNotice }
             if recorder.recordingPage { RecordingPage() }
             else { screenshotPage }
         }
-        .padding(24)
+        .padding(.horizontal, 20).padding(.vertical, 14)
+        .tint(Color.managerAccent)
         .onChange(of: gallery, initial: true) { _, source in manager.observe(source) }
         .onChange(of: recorder.recordingPage) { _, _ in history = nil }
         .onChange(of: manager.directory) { _, _ in history = nil }
@@ -66,52 +73,72 @@ struct CapturesView: View {
 
     private var screenshotPage: some View {
         VStack(spacing: 11) {
-            HStack(spacing: 8) {
-                Button { manager.capture(.screen) } label: {
-                    Label(L10n.tr("全屏", "Screen"), systemImage: "display")
-                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
-                    .help(shortcuts.hint(.screen, label: L10n.tr("截取主显示器", "Capture the main display")))
-                Button { manager.capture(.window) } label: {
-                    Label(L10n.tr("窗口", "Window"), systemImage: "macwindow")
-                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
-                    .help(shortcuts.hint(.window, label: L10n.tr("选择一个窗口截图", "Capture a window")))
-                Button { manager.capture(.region) } label: {
-                    Label(L10n.tr("区域截图", "Selection"), systemImage: "viewfinder")
-                }.buttonStyle(ToolActionStyle(.primary, compact: true))
-                    .help(shortcuts.hint(.capture, label: L10n.tr("截取选定区域", "Capture a selection")))
-                Spacer(minLength: 0)
-                SelectionAppearance()
-            }
-            .controlSize(.small).toggleStyle(.switch)
-            .disabled(showingProgress).allowsHitTesting(!manager.busy)
-            captureTools
-            outputControls
-            Group {
-                if let gallery {
-                    CaptureGallery(source: gallery, history: $history)
-                        .id(gallery.directory)
-                } else {
-                    clipboardOnly
+            VStack(spacing: 9) {
+                HStack(spacing: 8) {
+                    ViewThatFits(in: .horizontal) {
+                        captureModes.fixedSize()
+                        captureModes.labelStyle(.iconOnly)
+                    }
+                    Spacer(minLength: 0)
+                    SelectionAppearance()
                 }
+                .controlSize(.small).toggleStyle(.switch)
+                .disabled(showingProgress).allowsHitTesting(!manager.busy)
+                captureTools
+                Divider()
+                outputControls
             }
-            .overlay {
-                if acceptingDrop {
-                    RoundedRectangle(cornerRadius: 16).strokeBorder(Color.indigo, style: StrokeStyle(lineWidth: 2, dash: [6,4]))
-                        .background(.indigo.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
-                        .allowsHitTesting(false)
-                }
+            .padding(.horizontal, 13).padding(.vertical, 11)
+            .toolSurface()
+            galleryArea
+        }
+    }
+
+    private var captureModes: some View {
+        HStack(spacing: 7) {
+            Button { manager.capture(.region) } label: {
+                Label(L10n.tr("区域截图", "Selection"), systemImage: "viewfinder")
+                    .font(.system(size: 14, weight: .semibold)).padding(.horizontal, 3)
+            }.buttonStyle(ToolActionStyle(.primary))
+                .help(shortcuts.hint(.capture, label: L10n.tr("拖动框选区域，按空格切换窗口", "Drag to select, press Space to switch windows")))
+            Button { manager.capture(.screen) } label: {
+                Label(L10n.tr("全屏", "Screen"), systemImage: "display")
+            }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .help(shortcuts.hint(.screen, label: L10n.tr("截取主显示器", "Capture the main display")))
+            Button { manager.capture(.window) } label: {
+                Label(L10n.tr("窗口", "Window"), systemImage: "macwindow")
+            }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .help(shortcuts.hint(.window, label: L10n.tr("选择一个窗口截图", "Capture a window")))
+        }
+    }
+
+    private var galleryArea: some View {
+        Group {
+            if let gallery {
+                CaptureGallery(source: gallery, history: $history)
+                    .id(gallery.directory)
+            } else {
+                FitOrScroll { clipboardOnly }
+                    .toolSurface()
             }
-            .dropDestination(for: URL.self) { urls, _ in
-                guard !manager.busy, urls.count == 1, let url = urls.first, url.isFileURL else { return false }
-                manager.editURL(url)
-                return true
-            } isTargeted: { acceptingDrop = $0 }
-            .overlay(alignment: .bottom) {
-                if !manager.notice.isEmpty {
-                    Text(manager.notice)
-                        .font(.callout.weight(.medium)).padding(.horizontal, 15).padding(.vertical, 9)
-                        .background(.regularMaterial, in: Capsule()).padding(.bottom, 10).allowsHitTesting(false)
-                }
+        }
+        .overlay {
+            if acceptingDrop {
+                RoundedRectangle(cornerRadius: 16).strokeBorder(Color.managerAccent, style: StrokeStyle(lineWidth: 2, dash: [6,4]))
+                    .background(Color.managerAccent.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
+                    .allowsHitTesting(false)
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !manager.busy, urls.count == 1, let url = urls.first, url.isFileURL else { return false }
+            manager.editURL(url)
+            return true
+        } isTargeted: { acceptingDrop = $0 }
+        .overlay(alignment: .bottom) {
+            if !manager.notice.isEmpty {
+                Text(manager.notice)
+                    .font(.callout.weight(.medium)).padding(.horizontal, 15).padding(.vertical, 9)
+                    .background(.regularMaterial, in: Capsule()).padding(.bottom, 10).allowsHitTesting(false)
             }
         }
     }
@@ -149,11 +176,10 @@ struct CapturesView: View {
     private var captureTools: some View {
         HStack(spacing: 6) {
             ViewThatFits(in: .horizontal) {
-                quickTools
+                quickTools.fixedSize()
                 quickTools.labelStyle(.iconOnly)
             }
             Spacer(minLength: 0)
-            if showingProgress { ProgressView().controlSize(.small) }
             Menu {
                 Button(L10n.tr("打开图片标注…", "Annotate an image…")) { manager.openImage() }
                 Button(L10n.tr("标注剪贴板图片", "Annotate clipboard image")) { manager.editClipboard() }
@@ -169,6 +195,7 @@ struct CapturesView: View {
             }
             .menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true))
             .accessibilityLabel(L10n.tr("更多截图操作", "More screenshot actions"))
+            .help(L10n.tr("打开图片、标注剪贴板或管理钉图", "Open images, annotate clipboard or manage pins"))
             Menu {
                 Picker(L10n.tr("截图延时", "Capture delay"), selection: $delay) {
                     ForEach(CaptureManager.delayChoices, id: \.self) { seconds in
@@ -187,8 +214,14 @@ struct CapturesView: View {
     }
 
     private func captureButton(_ action: DesktopShortcut, _ title: String, _ perform: @escaping () -> Void) -> some View {
-        Button(action: perform) { Label(title, systemImage: action.icon).lineLimit(1) }
-            .buttonStyle(ToolActionStyle(.secondary, compact: true))
+        Button(action: perform) {
+            Label(title, systemImage: action.icon).lineLimit(1)
+                .padding(.horizontal, 7).frame(minHeight: 29)
+                .contentShape(Rectangle()).modifier(ToolFeedback(radius: 7, tint: .managerAccent))
+        }
+            .buttonStyle(.plain)
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundStyle(Color.managerAccent)
             .accessibilityLabel(action.title)
             .help(shortcuts.hint(action, label: action.title))
     }
@@ -198,7 +231,7 @@ struct CapturesView: View {
     }
 
     private var outputControls: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             Toggle(L10n.tr("截图后编辑", "Edit after capture"), isOn: $annotate)
                 .help(L10n.tr("开启后，框选上方可切换截图和录屏。关闭后，区域截图直接输出。", "Show capture and recording controls above the selection. Turn off for immediate capture."))
             Divider().frame(height: 15)
@@ -221,7 +254,8 @@ struct CapturesView: View {
         .toggleStyle(.switch)
         .controlSize(.small)
         .font(.callout.weight(.medium))
-        .padding(.horizontal, 14).padding(.vertical, 11).toolSurface()
+        .foregroundStyle(Color.managerMuted)
+        .padding(.vertical, 1)
         .disabled(showingProgress).allowsHitTesting(!manager.busy)
     }
 
@@ -235,9 +269,10 @@ struct CapturesView: View {
                             else { Image(systemName: tool.icon).font(.system(size: 17, weight: .medium)).frame(height: 21) }
                             Text(tool.title).font(.caption.weight(.medium))
                         }
-                        .foregroundStyle(Color.indigo)
+                        .foregroundStyle(Color.managerAccent)
                         .frame(width: 60, height: 54)
-                        .background(.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                        .background(Color.managerAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                        .modifier(ToolFeedback(radius: 10, tint: .managerAccent))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -266,7 +301,6 @@ struct CapturesView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .toolSurface()
         .disabled(showingProgress).allowsHitTesting(!manager.busy)
     }
 }

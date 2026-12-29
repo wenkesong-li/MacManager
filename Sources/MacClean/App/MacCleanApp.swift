@@ -33,7 +33,6 @@ private struct MainScene: Scene {
     @Environment(\.openWindow) private var openWindow
     @State private var appState = AppState()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
-    @AppStorage("showMenuBarWidget") private var showMenuBarWidget = false
     @AppStorage(AppLanguage.defaultsKey, store: SharedAppState.defaults) private var appLanguageRaw = AppLanguage.system.rawValue
     @State private var showOnboarding = false
 
@@ -57,8 +56,7 @@ private struct MainScene: Scene {
         ManagerStatus.shared.appState = state
         ManagerStatus.shared.chooseArchive = { extracting in
             guard NSApp.modalWindow == nil else { return }
-            state.archivePickerRequest = extracting
-            ManagerStatus.shared.open(.archives)
+            ManagerStatus.shared.openTool(.archives) { $0.archivePickerRequest = extracting }
         }
         ManagerStatus.shared.presentWindow = { page in
             if let page { state.selectedSidebarItem = page }
@@ -88,14 +86,8 @@ private struct MainScene: Scene {
                         hasCompletedOnboarding = true
                     }
                 }
-                .onChange(of: showMenuBarWidget) { _, enabled in
-                    Task {
-                        await MenuBarLauncher.shared.setEnabled(enabled)
-                        ManagerStatus.shared.refreshIcon()
-                    }
-                }
         }
-        .windowStyle(.titleBar)
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1100, height: 740)
         // Keep the standard "Settings…" menu item + Cmd-comma, but route
         // them to the in-app page (the separate Settings window is gone).
@@ -115,15 +107,18 @@ private struct MainScene: Scene {
                 .keyboardShortcut(ShortcutCenter.shared.localKey(.page(.settings)))
             }
             CommandGroup(after: .sidebar) {
+                Button(DesktopShortcut.toolFinder.title) {
+                    ManagerStatus.shared.focusedState?.findingTool = true
+                }
+                .keyboardShortcut(ShortcutCenter.shared.localKey(.toolFinder))
+                Divider()
                 Button(L10n.tr("扫描", "Scan", "Сканировать")) {
-                    guard ManagerStatus.shared.mainWindowIsKey else { return }
-                    appState.requestScanShortcut()
+                    ManagerStatus.shared.focusedState?.requestScanShortcut()
                 }
                 .keyboardShortcut(ShortcutCenter.shared.localKey(.scan))
 
                 Button(L10n.tr("清理所选项目", "Clean Selected", "Очистить выбранное")) {
-                    guard ManagerStatus.shared.mainWindowIsKey else { return }
-                    appState.requestCleanShortcut()
+                    ManagerStatus.shared.focusedState?.requestCleanShortcut()
                 }
                 .keyboardShortcut(ShortcutCenter.shared.localKey(.clean))
 
@@ -168,6 +163,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSAppleEventManager.shared().setEventHandler(self,
             andSelector: #selector(openURL(_:reply:)),
             forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+        // SwiftUI otherwise creates its default Window during 'odoc', before
+        // NSApplicationDelegate receives the URLs, even with launch suppressed.
+        NSAppleEventManager.shared().setEventHandler(self,
+            andSelector: #selector(openDocuments(_:reply:)),
+            forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEOpenDocuments))
+    }
+
+    @objc private func openDocuments(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let files = event.paramDescriptor(forKeyword: keyDirectObject) else { return }
+        let urls: [URL]
+        if files.numberOfItems > 0 {
+            urls = (1...files.numberOfItems).compactMap { files.atIndex($0)?.fileURLValue }
+        } else {
+            urls = files.fileURLValue.map { [$0] } ?? []
+        }
+        guard !urls.isEmpty else { return }
+        application(NSApp, open: urls)
     }
 
     @objc private func openURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
@@ -182,7 +194,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard url.scheme == "macmanager", url.host == "finder", url.pathComponents.count == 2 else { return nil }
             return UUID(uuidString: url.lastPathComponent)
         }
-        let files = urls.filter(\.isFileURL)
+        // Preserve selection order in both windows when Finder sends a mixed batch.
+        var images: [URL] = []
+        var files: [URL] = []
+        for url in urls where url.isFileURL {
+            if !url.hasDirectoryPath, ImageViewer.supports(url) { images.append(url) }
+            else { files.append(url) }
+        }
         let modules = urls.compactMap { url -> SidebarItem? in
             guard url.scheme == "macmanager", url.host == "module",
                   url.pathComponents.count == 2, let id = url.pathComponents.last else { return nil }
@@ -192,15 +210,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             && urls[0].host == "module" && urls[0].path == "/confirm-local-trash"
         let showMain = urls.count == 1 && urls[0].scheme == "macmanager"
             && urls[0].host == "module" && urls[0].path == "/show-main"
-        guard showMain || confirmTrash || !files.isEmpty || !modules.isEmpty || !requests.isEmpty else { return }
+        guard showMain || confirmTrash || !files.isEmpty || !images.isEmpty || !modules.isEmpty || !requests.isEmpty else { return }
         receivedExternalOpen = true
-        DispatchQueue.main.async {
+        if !images.isEmpty, files.isEmpty, modules.isEmpty, requests.isEmpty {
+            // Make the document key in this event, before another window can
+            // be ordered front during the next turn of the run loop.
+            ImageViewer.shared.open(images)
+            return
+        }
+        DispatchQueue.main.async { [files, images] in
             let manager = ManagerStatus.shared
             if showMain { manager.open() }
             if !files.isEmpty {
-                manager.appState?.incomingFiles.append(contentsOf: files)
-                manager.open(.archives)
+                manager.openTool(.archives) { $0.incomingFiles.append(contentsOf: files) }
             }
+            if !images.isEmpty { ImageViewer.shared.open(images) }
             if confirmTrash { manager.handleTrashAction(.empty) }
             for item in modules {
                 if item == .trashBins { manager.handleTrashAction(.review) }
@@ -213,7 +237,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        ManagerStatus.shared.open()
+        let event = NSAppleEventManager.shared().currentAppleEvent?.eventID
+        if event != AEEventID(kAEOpenDocuments) && event != AEEventID(kAEGetURL) {
+            ManagerStatus.shared.open()
+        }
         return false
     }
 
@@ -248,6 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return .terminateCancel
         }
+        guard ImageViewer.shared.canTerminate() else { return .terminateCancel }
         // Only a prepared installer needs update-specific Quit coordination;
         // ordinary Quit retains the application's existing behavior.
         return SelfUpdateController.shared.prepareForTermination(sender)
@@ -258,7 +286,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let background = LoginPresentation.startHidden
+        let initialEvent = NSAppleEventManager.shared().currentAppleEvent?.eventID
+        let background = LoginPresentation.startHidden || initialEvent == AEEventID(kAEOpenDocuments)
+            || initialEvent == AEEventID(kAEGetURL)
         NSApp.servicesProvider = FileWorkspace.shared
         FinderActionStore().refresh()
         ManagerStatus.shared.start()

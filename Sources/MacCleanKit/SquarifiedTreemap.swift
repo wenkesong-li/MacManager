@@ -31,202 +31,158 @@ public enum FileTypeCategory: String, Sendable, CaseIterable {
         }
     }
 
-    public static func category(forFileExtension ext: String, isDirectory: Bool) -> FileTypeCategory {
-        if isDirectory { return .folders }
-        let lower = ext.lowercased()
-        switch lower {
-        case "mp4", "mov", "avi", "mkv", "wmv", "flv", "webm": return .video
-        case "mp3", "wav", "flac", "aac", "m4a", "ogg", "wma": return .audio
-        case "jpg", "jpeg", "png", "gif", "bmp", "tiff", "heic", "webp": return .images
-        case "pdf", "doc", "docx", "pages", "rtf", "txt", "odt": return .documents
-        case "xls", "xlsx", "numbers", "csv", "ods": return .documents
-        case "ppt", "pptx", "key": return .documents
-        case "zip", "gz", "tar", "rar", "7z", "bz2", "xz": return .archives
-        case "dmg", "iso", "img", "sparseimage": return .diskImages
-        case "app": return .applications
-        case "pkg", "mpkg": return .applications
-        case "swift", "h", "m", "mm", "c", "cpp", "py", "js", "ts",
-             "java", "rs", "go", "rb", "php", "css", "html", "sh",
-             "json", "xml", "yaml", "toml", "plist", "entitlements": return .code
-        case "kext", "dylib", "framework", "bundle": return .system
-        case "log", "cache", "db", "sqlite": return .system
-        default: return .other
+    private static let types: [String: FileTypeCategory] = {
+        let groups: [(FileTypeCategory, String)] = [
+            (.applications, "app pkg mpkg ipa"),
+            (.archives, "7z bz2 gz lz4 rar tar tbz2 tgz txz xz zip zst"),
+            (.audio, "aac aiff alac caf flac m4a mp3 ogg opus wav wma"),
+            (.code, "c cpp cs css go h html java js json jsx kt m mm php plist py rb rs sh swift toml ts tsx xml yaml yml entitlements"),
+            (.diskImages, "dmg img iso sparsebundle sparseimage vdi vmdk"),
+            (.documents, "csv doc docx epub key md numbers ods odt pages pdf ppt pptx rtf txt xls xlsx"),
+            (.images, "avif bmp dng gif heic heif jpeg jpg png raw svg tif tiff webp"),
+            (.system, "bundle cache db dylib framework kext log sqlite sqlite3"),
+            (.video, "avi flv m4v mkv mov mp4 mpeg webm wmv")
+        ]
+        var index = [String: FileTypeCategory]()
+        for (type, extensions) in groups {
+            for ext in extensions.split(separator: " ") { index[String(ext)] = type }
         }
+        return index
+    }()
+
+    public static func category(forFileExtension ext: String, isDirectory: Bool) -> FileTypeCategory {
+        guard !isDirectory else { return .folders }
+        return types[ext.lowercased()] ?? .other
     }
 }
 
-/// A node in a treemap layout. Pure data.
 public struct TreemapNode: Sendable {
+    fileprivate let identity = UUID()
     public let name: String
     public let size: UInt64
     public let url: URL
     public let isDirectory: Bool
     public let fileExtension: String
-    public let fileTypeCategory: FileTypeCategory
     public let children: [TreemapNode]
 
     public init(
-        name: String,
-        size: UInt64,
-        url: URL,
-        isDirectory: Bool,
-        fileExtension: String = "",
-        children: [TreemapNode] = []
+        name: String, size: UInt64, url: URL, isDirectory: Bool,
+        fileExtension: String = "", children: [TreemapNode] = []
     ) {
+        self.url = url
         self.name = name
         self.size = size
-        self.url = url
         self.isDirectory = isDirectory
         self.fileExtension = fileExtension
-        self.fileTypeCategory = FileTypeCategory.category(forFileExtension: fileExtension, isDirectory: isDirectory)
         self.children = children
     }
 
+    public var fileTypeCategory: FileTypeCategory {
+        .category(forFileExtension: fileExtension.isEmpty ? url.pathExtension : fileExtension,
+                  isDirectory: isDirectory)
+    }
+
     public var formattedSize: String {
-        ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
+        if let bytes = Int64(exactly: size) { return FileSizeFormatter.format(bytes) }
+        return (Double(size) / 1e18).formatted(.number.precision(.fractionLength(2))) + " EB"
     }
 }
 
-/// A laid-out rectangle for a treemap node.
 public struct TreemapRect: Identifiable, Sendable {
-    public let id: UUID
+    // Preserve SwiftUI identity when a resize lays out the same nodes again.
+    public var id: UUID { node.identity }
     public let node: TreemapNode
     public let rect: CGRect
 
     public init(node: TreemapNode, rect: CGRect) {
-        self.id = UUID()
         self.node = node
         self.rect = rect
     }
 }
 
-/// Squarified Treemap layout (Bruls, Huijing, van Wijk — 2000).
-///
-/// Sorts nodes by size descending, greedily groups them into rows that minimize
-/// the worst-case aspect ratio of any rectangle in the row, then renders along
-/// the shorter side of the remaining space.
+/// Squarified treemap (Bruls, Huijing and van Wijk). Work in byte weights
+/// until the final split, so there is no need to create a pixel-area array.
 public enum SquarifiedTreemap {
-
-    /// Compute the layout for `nodes` filling `rect`.
-    /// - Returns: One `TreemapRect` per input node, in the order they were laid out.
     public static func layout(nodes: [TreemapNode], in rect: CGRect) -> [TreemapRect] {
-        guard !nodes.isEmpty, rect.width > 0, rect.height > 0 else { return [] }
+        guard rect.size.width > 0, rect.size.height > 0,
+              rect.minX.isFinite, rect.maxX.isFinite,
+              rect.minY.isFinite, rect.maxY.isFinite else { return [] }
 
-        let totalSize = nodes.reduce(0.0) { $0 + Double($1.size) }
-        guard totalSize > 0 else { return [] }
+        let ranked = nodes.sorted { $0.size > $1.size }
+        guard let last = ranked.lastIndex(where: { $0.size > 0 }) else { return [] }
 
-        let sorted = nodes.sorted { $0.size > $1.size }
-        let areas = sorted.map { Double($0.size) / totalSize * Double(rect.width * rect.height) }
-
-        var results: [TreemapRect] = []
-        var remaining = Array(zip(sorted, areas))
-        var currentRect = rect
-
-        while !remaining.isEmpty {
-            let (row, rest, newRect) = squarify(remaining: remaining, in: currentRect)
-            results.append(contentsOf: row)
-            remaining = rest
-            currentRect = newRect
+        // Summing from the smallest value keeps tiny trailing files measurable
+        // even if the largest one is many orders of magnitude bigger.
+        var suffix = Array(repeating: 0.0, count: last + 2)
+        for i in (0...last).reversed() {
+            suffix[i] = Double(ranked[i].size) + suffix[i + 1]
         }
 
-        return results
+        var free = rect
+        var cells = [TreemapRect]()
+        cells.reserveCapacity(ranked.count)
+        var start = 0
+        while start <= last {
+            let horizontal = free.width >= free.height
+            let long = max(free.width, free.height)
+            let short = min(free.width, free.height)
+            let largest = Double(ranked[start].size)
+            let remaining = suffix[start]
+            var end = start
+            var sum = 0.0
+            var best = Double.infinity
+
+            // The extreme sizes determine a strip’s worst aspect ratio.
+            // Each candidate needs constant work and no slice allocation.
+            while end <= last {
+                let smallest = Double(ranked[end].size)
+                let candidate = sum + smallest
+                let thickness = long * (candidate / remaining)
+                let score = aspect(smallest: smallest, largest: largest,
+                                   squareWeight: candidate * (thickness / short))
+                if end > start && score > best { break }
+                best = score
+                sum = candidate
+                end += 1
+            }
+
+            let extent = end > last ? long : long * min(1, sum / remaining)
+            let split = free.divided(atDistance: extent, from: horizontal ? .minXEdge : .minYEdge)
+            free = split.remainder
+            var strip = split.slice
+            var used = 0.0
+            for i in start..<end {
+                used += Double(ranked[i].size)
+                let position = short * min(1, used / sum)
+                let available = horizontal ? strip.height : strip.width
+                let length = i == end - 1 ? available : max(0, position - (short - available))
+                let part = strip.divided(atDistance: min(length, available),
+                                         from: horizontal ? .minYEdge : .minXEdge)
+                cells.append(TreemapRect(node: ranked[i], rect: part.slice))
+                strip = part.remainder
+            }
+            start = end
+        }
+
+        // Keep zero-byte rows in the ranked list without giving them area.
+        let empty = CGRect(x: rect.maxX, y: rect.maxY, width: 0, height: 0)
+        for node in ranked.dropFirst(last + 1) {
+            cells.append(TreemapRect(node: node, rect: empty))
+        }
+        return cells
     }
 
-    private static func squarify(
-        remaining: [(TreemapNode, Double)],
-        in rect: CGRect
-    ) -> ([TreemapRect], [(TreemapNode, Double)], CGRect) {
-        guard !remaining.isEmpty else { return ([], [], rect) }
-
-        let isWide = rect.width >= rect.height
-        let sideLength = isWide ? rect.height : rect.width
-
-        var row: [(TreemapNode, Double)] = []
-        var rowArea: Double = 0
-        var bestAspect = Double.infinity
-        var rest = remaining
-
-        for (i, (node, area)) in remaining.enumerated() {
-            let newRow = row + [(node, area)]
-            let newRowArea = rowArea + area
-            let aspect = worstAspectRatio(
-                areas: newRow.map(\.1),
-                totalArea: newRowArea,
-                sideLength: Double(sideLength)
-            )
-
-            if aspect <= bestAspect {
-                row = newRow
-                rowArea = newRowArea
-                bestAspect = aspect
-                rest = Array(remaining.dropFirst(i + 1))
-            } else {
-                rest = Array(remaining.dropFirst(i))
-                break
-            }
-        }
-
-        let rowLength = rowArea / Double(sideLength)
-        var results: [TreemapRect] = []
-        var offset: CGFloat = 0
-
-        for (node, area) in row {
-            let itemLength = area / rowLength
-            let itemRect: CGRect
-            if isWide {
-                itemRect = CGRect(
-                    x: rect.minX,
-                    y: rect.minY + offset,
-                    width: CGFloat(rowLength),
-                    height: CGFloat(itemLength)
-                )
-            } else {
-                itemRect = CGRect(
-                    x: rect.minX + offset,
-                    y: rect.minY,
-                    width: CGFloat(itemLength),
-                    height: CGFloat(rowLength)
-                )
-            }
-            results.append(TreemapRect(node: node, rect: itemRect))
-            offset += CGFloat(itemLength)
-        }
-
-        let newRect: CGRect
-        if isWide {
-            newRect = CGRect(
-                x: rect.minX + CGFloat(rowLength),
-                y: rect.minY,
-                width: rect.width - CGFloat(rowLength),
-                height: rect.height
-            )
-        } else {
-            newRect = CGRect(
-                x: rect.minX,
-                y: rect.minY + CGFloat(rowLength),
-                width: rect.width,
-                height: rect.height - CGFloat(rowLength)
-            )
-        }
-
-        return (results, rest, newRect)
+    private static func aspect(smallest: Double, largest: Double, squareWeight: Double) -> Double {
+        guard smallest > 0, squareWeight > 0, squareWeight.isFinite else { return .infinity }
+        return max(largest / squareWeight, squareWeight / smallest)
     }
 
-    /// Worst-case aspect ratio of any single rectangle, given the cumulative
-    /// areas placed in the current row and the side length being filled.
     public static func worstAspectRatio(
-        areas: [Double],
-        totalArea: Double,
-        sideLength: Double
+        areas: [Double], totalArea: Double, sideLength: Double
     ) -> Double {
-        guard !areas.isEmpty, sideLength > 0, totalArea > 0 else { return .infinity }
-        let s2 = sideLength * sideLength
-        var worst: Double = 0
-        for area in areas {
-            let ratio1 = (s2 * area) / (totalArea * totalArea)
-            let ratio2 = (totalArea * totalArea) / (s2 * area)
-            worst = max(worst, max(ratio1, ratio2))
-        }
-        return worst
+        guard totalArea > 0, sideLength > 0, let lower = areas.min(), let upper = areas.max(),
+              areas.allSatisfy({ $0.isFinite }) else { return .infinity }
+        let width = totalArea / sideLength
+        return aspect(smallest: lower, largest: upper, squareWeight: width * width)
     }
 }

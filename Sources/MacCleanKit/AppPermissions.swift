@@ -1,8 +1,5 @@
 import Foundation
 
-/// The five privacy services issue #49 asks to surface. TCC service IDs and
-/// System Settings URL fragments are implementation details of macOS; the
-/// FDA fragment matches `PermissionManager`.
 public enum PrivacyPermission: String, CaseIterable, Sendable, Identifiable {
     case camera
     case microphone
@@ -12,29 +9,22 @@ public enum PrivacyPermission: String, CaseIterable, Sendable, Identifiable {
 
     public var id: String { rawValue }
 
-    public var tccServiceIDs: Set<String> {
+    private var service: (identifier: String, panel: String) {
         switch self {
-        case .camera: ["kTCCServiceCamera"]
-        case .microphone: ["kTCCServiceMicrophone"]
-        case .fullDiskAccess: ["kTCCServiceSystemPolicyAllFiles"]
-        case .screenRecording: ["kTCCServiceScreenCapture"]
-        case .automation: ["kTCCServiceAppleEvents"]
+        case .camera: ("kTCCServiceCamera", "Privacy_Camera")
+        case .microphone: ("kTCCServiceMicrophone", "Privacy_Microphone")
+        case .fullDiskAccess: ("kTCCServiceSystemPolicyAllFiles", "Privacy_AllFiles")
+        case .screenRecording: ("kTCCServiceScreenCapture", "Privacy_ScreenCapture")
+        case .automation: ("kTCCServiceAppleEvents", "Privacy_Automation")
         }
     }
 
-    public var settingsFragment: String {
-        switch self {
-        case .camera: "Privacy_Camera"
-        case .microphone: "Privacy_Microphone"
-        case .fullDiskAccess: "Privacy_AllFiles"
-        case .screenRecording: "Privacy_ScreenCapture"
-        case .automation: "Privacy_Automation"
-        }
-    }
+    public var tccServiceIDs: Set<String> { [service.identifier] }
+    public var settingsFragment: String { service.panel }
 
-    public static func matching(service: String) -> PrivacyPermission? {
-        allCases.first { $0.tccServiceIDs.contains(service) }
-    }
+    private static let byService = Dictionary(uniqueKeysWithValues: allCases.map { ($0.service.identifier, $0) })
+
+    public static func matching(service: String) -> PrivacyPermission? { byService[service] }
 }
 
 public enum AppPermissionsSettings {
@@ -69,7 +59,7 @@ public struct TCCAccessRow: Equatable, Sendable {
 
 public struct AppPermissionGrant: Equatable, Hashable, Sendable, Identifiable {
     public var id: String {
-        "\(permission.rawValue)|\(client)|\(indirectObjectIdentifier ?? "")"
+        "\(permission.rawValue)|\(clientIsPath ? "path" : "bundle")|\(client)|\(indirectObjectIdentifier ?? "")"
     }
 
     public let permission: PrivacyPermission
@@ -94,33 +84,31 @@ public struct AppPermissionGrant: Equatable, Hashable, Sendable, Identifiable {
 }
 
 public enum TCCAccessParser {
-    /// `auth_value`: 0 denied, 2 allowed, 3 limited (Big Sur+ schema).
-    public static func grants(from rows: [TCCAccessRow]) -> [AppPermissionGrant] {
-        var seen: Set<String> = []
-        var result: [AppPermissionGrant] = []
-        for row in rows {
-            guard let permission = PrivacyPermission.matching(service: row.service) else { continue }
-            guard row.authValue == 2 || row.authValue == 3 else { continue }
-            let client = row.client.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !client.isEmpty else { continue }
-            let grant = AppPermissionGrant(
-                permission: permission,
-                client: client,
-                clientIsPath: row.clientType == 1,
-                isLimited: row.authValue == 3,
-                indirectObjectIdentifier: normalizedIndirect(row.indirectObjectIdentifier, permission: permission)
-            )
-            if seen.insert(grant.id).inserted {
-                result.append(grant)
-            }
-        }
-        return result
+    private struct GrantKey: Hashable {
+        let permission: PrivacyPermission
+        let isPath: Bool
+        let client: String
+        let target: String?
     }
 
-    private static func normalizedIndirect(_ raw: String?, permission: PrivacyPermission) -> String? {
-        guard permission == .automation else { return nil }
-        guard let raw, !raw.isEmpty, raw != "UNUSED", raw != "NONE" else { return nil }
-        return raw
+    public static func grants(from rows: [TCCAccessRow]) -> [AppPermissionGrant] {
+        var seen = Set<GrantKey>()
+        return rows.compactMap { row in
+            guard [2, 3].contains(row.authValue),
+                  let permission = PrivacyPermission.matching(service: row.service) else { return nil }
+            let client = row.client.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !client.isEmpty else { return nil }
+            let target = permission == .automation ? destination(row.indirectObjectIdentifier) : nil
+            let key = GrantKey(permission: permission, isPath: row.clientType == 1, client: client, target: target)
+            guard seen.insert(key).inserted else { return nil }
+            return AppPermissionGrant(permission: permission, client: client, clientIsPath: key.isPath,
+                                      isLimited: row.authValue == 3, indirectObjectIdentifier: target)
+        }
+    }
+
+    private static func destination(_ value: String?) -> String? {
+        let target = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return ["", "UNUSED", "NONE"].contains(target) ? nil : target
     }
 }
 
@@ -137,33 +125,28 @@ public struct AppPermissionApp: Equatable, Hashable, Sendable, Identifiable {
         self.grants = grants
     }
 
-    /// Unique permissions on this app, in `PrivacyPermission.allCases` order.
     public var permissions: [PrivacyPermission] {
-        PrivacyPermission.allCases.filter { permission in
-            grants.contains { $0.permission == permission }
-        }
+        let represented = Set(grants.map(\.permission))
+        return PrivacyPermission.allCases.filter(represented.contains)
     }
 }
 
-/// Groups TCC grants by app so the UI can show a by-app overview
-/// (the view System Settings does not provide).
 public enum AppPermissionOverview {
+    private struct Client: Hashable {
+        let name: String
+        let isPath: Bool
+    }
+
     public static func apps(from grants: [AppPermissionGrant]) -> [AppPermissionApp] {
-        var buckets: [String: [AppPermissionGrant]] = [:]
-        var meta: [String: (client: String, isPath: Bool)] = [:]
-        for grant in grants {
-            let key = "\(grant.clientIsPath ? "path" : "bundle")|\(grant.client)"
-            buckets[key, default: []].append(grant)
-            meta[key] = (grant.client, grant.clientIsPath)
+        let byClient = Dictionary(grouping: grants) { Client(name: $0.client, isPath: $0.clientIsPath) }
+        let apps = byClient.map { client, items in
+            let byPermission = Dictionary(grouping: items, by: \.permission)
+            let ordered = PrivacyPermission.allCases.flatMap { byPermission[$0] ?? [] }
+            return AppPermissionApp(client: client.name, clientIsPath: client.isPath, grants: ordered)
         }
-        let order = Dictionary(
-            uniqueKeysWithValues: PrivacyPermission.allCases.enumerated().map { ($0.element, $0.offset) }
-        )
-        return buckets.keys.compactMap { key -> AppPermissionApp? in
-            guard let info = meta[key], var list = buckets[key] else { return nil }
-            list.sort { (order[$0.permission] ?? 99) < (order[$1.permission] ?? 99) }
-            return AppPermissionApp(client: info.client, clientIsPath: info.isPath, grants: list)
+        return apps.sorted {
+            let comparison = $0.client.localizedCaseInsensitiveCompare($1.client)
+            return comparison == .orderedSame ? $0.id < $1.id : comparison == .orderedAscending
         }
-        .sorted { $0.client.localizedCaseInsensitiveCompare($1.client) == .orderedAscending }
     }
 }

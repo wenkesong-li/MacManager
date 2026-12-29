@@ -21,8 +21,8 @@ struct LidControl: View {
             return L10n.tr("正在恢复系统睡眠…", "Restoring normal sleep…")
         }
         if session.externalSleepBlock {
-            return L10n.tr("其他任务已禁用系统睡眠。请先检查 ToDesk 等应用的防休眠设置。",
-                           "Another task has disabled sleep. Check other apps such as ToDesk first.")
+            return L10n.tr("其他任务已禁用系统睡眠。请先检查远程控制等应用的防休眠设置。",
+                           "Another task has disabled sleep. Check other apps that may prevent sleep.")
         }
         if !session.message.isEmpty { return session.message }
         if session.running {
@@ -47,42 +47,47 @@ struct LidControl: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 7 : 11) {
+        VStack(alignment: .leading, spacing: compact ? 8 : 12) {
             if LidSession.hasLid || session.needsRecovery {
-                HStack(spacing: 10) {
-                    Image(systemName: "laptopcomputer")
-                        .frame(width: compact ? 26 : 20)
-                        .foregroundStyle(session.running ? Color.orange : .indigo)
-                    Text(title).fontWeight(.semibold)
+                HStack(spacing: 8) {
+                    AwakeBadge(symbol: "laptopcomputer", compact: compact,
+                               warning: session.needsRecovery || session.externalSleepBlock)
+                    Text(title).font(compact ? .callout.weight(.semibold) : .headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
                     if !compact && !session.running {
                         Text(L10n.tr("仅接电", "AC only")).font(.caption.weight(.medium))
+                            .foregroundStyle(Color.managerMuted)
                             .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(.secondary.opacity(0.1), in: Capsule())
+                            .background(Color.managerMuted.opacity(0.09), in: Capsule())
                     }
-                    Spacer(minLength: 2)
-                    action
-                }.frame(minHeight: 26)
-                VStack(alignment: .leading, spacing: 5) {
+                    action.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 7) {
                     Text(detail)
-                        .foregroundStyle(session.needsRecovery || session.externalSleepBlock ? Color.orange : .secondary)
+                        .foregroundStyle(session.needsRecovery || session.externalSleepBlock ? Color.orange : .managerMuted)
                     if session.running || (!compact && !session.needsRecovery && session.installed) {
-                        Text(L10n.tr("仅本次生效，最长 8 小时。拔电、停止唤醒或退出时恢复系统睡眠。请保持通风，勿放入包内。",
-                                     "This session only, up to 8 hours. Unplug, stop Keep Awake or quit to restore sleep. Ensure ventilation. Never put it in a bag."))
-                            .foregroundStyle(.secondary)
+                        Label(L10n.tr("仅本次生效，最长 8 小时。拔电、停止唤醒或退出时恢复系统睡眠。请保持通风，勿放入包内。",
+                                      "This session only, up to 8 hours. Unplug, stop Keep Awake or quit to restore sleep. Ensure ventilation. Never put it in a bag."),
+                              systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.orange.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
                     }
                     if !compact && session.installed && !session.needsRecovery && !session.externalSleepBlock { helperActions }
                 }
                 .font(compact ? .caption : .callout)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, compact ? 36 : 30)
-                if !compact { Divider() }
+                .padding(.leading, compact ? 0 : 38)
+                Divider()
             }
             lockControls
             if LidSession.hasLid {
-                if !compact { Divider() }
+                Divider()
                 SleepPolicyControl(compact: compact)
             }
         }
+        .tint(Color.managerFill)
         .onChange(of: compact || selected, initial: true) { _, visible in
             if visible { checkHelper() }
         }
@@ -111,21 +116,26 @@ struct LidControl: View {
 
     private var lockControls: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 10) {
-                Image(systemName: "lock.display").frame(width: compact ? 26 : 20)
-                    .foregroundStyle(screen.policy == .immediate ? Color.green : .secondary)
+            HStack(spacing: 8) {
+                AwakeBadge(symbol: "lock.display", compact: compact, warning: screen.policy != .immediate)
                 if screen.policy == .immediate {
-                    Text(screen.policyHint).font(compact ? .caption : .callout).foregroundStyle(.secondary)
+                    Text(screen.policyHint)
+                        .font(compact ? .caption : .callout)
+                        .foregroundStyle(Color.managerMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Button(L10n.tr("检查锁屏设置", "Lock Screen settings")) { screen.openSettings() }.buttonStyle(.link)
+                    Button(L10n.tr("检查锁屏设置", "Lock Screen settings")) { screen.openSettings() }
+                        .font(compact ? .caption : .callout).buttonStyle(.link)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 2)
+                Spacer(minLength: 0)
                 Button {
                     screen.sleepDisplays(lid: false)
                 } label: {
                     Label(L10n.tr("立即锁屏并息屏", "Lock & sleep displays"), systemImage: "moon.fill")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .fixedSize()
                 .disabled(screen.working || session.pending || session.stopping || screen.policy != .immediate)
                 .help(L10n.tr("立即关闭所有显示器。若要保持后台运行，请先开启保持唤醒。",
                               "Turn off all displays. Start Keep Awake first to keep tasks running."))
@@ -134,7 +144,7 @@ struct LidControl: View {
                 Text(screen.policy != .immediate ? screen.policyHint : screen.error)
                     .font(.caption).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, compact ? 36 : 30)
+                    .padding(.leading, compact ? 0 : 38)
             }
         }
     }

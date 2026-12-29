@@ -1,23 +1,29 @@
 import Foundation
 
-/// One row of the scan-results table: either a category header or a file.
-///
-/// The table is AppKit (`NSTableView`) because SwiftUI's `List` diffs every
-/// row on each update and beachballs at tens of thousands of rows. The table
-/// renders from this flat, value-typed row array; equality on the array is
-/// the entire "did anything change" check, so the row carries everything a
-/// cell displays (selection state, and whether the owning app is running).
 public enum FileListRow: Equatable, Sendable {
     case header(FileListHeader)
     case item(FileItem, isSelected: Bool, appRunning: Bool)
+
+    /// FileItem identity is URL-only. A rescan can change the text and
+    /// icons of visible cells without changing any URLs or the group total.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        switch (lhs, rhs) {
+        case let (.header(a), .header(b)):
+            return a == b
+        case let (.item(a, checkedA, runningA), .item(b, checkedB, runningB)):
+            return checkedA == checkedB && runningA == runningB &&
+                a.size == b.size && a.isDirectory == b.isDirectory &&
+                a.name == b.name && a.url == b.url
+        default:
+            return false
+        }
+    }
 }
 
-/// Tri-state selection for a category's select-all checkbox.
 public enum SelectionState: Sendable, Equatable {
     case none, mixed, all
 }
 
-/// Display model for a category header row.
 public struct FileListHeader: Equatable, Sendable {
     public let category: ScanCategory
     public let totalSize: UInt64
@@ -42,60 +48,55 @@ public struct FileListHeader: Equatable, Sendable {
         self.isExpanded = isExpanded
     }
 
-    /// Tri-state for the header checkbox: none / mixed / all selected.
     public var selection: SelectionState {
-        if selectedCount <= 0 { return .none }
-        if selectedCount >= fileCount { return .all }
-        return .mixed
+        guard fileCount > 0, selectedCount > 0 else { return .none }
+        return selectedCount < fileCount ? .mixed : .all
     }
 }
 
 public enum FileListRows {
-    /// Flatten scan results into table rows: each category contributes a
-    /// header, then (if expanded) its items in the order given. `runningBundleIDs`
-    /// (the currently-running apps' bundle ids) lets each item flag whether the
-    /// app that owns it is open, so the UI can warn before clearing a live cache.
-    /// `appRunningURLs` is the precomputed set of item URLs whose owning app is
-    /// running (see `AppCacheOwnership.runningOwnedURLs`). flatten runs on every
-    /// render (e.g. each selection toggle), so it must stay O(items) with only
-    /// cheap set lookups — the expensive path→bundle-id work is done once,
-    /// outside this hot path.
     public static func flatten(
         results: [ScanResult],
         isExpanded: (ScanCategory) -> Bool,
         selectedItems: Set<URL>,
         appRunningURLs: Set<URL> = []
     ) -> [FileListRow] {
-        var rows: [FileListRow] = []
-        rows.reserveCapacity(results.reduce(results.count) { $0 + $1.items.count })
+        let expanded = results.map { isExpanded($0.category) }
+        var visibleCount = results.count
+        for index in results.indices where expanded[index] {
+            visibleCount += results[index].fileCount
+        }
+        var rows = [FileListRow]()
+        rows.reserveCapacity(visibleCount)
 
-        for result in results {
+        for (section, open) in zip(results, expanded) {
+            var bytes: UInt64 = 0
+            var selectedBytes: UInt64 = 0
             var selectedCount = 0
-            var selectedSize: UInt64 = 0
-            for item in result.items where selectedItems.contains(item.url) {
-                selectedCount += 1
-                selectedSize += item.size
+
+            func header() -> FileListRow {
+                .header(FileListHeader(
+                    category: section.category, totalSize: bytes, fileCount: section.fileCount,
+                    selectedSize: selectedBytes, selectedCount: selectedCount, isExpanded: open
+                ))
             }
 
-            let expanded = isExpanded(result.category)
-            rows.append(.header(FileListHeader(
-                category: result.category,
-                totalSize: result.totalSize,
-                fileCount: result.fileCount,
-                selectedSize: selectedSize,
-                selectedCount: selectedCount,
-                isExpanded: expanded
-            )))
-
-            if expanded {
-                for item in result.items {
-                    rows.append(.item(
-                        item,
-                        isSelected: selectedItems.contains(item.url),
-                        appRunning: appRunningURLs.contains(item.url)
-                    ))
+            // Reserve the header slot and fill it once the section has been
+            // walked. A checkbox lookup now feeds both the row and its header.
+            let position = rows.count
+            rows.append(header())
+            for file in section.items {
+                bytes.addFileBytes(file.size)
+                let checked = selectedItems.contains(file.url)
+                if checked {
+                    selectedBytes.addFileBytes(file.size)
+                    selectedCount += 1
+                }
+                if open {
+                    rows.append(.item(file, isSelected: checked, appRunning: appRunningURLs.contains(file.url)))
                 }
             }
+            rows[position] = header()
         }
         return rows
     }

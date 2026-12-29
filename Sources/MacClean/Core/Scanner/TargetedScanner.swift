@@ -1,232 +1,129 @@
-import Foundation
 import Darwin
+import Foundation
 import MacCleanKit
-
-// `ScanTarget` moved to MacCleanKit for testability — see MacCleanKit/ScanTarget.swift.
 
 public actor TargetedScanner {
     static let defaultResourceKeys: [URLResourceKey] = [
-        .fileSizeKey, .fileAllocatedSizeKey,
-        .totalFileSizeKey, .totalFileAllocatedSizeKey,
-        .isDirectoryKey, .isSymbolicLinkKey, .isPackageKey,
-        .contentModificationDateKey, .creationDateKey,
-        .contentTypeKey, .nameKey,
+        .nameKey, .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey,
+        .fileSizeKey, .totalFileSizeKey, .fileAllocatedSizeKey, .totalFileAllocatedSizeKey,
+        .creationDateKey, .contentModificationDateKey, .contentTypeKey
     ]
-    private let resourceKeys = TargetedScanner.defaultResourceKeys
+    private static let metadata = Set(defaultResourceKeys)
 
     public init() {}
 
-    /// A `FileItem` for one known path, with the same metadata a scan
-    /// collects. Nil if the path can't be read.
     public static func fileItem(at url: URL) -> FileItem? {
-        makeFileItem(from: url, keys: defaultResourceKeys)
+        guard let values = try? url.resourceValues(forKeys: metadata) else { return nil }
+        return makeItem(url, values)
     }
 
     public func scan(targets: [ScanTarget]) async -> [FileItem] {
         await scanReportingPermissions(targets: targets).items
     }
 
-    /// Like `scan(targets:)` but also reports which target roots were
-    /// unreadable due to a permission/TCC denial. Use this when the caller
-    /// needs to tell "found nothing" apart from "blocked by missing Full
-    /// Disk Access" (e.g. the Trash module — see `ScanOutcome`).
-    ///
-    /// Items are de-duplicated by URL across targets: overlapping targets
-    /// (e.g. `~` recursive *and* `~/Downloads` recursive) otherwise emit the
-    /// same file twice, which surfaced as duplicate UI rows and a
-    /// double-counted size estimate.
     public func scanReportingPermissions(targets: [ScanTarget]) async -> ScanOutcome {
-        let keys = resourceKeys
-        return await withTaskGroup(of: (items: [FileItem], deniedPath: URL?).self) { group in
-            for target in targets {
-                group.addTask {
-                    Self.scanTarget(target, keys: keys)
-                }
+        // Different rules on the same directory are intentional. Only remove
+        // exact repeats, then bound simultaneous directory walks and open FDs.
+        var rulesByRoot: [URL: [ScanTarget]] = [:]
+        let jobs = targets.filter { rule in
+            guard !rulesByRoot[rule.path, default: []].contains(rule) else { return false }
+            rulesByRoot[rule.path, default: []].append(rule)
+            return true
+        }
+        let now = Date()
+        guard !Task.isCancelled, let first = jobs.first else { return ScanOutcome(items: []) }
+        if jobs.count == 1 { return Self.walk(first, now: now) }
+
+        return await withTaskGroup(of: ScanOutcome.self) { group in
+            let limit = min(4, jobs.count)
+            for target in jobs.prefix(limit) {
+                group.addTask { Self.walk(target, now: now) }
             }
-
-            var allItems: [FileItem] = []
-            var seenURLs = Set<URL>()
-            var deniedPaths: [URL] = []
-            for await result in group {
-                for item in result.items where seenURLs.insert(item.url).inserted {
-                    allItems.append(item)
-                }
-                if let denied = result.deniedPath {
-                    deniedPaths.append(denied)
-                }
-            }
-            return ScanOutcome(items: allItems, permissionDeniedPaths: deniedPaths)
-        }
-    }
-
-    /// True if `url` exists as a directory whose contents can't be read
-    /// because of a permission/TCC denial (EPERM/EACCES). `open` faithfully
-    /// reproduces what enumeration would hit — and unlike enumeration, it
-    /// surfaces the errno instead of silently yielding nothing. O(1): no
-    /// directory listing. Returns false for readable dirs and for paths
-    /// that don't exist / aren't directories.
-    private static func isPermissionDenied(_ url: URL) -> Bool {
-        let fd = open(url.path(percentEncoded: false), O_RDONLY | O_DIRECTORY)
-        if fd >= 0 { close(fd); return false }
-        return errno == EPERM || errno == EACCES
-    }
-
-    private static func scanTarget(_ target: ScanTarget, keys: [URLResourceKey]) -> (items: [FileItem], deniedPath: URL?) {
-        let fm = FileManager.default
-
-        // The enumerator/`contentsOfDirectory` below swallow EPERM and just
-        // yield nothing, so probe readability up front to distinguish a
-        // permission denial from a genuinely empty directory.
-        if isPermissionDenied(target.path) {
-            return ([], target.path)
-        }
-
-        guard fm.fileExists(atPath: target.path.path(percentEncoded: false)) else {
-            return ([], nil)
-        }
-
-        var results: [FileItem] = []
-
-        if target.recursive {
-            guard let enumerator = fm.enumerator(
-                at: target.path,
-                includingPropertiesForKeys: keys,
-                options: [.skipsPackageDescendants]
-            ) else { return ([], nil) }
-
-            while let obj = enumerator.nextObject() {
+            var remaining = jobs.dropFirst(limit).makeIterator()
+            var seen = Set<URL>()
+            var found: [FileItem] = []
+            var denied: [URL] = []
+            for await batch in group {
                 if Task.isCancelled { break }
-                guard let fileURL = obj as? URL else { continue }
-
-                if let maxDepth = target.maxDepth {
-                    let relPath = fileURL.path(percentEncoded: false)
-                        .dropFirst(target.path.path(percentEncoded: false).count)
-                    let depth = relPath.components(separatedBy: "/").count - 1
-                    if depth > maxDepth {
-                        enumerator.skipDescendants()
-                        continue
-                    }
+                if let target = remaining.next() {
+                    group.addTask { Self.walk(target, now: now) }
                 }
-
-                // Skip hidden (dot-prefixed) entries when the target opts in.
-                // These subtrees hold application and developer state — caches,
-                // editor extensions, tool configs — never user-facing duplicate
-                // documents. Pruning the whole subtree keeps a content-oriented
-                // scan focused on real user files.
-                if target.skipHiddenDirectories && ScanTarget.isHiddenEntry(fileURL) {
-                    let isDir = (try? fileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-                    if isDir {
-                        enumerator.skipDescendants()
-                    }
-                    continue
+                for path in batch.permissionDeniedPaths where !denied.contains(path) {
+                    denied.append(path)
                 }
-
-                // Owned by a more specific category? Prune the whole subtree.
-                if target.isExcludedPath(fileURL) {
-                    enumerator.skipDescendants()
-                    continue
-                }
-
-                // Excluded by name? Prune the whole subtree if it's a directory
-                // (e.g. com.spotify.client/* — deleting Spotify's cache wipes
-                // the user's offline music) and skip the item itself.
-                if matchesExcludePattern(url: fileURL, target: target) {
-                    let isDir = (try? fileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-                    if isDir {
-                        enumerator.skipDescendants()
-                    }
-                    continue
-                }
-
-                if matchesTarget(url: fileURL, target: target),
-                   let item = makeFileItem(from: fileURL, keys: keys) {
-                    results.append(item)
+                for item in batch.items {
+                    if Task.isCancelled { break }
+                    if seen.insert(item.url).inserted { found.append(item) }
                 }
             }
-        } else {
-            guard let contents = try? fm.contentsOfDirectory(
-                at: target.path,
-                includingPropertiesForKeys: keys
-            ) else { return ([], nil) }
-
-            for fileURL in contents {
-                if Task.isCancelled { break }
-                if target.isExcludedPath(fileURL) { continue }
-                if matchesTarget(url: fileURL, target: target),
-                   let item = makeFileItem(from: fileURL, keys: keys) {
-                    results.append(item)
-                }
-            }
+            return ScanOutcome(items: found, permissionDeniedPaths: denied)
         }
-
-        return (results, nil)
     }
 
-    private static func matchesExcludePattern(url: URL, target: ScanTarget) -> Bool {
-        let name = url.lastPathComponent
-        for pattern in target.excludePatterns {
-            if name.localizedCaseInsensitiveContains(pattern) {
-                return true
-            }
+    private static func walk(_ rule: ScanTarget, now: Date) -> ScanOutcome {
+        guard !Task.isCancelled, !rule.isExcludedPath(rule.path) else { return ScanOutcome(items: []) }
+        // DirectoryEnumerator may silently return zero entries for a TCC
+        // denial. Probe the root without treating a missing folder as denied.
+        let fd = open(rule.path.path(percentEncoded: false), O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard fd >= 0 else {
+            let reason = errno
+            let denied = reason == EPERM || reason == EACCES
+            return ScanOutcome(items: [], permissionDeniedPaths: denied ? [rule.path] : [])
         }
-        return false
+        close(fd)
+
+        var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
+        if !rule.recursive { options.insert(.skipsSubdirectoryDescendants) }
+        guard let cursor = FileManager.default.enumerator(
+            at: rule.path, includingPropertiesForKeys: defaultResourceKeys, options: options
+        ) else { return ScanOutcome(items: []) }
+
+        let limit = rule.recursive ? (rule.maxDepth ?? Int.max) : 1
+        var matches: [FileItem] = []
+        while !Task.isCancelled, let url = cursor.nextObject() as? URL {
+            // level is relative to the enumerated root even for /var and
+            // /private/var aliases or URLs with a trailing separator.
+            let depth = cursor.level
+            let pruned = depth > limit
+                || (rule.skipHiddenDirectories && ScanTarget.isHiddenEntry(url))
+                || rule.isExcludedPath(url)
+                || rule.excludePatterns.contains { url.lastPathComponent.localizedCaseInsensitiveContains($0) }
+            if pruned || depth == limit {
+                if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != false {
+                    cursor.skipDescendants()
+                }
+                if pruned { continue }
+            }
+            // A directory can fail the extension filter and still contain matches.
+            if let extensions = rule.fileExtensions, !extensions.isEmpty,
+               !extensions.contains(url.pathExtension.lowercased()) { continue }
+            guard let values = try? url.resourceValues(forKeys: metadata),
+                  rule.passesSizeFilter(UInt64(clamping: values.fileSize ?? 0)),
+                  rule.passesAgeFilters(modificationDate: values.contentModificationDate, now: now)
+            else { continue }
+            matches.append(makeItem(url, values))
+        }
+        return ScanOutcome(items: matches)
     }
 
-    private static func matchesTarget(url: URL, target: ScanTarget) -> Bool {
-        if matchesExcludePattern(url: url, target: target) {
-            return false
-        }
-
-        if let extensions = target.fileExtensions {
-            let ext = url.pathExtension.lowercased()
-            if !extensions.contains(ext) && !extensions.isEmpty {
-                return false
-            }
-        }
-
-        if target.minSize != nil || target.minAge != nil || target.maxAge != nil {
-            guard let values = try? url.resourceValues(forKeys: Set([
-                .fileSizeKey, .contentModificationDateKey,
-            ])) else { return false }
-
-            if let minSize = target.minSize {
-                let size = UInt64(values.fileSize ?? 0)
-                if size < minSize { return false }
-            }
-
-            if let modDate = values.contentModificationDate {
-                let age = Date().timeIntervalSince(modDate)
-                if let minAge = target.minAge, age < minAge { return false }
-                if let maxAge = target.maxAge, age > maxAge { return false }
-            }
-        }
-
-        return true
-    }
-
-    private static func makeFileItem(from url: URL, keys: [URLResourceKey]) -> FileItem? {
-        guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
-        // (st_dev, st_ino) let DuplicateDetection collapse hard links. If lstat
-        // fails (transient permission/race), keep the file with inode/deviceID 0
-        // rather than dropping it from the scan: 0 is treated as "unknown, never
-        // a hard-link match", so the file still shows up for the six non-dedup
-        // modules and is simply never collapsed as a duplicate.
-        var metadata = stat()
-        let hasIdentity = lstat(url.path(percentEncoded: false), &metadata) == 0
-
+    /// Use lstat for targeted scans so hard-link detection never mistakes a
+    /// symlink for its target. Unknown identities are deliberately left at zero.
+    static func makeItem(_ url: URL, _ values: URLResourceValues, identify: Bool = true) -> FileItem {
+        var info = stat()
+        let known = identify && lstat(url.path(percentEncoded: false), &info) == 0
         return FileItem(
             url: url,
             name: values.name ?? url.lastPathComponent,
-            size: UInt64(values.totalFileSize ?? values.fileSize ?? 0),
-            allocatedSize: UInt64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0),
-            isDirectory: values.isDirectory ?? false,
-            isSymlink: values.isSymbolicLink ?? false,
-            isPackage: values.isPackage ?? false,
+            size: UInt64(clamping: values.totalFileSize ?? values.fileSize ?? 0),
+            allocatedSize: UInt64(clamping: values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0),
+            isDirectory: values.isDirectory == true,
+            isSymlink: values.isSymbolicLink == true,
+            isPackage: values.isPackage == true,
             contentType: values.contentType,
             creationDate: values.creationDate,
             modificationDate: values.contentModificationDate,
-            inode: hasIdentity ? UInt64(metadata.st_ino) : 0,
-            deviceID: hasIdentity ? Int32(metadata.st_dev) : 0
+            inode: known ? info.st_ino : 0,
+            deviceID: known ? info.st_dev : 0
         )
     }
 }

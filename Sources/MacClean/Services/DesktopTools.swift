@@ -4,7 +4,7 @@ import MacCleanKit
 
 @MainActor
 private final class ClipPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    nonisolated override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { orderOut(nil) }
     override func resignKey() {
         super.resignKey()
@@ -353,8 +353,11 @@ final class DesktopTools: NSObject {
         panel.isReleasedWhenClosed = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        panel.appearance = ManagerTheme.trayAppearance
         let content = ClipsQuickView(originalApp: NSWorkspace.shared.frontmostApplication) { [weak panel] in panel?.orderOut(nil) }
             .frame(width: 420, height: 460)
+            .tint(Color.managerAccent)
+            .background(TrayGlass())
             .ignoresSafeArea()
         panel.contentView = NSHostingView(rootView: content)
         panel.setContentSize(NSSize(width: 420, height: 460))

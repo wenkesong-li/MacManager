@@ -7,14 +7,16 @@ struct MenuVisibilityView: View {
     @Bindable private var tools = DesktopTools.shared
     @State private var section = Section.apps
     @State private var query = ""
+    @State private var pending: MenuSwitch?
     private var rows: [MenuSwitch] {
-        controls.rows.filter { row in
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return controls.rows.filter { row in
             let match = switch section {
             case .apps: !row.system
             case .system: row.system
             case .disabled: !row.allowed
             }
-            return match && (query.isEmpty || row.name.localizedCaseInsensitiveContains(query))
+            return match && (term.isEmpty || row.name.localizedStandardContains(term))
         }
     }
 
@@ -66,36 +68,41 @@ struct MenuVisibilityView: View {
                                 .buttonStyle(ToolIconStyle(compact: true)).accessibilityLabel(L10n.tr("清除", "Clear"))
                         }
                     }.padding(.horizontal, 9).frame(height: 31).background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
-                    Picker(L10n.tr("类型", "Type"), selection: $section) {
-                        Text(L10n.tr("应用", "Apps")).tag(Section.apps)
-                        Text(L10n.tr("系统", "System")).tag(Section.system)
-                        Text(L10n.tr("已关闭", "Off")).tag(Section.disabled)
-                    }.labelsHidden().pickerStyle(.segmented).frame(width: 212)
+                    ToolFilter(title: L10n.tr("类型", "Type"), selection: $section, options: [
+                        .init(.apps, L10n.tr("应用", "Apps"), "app"),
+                        .init(.system, L10n.tr("系统", "System"), "gearshape"),
+                        .init(.disabled, L10n.tr("已关闭", "Off"), "eye.slash")
+                    ])
+                    .layoutPriority(1)
                 }
                 let matches = rows
                 if matches.isEmpty {
-                    Text(L10n.tr("没有匹配的开关", "No matching switches")).foregroundStyle(.secondary).padding(.vertical, 8)
-                } else {
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 202), spacing: 10)], spacing: 6) {
-                            ForEach(matches) { row in
-                                Toggle(isOn: Binding(get: { row.allowed }, set: { _ in controls.pending = row })) {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: row.system ? "gearshape" : "app")
-                                            .foregroundStyle(row.allowed ? Color.indigo : .secondary)
-                                        Text(row.name).lineLimit(1).truncationMode(.middle)
-                                        Spacer(minLength: 1)
-                                        if !row.editable { Image(systemName: "lock").font(.caption) }
-                                    }
-                                }
-                                .toggleStyle(.switch).controlSize(.small).disabled(!row.editable || controls.busy)
-                                .help(row.editable ? row.name : L10n.tr("本应用、重名项和受限开关请在系统设置中管理。",
-                                                                    "Manage this app, duplicates and restricted items in System Settings."))
-                                .padding(.horizontal, 10).frame(height: 36)
-                                .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-                            }
+                    HStack(spacing: 9) {
+                        Text(L10n.tr("没有匹配的开关", "No matching switches")).foregroundStyle(Color.managerMuted)
+                        if !query.isEmpty {
+                            Button(L10n.tr("清空搜索", "Clear search")) { query = "" }.buttonStyle(.link)
                         }
-                    }.frame(height: min(206, CGFloat((matches.count+1)/2)*42))
+                    }.padding(.vertical, 8)
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 202), spacing: 10)], spacing: 6) {
+                        ForEach(matches) { row in
+                            Toggle(isOn: Binding(get: { row.allowed }, set: { _ in pending = row })) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: row.system ? "gearshape" : "app")
+                                        .foregroundStyle(row.allowed ? Color.managerAccent : .secondary)
+                                    Text(row.name).lineLimit(1).truncationMode(.middle)
+                                    Spacer(minLength: 1)
+                                    if !row.editable { Image(systemName: "lock").font(.caption) }
+                                }
+                            }
+                            .toggleStyle(.switch).controlSize(.small).disabled(!row.editable || controls.busy)
+                            .help(row.editable ? row.name : L10n.tr("本应用、重名项和受限开关请在系统设置中管理。",
+                                                                "Manage this app, duplicates and restricted items in System Settings."))
+                            .padding(.horizontal, 10).frame(height: 36)
+                            .background(row.allowed ? Color.managerAccent.opacity(0.075) : Color.managerMuted.opacity(0.05),
+                                        in: RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
                 }
             }
             Divider()
@@ -111,16 +118,27 @@ struct MenuVisibilityView: View {
             }.toggleStyle(.switch).controlSize(.small)
         }
         .padding(18).toolSurface()
-        .onChange(of: controls.updated) { _, _ in
+        .onChange(of: controls.updated, initial: true) { _, _ in
             if !controls.rows.isEmpty && controls.rows.allSatisfy(\.system) { section = .system }
         }
-        .alert(L10n.tr("修改系统菜单栏？", "Change the menu bar?"),
-               isPresented: Binding(get: { controls.pending != nil }, set: { if !$0 { controls.pending = nil } }),
-               presenting: controls.pending) { row in
+        .modifier(MenuSwitchConfirmation(pending: $pending))
+    }
+}
+
+// A context-menu request and its alert belong to the initiating window. The
+// actual settings reader remains shared and validates the switch again.
+struct MenuSwitchConfirmation: ViewModifier {
+    @Binding var pending: MenuSwitch?
+    private let controls = MenuVisibility.shared
+
+    func body(content: Content) -> some View {
+        content.alert(L10n.tr("修改系统菜单栏？", "Change the menu bar?"),
+               isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
+               presenting: pending) { row in
             Button(L10n.tr("取消", "Cancel"), role: .cancel) {}
             Button(row.allowed ? L10n.tr("关闭显示", "Turn off") : L10n.tr("允许显示", "Allow")) {
                 controls.sync(change: row)
-            }
+            }.disabled(controls.busy)
         } message: { row in
             Text(row.allowed
                  ? L10n.tr("将在系统设置中关闭「\(row.name)」的菜单栏显示。此设置会保留，之后可在“已关闭”中恢复。",

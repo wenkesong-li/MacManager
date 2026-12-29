@@ -37,6 +37,13 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
     var presentWindow: ((SidebarItem?) -> Void)?
     var appState: AppState?
     private var browserWindow: FileBrowserWindow?
+    private var tools: [SidebarItem: ToolWindow] = [:]
+
+    var focusedState: AppState? {
+        guard let key = NSApp.keyWindow, key.attachedSheet == nil else { return nil }
+        if key === mainWindow { return appState }
+        return (key as? ToolWindow)?.state
+    }
     private var item: MenuStatusItem?
     private weak var mainWindow: NSWindow?
     private var mainPresentationPending = false
@@ -98,8 +105,7 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
         guard let appState, NSApp.modalWindow == nil else { return }
         switch action {
         case .review:
-            appState.reviewTrashRequested = true
-            open(.trashBins)
+            openTool(.trashBins) { $0.reviewTrashRequested = true }
         case .empty:
             QuickEmptyTrash.shared.request(appState)
         }
@@ -121,11 +127,15 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
     }
 
     private func managed(_ window: NSWindow) -> Bool {
-        window === browserWindow || window === mainWindow || window.identifier?.rawValue == Self.windowID
+        window is ToolWindow || window === browserWindow || window === mainWindow || window.identifier?.rawValue == Self.windowID
+            || window.identifier?.rawValue == "MacManager.imageViewer"
     }
 
     @objc private func willClose(_ note: Notification) {
         guard let window = note.object as? NSWindow, managed(window) else { return }
+        if let tool = window as? ToolWindow {
+            tools = tools.filter { $0.value !== tool }
+        }
         if window === mainWindow {
             mainWindow = nil
             mainPresentationPending = false
@@ -133,7 +143,7 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
         // AppKit posts willClose before the window actually leaves the screen.
         DispatchQueue.main.async {
             guard !self.mainPresentationPending, !NSApp.windows.contains(where: {
-                self.managed($0) && ($0.isVisible || $0.isMiniaturized)
+                $0 === self.mainWindow && ($0.isVisible || $0.isMiniaturized)
             }) else { return }
             NSApp.setActivationPolicy(.accessory)
         }
@@ -145,15 +155,42 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func open(_ page: SidebarItem? = nil) {
-        foreground()
+    func openTool(_ page: SidebarItem, prepare: ((AppState) -> Void)? = nil) {
+        mainPresentationPending = false
+        if page == .imageViewer { ImageViewer.shared.present(); return }
         if page == .fileBrowser {
-            mainPresentationPending = false
             guard let appState else { return }
             if browserWindow == nil { browserWindow = FileBrowserWindow(state: appState) }
             browserWindow?.present()
+            HomeToolSuggestions.shared.record(page)
             return
         }
+        guard page != .smartScan && page != .settings else {
+            if let appState { prepare?(appState) }
+            open(page)
+            return
+        }
+        let tool = tools[page] ?? ToolWindow(page: page)
+        tools[page] = tool
+        let state = tool.state
+        state.launchRelatedTool = { [weak self, weak state] target in
+            self?.openTool(target) { next in
+                if target == .uninstaller { next.pendingUninstallerAppPath = state?.pendingUninstallerAppPath }
+                if target == .settings { next.shortcutSource = state?.shortcutSource }
+            }
+        }
+        prepare?(state)
+        tool.title = page.title
+        ToolWindow.present(tool)
+        HomeToolSuggestions.shared.record(page)
+    }
+
+    func open(_ page: SidebarItem? = nil) {
+        if let page, page != .smartScan, page != .settings {
+            openTool(page)
+            return
+        }
+        foreground()
         mainPresentationPending = true
         presentWindow?(page)
         scheduleMainFocus()

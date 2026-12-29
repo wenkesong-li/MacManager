@@ -28,7 +28,7 @@ cp "$SOURCE_CASK" Casks/mac-manager.rb
 cat > README.md <<EOF
 # homebrew-macmanager
 
-Homebrew tap for [Mac Manager](https://github.com/${GH_USER}/MacManager), the open-source Mac cleaner.
+Homebrew tap for [Mac Manager](https://github.com/${GH_USER}/MacManager), a macOS utility suite.
 
 ## Install
 

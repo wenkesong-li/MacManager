@@ -10,6 +10,7 @@ struct Transcript: Sendable {
     var text: String
     let engine: TextEngine
     let milliseconds: Int
+    let partial: Bool
 }
 
 /// Keep a single pair of models and scratch buffers off the main thread.
@@ -32,31 +33,38 @@ actor CaptureOCR {
     func recognize(_ image: CGImage, using engine: TextEngine) async throws -> Transcript {
         try Task.checkCancellation()
         let start = ProcessInfo.processInfo.systemUptime
-        func result(_ text: String, _ actual: TextEngine) -> Transcript {
+        func result(_ text: String, _ actual: TextEngine, partial: Bool = false) -> Transcript {
             Transcript(text: text, engine: actual,
-                       milliseconds: Int((ProcessInfo.processInfo.systemUptime - start) * 1000))
+                       milliseconds: Int((ProcessInfo.processInfo.systemUptime - start) * 1000), partial: partial)
         }
 
         if engine == .quick, #available(macOS 15, *) {
             prepare()
             if let model = models as? PaddleText {
                 do {
-                    let text = try autoreleasepool { try model.recognize(image) }
+                    let output = try autoreleasepool { try model.recognize(image) }
                     try Task.checkCancellation()
-                    return result(text, .quick)
+                    return result(output.text, .quick, partial: output.partial)
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
-                    // Rotated, crowded, empty or uncertain results go to Vision.
+                    // Unsupported layouts or empty results go to Vision.
                 }
             }
         }
         try Task.checkCancellation()
+        let text = try await Self.systemText(image)
+        return result(text, .system)
+    }
+
+    // Vision can spend seconds compiling models on first use. It does not
+    // touch Paddle's scratch buffers and must not block the next quick request.
+    private nonisolated static func systemText(_ image: CGImage) async throws -> String {
         let job = VisionJob()
         return try await withTaskCancellationHandler {
             let text = try job.recognize(image)
             try Task.checkCancellation()
-            return result(text, .system)
+            return text
         } onCancel: {
             job.cancel()
         }

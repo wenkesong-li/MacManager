@@ -34,8 +34,6 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
 
     // Grouped with the main pages without shifting existing ⌘1…⌘9 shortcuts.
     case diskHogs = "开发者管理"
-    // Listed under Cleanup (see `section`); declared last so it doesn't
-    // shift the Cmd+1...9 shortcuts of the items above.
     case projectJunk = "项目垃圾"
     // Cleanup (declared last so the ⌘1-⌘9 shortcuts, which follow
     // declaration order, keep pointing at the same modules)
@@ -57,142 +55,212 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
     // Append new routes to preserve existing hot-key registration IDs.
     case aiBuilds = "AI 缓存与构建"
     case devControl = "环境控制"
+    case imageViewer = "图片预览"
 
-    /// Nested pages have independent shortcuts and deep links but share one sidebar row.
-    public var sidebarParent: SidebarItem {
+    // Presentation only. Keep route identifiers and registration order stable.
+    private static let pageGroups: [[SidebarItem]] = [
+        [.diskHogs, .devControl, .skills, .aiBuilds, .projectJunk],
+        [.systemJunk, .mailAttachments, .trashBins, .malwareRemoval, .cleanHistory],
+        [.privacy, .wifiNetworks, .appPermissions],
+        [.optimization, .maintenance],
+        [.uninstaller, .unusedApps, .updater, .extensions, .browserExtensions],
+        [.spaceLens, .largeOldFiles, .duplicates, .shredder],
+    ]
+
+    public var sidebarPages: [SidebarItem] {
+        Self.pageGroups.first { $0.contains(self) } ?? [self]
+    }
+
+    public var sidebarParent: SidebarItem { sidebarPages.first ?? self }
+
+    public var sidebarTitle: String {
         switch self {
-        case .skills, .aiBuilds, .devControl: .diskHogs
-        default: self
+        case .systemJunk: L10n.tr("清理与维护", "Care")
+        case .privacy: L10n.tr("隐私安全", "Privacy")
+        case .optimization: L10n.tr("性能与维护", "Performance")
+        case .uninstaller: L10n.tr("应用中心", "Apps")
+        case .spaceLens: L10n.tr("文件空间", "Files")
+        case .smartScan: L10n.tr("概览", "Overview")
+        case .diskHogs: L10n.tr("开发空间", "Developer")
+        default: title
         }
     }
 
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .diskHogs: DiskHogsText.title
+        case .systemJunk: L10n.tr("缓存与日志", "Caches & logs")
+        case .uninstaller: L10n.tr("已装应用", "Installed apps")
+        case .unusedApps: L10n.tr("闲置应用", "Inactive apps")
+        case .updater: L10n.tr("版本更新", "Updates")
+        case .privacy: L10n.tr("使用痕迹", "Activity history")
+        case .appPermissions: L10n.tr("应用授权", "App access")
+        case .largeOldFiles: L10n.tr("大文件与旧文件", "Large & old files")
+        case .duplicates: L10n.tr("查找副本", "Find duplicates")
+        case .shredder: L10n.tr("安全抹除", "Secure erase")
+        case .spaceLens: L10n.tr("空间分布", "Disk usage")
+        case .malwareRemoval: L10n.tr("恶意软件检查", "Malware check")
+        case .optimization: L10n.tr("进程与启动项", "Processes & login")
+        case .maintenance: L10n.tr("维护任务", "Maintenance")
+        case .projectJunk: L10n.tr("项目清理", "Project cleanup")
+        case .cleanHistory: L10n.tr("操作记录", "Cleanup log")
+        case .extensions: L10n.tr("系统扩展", "System extensions", "Системные расширения")
+        case .diskHogs: L10n.tr("开发资源", "Developer resources")
         case .skills: L10n.tr(rawValue, "Skills")
         case .aiBuilds: L10n.tr(rawValue, "AI Cache & Builds")
-        case .devControl: L10n.tr(rawValue, "Environment Control")
+        case .devControl: L10n.tr("环境与部署", "Environments")
         case .menuBar: L10n.tr(rawValue, "Menu Bar & Dock")
         case .awake: L10n.tr(rawValue, "Keep Awake")
-        case .captures: L10n.tr("截图和录屏", "Capture & Record")
-        case .clips: L10n.tr(rawValue, "Clipboard")
+        case .captures: L10n.tr("截图与录屏", "Capture & Record")
+        case .clips: L10n.tr("剪贴板", "Clipboard")
         case .archives: L10n.tr(rawValue, "Archives")
         case .fileBrowser: L10n.tr(rawValue, "File Browser")
+        case .imageViewer: L10n.tr(rawValue, "Image Viewer")
         case .finderActions: L10n.tr(rawValue, "Finder Actions")
         default: L10n.tr(rawValue)
         }
     }
 
-    /// Stable slug used in `macmanager://module/<id>` deep links.
-    public var deepLinkID: String {
-        switch self {
-        case .smartScan: "smart-scan"
-        case .systemJunk: "system-junk"
-        case .mailAttachments: "mail-attachments"
-        case .trashBins: "trash-bins"
-        case .malwareRemoval: "malware"
-        case .privacy: "privacy"
-        case .wifiNetworks: "wifi-networks"
-        case .appPermissions: "app-permissions"
-        case .optimization: "optimization"
-        case .maintenance: "maintenance"
-        case .uninstaller: "uninstaller"
-        case .extensions: "extensions"
-        case .updater: "updater"
-        case .spaceLens: "space-lens"
-        case .largeOldFiles: "large-old-files"
-        case .duplicates: "duplicates"
-        case .shredder: "shredder"
-        case .browserExtensions: "browser-extensions"
-        case .diskHogs: "disk-hogs"
-        case .projectJunk: "project-junk"
-        case .cleanHistory: "clean-history"
-        case .unusedApps: "unused-apps"
-        case .skills: "skills"
-        case .aiBuilds: "ai-builds"
-        case .devControl: "dev-control"
-        case .menuBar: "menu-bar"
-        case .awake: "keep-awake"
-        case .captures: "captures"
-        case .clips: "clips"
-        case .archives: "archives"
-        case .fileBrowser: "file-browser"
-        case .finderActions: "finder-actions"
-        case .settings: "settings"
+    // A single definition for links, menu icons, section membership and search.
+    private struct Definition {
+        let slug: String
+        let symbol: String
+        let group: SidebarSection
+        let aliases: String
+
+        init(_ slug: String, _ symbol: String, _ group: SidebarSection, _ aliases: String) {
+            self.slug = slug
+            self.symbol = symbol
+            self.group = group
+            self.aliases = aliases
         }
     }
+
+    private var definition: Definition {
+        switch self {
+        case .smartScan: Definition("smart-scan", "sparkle.magnifyingglass", .main,
+            "首页 总览 CPU 内存 磁盘 电池 状态 home overview system memory")
+        case .systemJunk: Definition("system-junk", "trash.circle", .cleanup,
+            "系统缓存 日志 清理垃圾 cache logs cleanup")
+        case .mailAttachments: Definition("mail-attachments", "paperclip.circle", .cleanup,
+            "邮件 下载附件 mail attachments")
+        case .trashBins: Definition("trash-bins", "trash", .cleanup,
+            "垃圾桶 清空 trash bin")
+        case .malwareRemoval: Definition("malware", "shield.lefthalf.filled", .protection,
+            "安全扫描 病毒 木马 malware security")
+        case .privacy: Definition("privacy", "hand.raised.fill", .protection,
+            "历史记录 浏览器 隐私数据 privacy cookies")
+        case .wifiNetworks: Definition("wifi-networks", "wifi", .protection,
+            "无线网络 热点 WiFi wifi")
+        case .appPermissions: Definition("app-permissions", "lock.shield", .protection,
+            "系统授权 完全磁盘访问权限 录屏权限 permission privacy")
+        case .optimization: Definition("optimization", "gauge.with.dots.needle.67percent", .performance,
+            "进程 默认应用 登录项 启动项 CPU memory processes login items")
+        case .maintenance: Definition("maintenance", "wrench.and.screwdriver", .performance,
+            "维护任务 DNS maintenance")
+        case .uninstaller: Definition("uninstaller", "xmark.app", .applications,
+            "移除应用 卸载 清除残留 remove uninstall")
+        case .extensions: Definition("extensions", "puzzlepiece.extension", .applications,
+            "扩展管理 拓展管理 系统拓展 偏好设置面板 插件 Internet plug-ins preference panes")
+        case .updater: Definition("updater", "arrow.triangle.2.circlepath", .applications,
+            "升级 软件更新 应用内更新 update upgrade")
+        case .spaceLens: Definition("space-lens", "chart.pie", .files,
+            "空间分析 存储分析 磁盘占用 目录 大小 disk treemap storage")
+        case .largeOldFiles: Definition("large-old-files", "doc.richtext", .files,
+            "大文件 旧文件 下载文件 downloads large files")
+        case .duplicates: Definition("duplicates", "plus.square.on.square", .files,
+            "去重 重复照片 相同文件 duplicates")
+        case .shredder: Definition("shredder", "scissors", .files,
+            "彻底删除 安全擦除 shred erase")
+        case .browserExtensions: Definition("browser-extensions", "puzzlepiece", .applications,
+            "扩展管理 拓展管理 浏览器拓展 浏览器插件 Safari Chrome Firefox Edge")
+        case .diskHogs: Definition("disk-hogs", "chevron.left.forwardslash.chevron.right", .main,
+            "开发者数据管理 开发者磁盘占用 开发工具 安装包 安装程序 工具链 缓存 版本 SDK Xcode Docker Homebrew Node Node.js MySQL Redis Nginx Python Go JDK Java Maven PostgreSQL 运行环境 developer data disk hogs")
+        case .projectJunk: Definition("project-junk", "shippingbox", .main,
+            "项目编译 缓存 node_modules build project")
+        case .cleanHistory: Definition("clean-history", "arrow.uturn.backward.circle", .cleanup,
+            "恢复 撤销 还原 restore undo history")
+        case .unusedApps: Definition("unused-apps", "app.badge.checkmark", .applications,
+            "闲置应用 unused apps")
+        case .skills: Definition("skills", "sparkles.rectangle.stack.fill", .main,
+            "Skill管理 技能 技能管理 本机技能 社区推荐")
+        case .aiBuilds: Definition("ai-builds", "shippingbox.fill", .main,
+            "全量扫描 AI缓存 项目缓存 AI缓存与构建 AI编译 AI 编译 AI构建 AI 构建 缓存清理 构建产物 编译产物 旧版本 旧包 Codex Claude Cursor DerivedData SwiftPM build artifacts")
+        case .devControl: Definition("dev-control", "switch.2", .main,
+            "软件自启动 开机自启 登录启动 快捷启动 运行服务 环境管理 服务管理 FlyEnv launch apps services MinIO Nacos Redis MySQL Nginx 管理服务 重启")
+        case .menuBar: Definition("menu-bar", "menubar.rectangle", .utilities,
+            "任务栏管理 菜单栏管理 聚合浮窗 图标搜索 Dock 状态栏 快捷键 taskbar shortcuts")
+        case .awake: Definition("keep-awake", "cup.and.saucer.fill", .utilities,
+            "合盖 盒盖 息屏 锁屏 后台运行 防睡眠 常亮 防休眠 咖啡因 lid sleep caffeine caffeinated keep awake")
+        case .captures: Definition("captures", "camera.viewfinder", .utilities,
+            "屏幕快照 截屏 截图管理 屏幕录制 GIF 录屏 screenshot recording OCR 马赛克 标注 翻译 贴图 取色 配色 识别文字 translate pin capture")
+        case .clips: Definition("clips", "doc.on.clipboard", .utilities,
+            "剪切板 复制 粘贴 clipboard paste")
+        case .archives: Definition("archives", "archivebox.fill", .utilities,
+            "压缩 解压 zip rar tar 7z")
+        case .fileBrowser: Definition("file-browser", "rectangle.split.2x1", .utilities,
+            "访达 文件管理 双栏 四栏 标签页 finder qspace file browser")
+        case .imageViewer: Definition("image-viewer", "photo.on.rectangle", .utilities,
+            "看图 图片查看器 照片 浏览 相册 预览 JPG JPEG PNG HEIC WebP GIF TIFF BMP photos picture preview image viewer")
+        case .finderActions: Definition("finder-actions", "cursorarrow.click.2", .utilities,
+            "访达 上下文菜单 快速操作 服务 finder right click context menu")
+        case .settings: Definition("settings", "gearshape", .main,
+            "主题 外观 快捷键 键盘 自启动 开机 更新 许可设置 licenses about shortcuts settings theme")
+        }
+    }
+
+    public var deepLinkID: String { definition.slug }
+    public var icon: String { definition.symbol }
+    public var section: SidebarSection { definition.group }
+
+    private static let links = Dictionary(uniqueKeysWithValues: allCases.map { ($0.deepLinkID, $0) })
 
     public init?(deepLinkID: String) {
-        guard let match = Self.allCases.first(where: { $0.deepLinkID == deepLinkID }) else { return nil }
-        self = match
+        guard let item = Self.links[deepLinkID] else { return nil }
+        self = item
     }
 
-    package var searchAliases: String {
-        switch self {
-        case .diskHogs: "开发者数据管理 开发者磁盘占用 开发工具 安装包 安装程序 工具链 缓存 版本 SDK Xcode Docker Homebrew Node Node.js MySQL Redis Nginx Python Go JDK Java Maven PostgreSQL 运行环境 developer data disk hogs"
-        case .skills: "Skill管理 技能 技能管理 本机技能 社区推荐"
-        case .devControl: "软件自启动 开机自启 登录启动 快捷启动 运行服务 环境管理 服务管理 FlyEnv launch apps services"
-        case .aiBuilds: "AI缓存与构建 AI编译 AI 编译 AI构建 AI 构建 缓存清理 构建产物 编译产物 旧版本 旧包 Codex Claude Cursor DerivedData SwiftPM build artifacts"
-        case .menuBar: "任务栏管理 菜单栏管理 聚合浮窗 图标搜索 Dock 状态栏 快捷键 taskbar shortcuts"
-        case .clips: "剪切板 复制 粘贴 clipboard paste"
-        case .awake: "合盖 盒盖 息屏 锁屏 后台运行 防睡眠 常亮 防休眠 咖啡因 lid sleep caffeine caffeinated keep awake"
-        case .captures: "屏幕快照 截屏 截图管理 屏幕录制 GIF 录屏 screenshot recording"
-        case .archives: "压缩 解压 zip rar tar 7z"
-        case .fileBrowser: "访达 文件管理 双栏 四栏 标签页 finder qspace file browser"
-        case .finderActions: "访达 上下文菜单 快速操作 服务 finder right click context menu"
-        default: ""
+    package func matchesTool(_ term: String) -> Bool {
+        ToolQuery(term).rank(self) != nil
+    }
+
+    /// Titles follow the current app language. Stable slugs and aliases work
+    /// even when the UI language differs from the user's query.
+    package struct ToolQuery {
+        private let tokens: [String]
+        private let phrase: String
+
+        package init(_ text: String) {
+            tokens = Self.normalize(text).split(whereSeparator: \.isWhitespace).map(String.init)
+            phrase = tokens.joined()
         }
-    }
 
-    public var icon: String {
-        switch self {
-        case .smartScan: "sparkle.magnifyingglass"
-        case .systemJunk: "trash.circle"
-        case .mailAttachments: "paperclip.circle"
-        case .trashBins: "trash"
-        case .malwareRemoval: "shield.lefthalf.filled"
-        case .privacy: "hand.raised.fill"
-        case .wifiNetworks: "wifi"
-        case .appPermissions: "lock.shield"
-        case .optimization: "gauge.with.dots.needle.67percent"
-        case .maintenance: "wrench.and.screwdriver"
-        case .uninstaller: "xmark.app"
-        case .extensions: "puzzlepiece.extension"
-        case .updater: "arrow.triangle.2.circlepath"
-        case .spaceLens: "chart.pie"
-        case .largeOldFiles: "doc.richtext"
-        case .duplicates: "plus.square.on.square"
-        case .shredder: "scissors"
-        case .browserExtensions: "puzzlepiece"
-        case .diskHogs: "chevron.left.forwardslash.chevron.right"
-        case .aiBuilds: "shippingbox.fill"
-        case .devControl: "switch.2"
-        case .projectJunk: "shippingbox"
-        case .cleanHistory: "arrow.uturn.backward.circle"
-        case .unusedApps: "app.badge.checkmark"
-        case .skills: "sparkles.rectangle.stack.fill"
-        case .menuBar: "menubar.rectangle"
-        case .awake: "cup.and.saucer.fill"
-        case .captures: "camera.viewfinder"
-        case .clips: "doc.on.clipboard"
-        case .archives: "archivebox.fill"
-        case .fileBrowser: "rectangle.split.2x1"
-        case .finderActions: "cursorarrow.click.2"
-        case .settings: "gearshape"
+        private static func normalize(_ value: String) -> String {
+            value.folding(options: [.diacriticInsensitive, .widthInsensitive], locale: .current)
+                .lowercased().replacingOccurrences(of: "-", with: " ")
         }
-    }
 
-    public var section: SidebarSection {
-        switch self {
-        case .smartScan, .diskHogs, .skills, .aiBuilds, .devControl: .main
-        case .systemJunk, .mailAttachments, .trashBins, .projectJunk, .cleanHistory: .cleanup
-        case .malwareRemoval, .privacy, .browserExtensions, .wifiNetworks, .appPermissions: .protection
-        case .optimization, .maintenance: .performance
-        case .uninstaller, .unusedApps, .extensions, .updater: .applications
-        case .spaceLens, .largeOldFiles, .duplicates, .shredder: .files
-        case .menuBar, .awake, .captures, .clips, .archives, .fileBrowser, .finderActions: .utilities
-        case .settings: .main
+        fileprivate func rank(_ item: SidebarItem) -> Int? {
+            guard !phrase.isEmpty else { return 0 }
+            let d = item.definition
+            let names = [item.title, item.rawValue, item.sidebarTitle, d.slug]
+                .map { Self.normalize($0).filter { !$0.isWhitespace } }
+            if names.contains(phrase) { return 0 }
+            if names.contains(where: { $0.hasPrefix(phrase) }) { return 1 }
+            if names.contains(where: { $0.contains(phrase) }) { return 2 }
+            let aliases = Self.normalize(d.aliases)
+            if aliases.contains(phrase) { return 3 }
+            let words = names + [aliases, Self.normalize(item.sidebarParent.sidebarTitle),
+                                 Self.normalize(d.group.title)]
+            guard tokens.allSatisfy({ token in words.contains(where: { $0.contains(token) }) }) else { return nil }
+            return 4
+        }
+
+        package var results: [SidebarItem] {
+            guard !phrase.isEmpty else { return [] }
+            return SidebarItem.allCases.compactMap { item in
+                rank(item).map { ($0, item) }
+            }.sorted { $0.0 < $1.0 }.map(\.1)
         }
     }
 

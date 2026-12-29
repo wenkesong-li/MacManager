@@ -1,34 +1,34 @@
 ---
-name: Bug Report
-about: Report a bug to help us improve Mac Manager
+name: 问题反馈
+about: 用脱敏的最小步骤报告 Mac Manager 的异常行为
 title: '[Bug] '
 labels: bug
 ---
 
-## Description
-A clear description of the bug.
+> 这里的内容会公开。如果涉及越权、凭据泄露、误删或更新安全，请先阅读[安全反馈说明](https://github.com/wenkesong-li/MacManager/blob/main/SECURITY.md)，改用私密渠道。
 
-## Steps to Reproduce
-1. Go to '...'
-2. Click on '...'
-3. See error
+## 遇到的问题
 
-## Expected Behavior
-What should have happened.
+<!-- 写出所在页面、实际结果和预期结果。使用「工具目录」或「设置」中的名称即可。 -->
 
-## Actual Behavior
-What actually happened.
+## 最小复现步骤
 
-## Environment
-- macOS version:
-- Mac Manager version:
-- Mac model:
-- Full Disk Access granted: Yes / No
+1. 打开哪个页面或入口
+2. 用什么样例，执行了什么操作
+3. 在哪一步出现了什么现象
 
-## Console Output
-```
-Include relevant messages only. Remove credentials, account names, and private file paths.
-```
+## 运行环境
 
-## Screenshots
-If applicable, attach a screenshot with personal details hidden.
+- Mac Manager 版本、安装方式和是否刚升级
+- macOS 版本及处理器架构（Apple Silicon 或 Intel）
+- 相关权限的状态（仅填已允许、未允许或未检查）
+- 若与界面有关，请说明主题、明暗模式、窗口大小及显示器数量
+
+## 可选补充
+
+<!--
+版本安装或切换问题请区分软件版本、安装渠道和新终端中的结果。
+服务问题请区分本机托管、Homebrew、容器或外部进程。无需提供真实地址。
+只摘录脱敏后的错误提示。不要粘贴完整日志、配置、剪贴板、目录、账号、令牌或密码。
+截图请用演示数据重现，并检查通知、菜单栏、路径、标签页与画面中的二维码。
+-->

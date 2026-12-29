@@ -31,14 +31,16 @@ export const GROUPS: { id: GroupId; name: string }[] = [
 ];
 
 export const MODULES: Module[] = [
-  { id: 'environment', name: 'Environment Control', group: 'developer', page: 'developer-cleanup',
-    summary: 'Check versions and paths, launch apps and manage services at login. MinIO and Nacos require Mac Manager 1.38.23 or later.' },
+  { id: 'environment', name: 'Environments', group: 'developer', page: 'developer-cleanup',
+    summary: 'Check installed versions, deploy supported tools and manage local services at login.' },
   { id: 'skills', name: 'Skills', group: 'developer', page: 'developer-cleanup',
     summary: 'Inspect local skills, check for updates and review which ones to install from GitHub.' },
   { id: 'builds', name: 'AI Cache & Builds', group: 'developer', page: 'developer-cleanup',
     summary: 'Review build folders and old installers, keeping the newest version of each package.' },
   { id: 'capture', name: 'Capture & Record', group: 'desktop', page: 'desktop-tools',
     summary: 'Select an area, annotate a screenshot, extract text or start recording after a countdown.' },
+  { id: 'viewer', name: 'Image Viewer', group: 'desktop', page: 'desktop-tools',
+    summary: 'Browse, crop and annotate images, extract text and translate it on macOS 15 or later.' },
   { id: 'awake', name: 'Keep Awake', group: 'desktop', page: 'desktop-tools',
     summary: 'Set a timer from the coffee cup in the menu bar.' },
   { id: 'menu', name: 'Menu Bar & Dock', group: 'desktop', page: 'desktop-tools',

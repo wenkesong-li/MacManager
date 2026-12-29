@@ -1,104 +1,53 @@
 import Foundation
 
-/// Converts registry sensor values into the units used by the menu-bar model.
-///
-/// Keeping this logic independent of IOKit makes the different hardware
-/// encodings deterministic and testable.
 public enum HardwareSensorNormalizer {
-    public static let gpuUtilizationKeys = [
-        "Device Utilization %",
-        "GPU Activity(%)",
-        "Renderer Utilization %",
-    ]
+    public static let gpuUtilizationKeys = ["Device Utilization %", "GPU Activity(%)", "Renderer Utilization %"]
+    public static let batteryTemperatureKeys = ["Temperature", "VirtualTemperature"]
+    public static let batteryTemperatureServiceClasses = ["AppleSmartBattery", "AppleSmartBatteryPack"]
 
-    public static let batteryTemperatureKeys = [
-        "Temperature",
-        "VirtualTemperature",
-    ]
-
-    /// macOS 27 moves the detailed battery data into a battery-pack entry.
-    /// Keep the original service first for earlier macOS releases.
-    public static let batteryTemperatureServiceClasses = [
-        "AppleSmartBattery",
-        "AppleSmartBatteryPack",
-    ]
-
-    /// Loads only battery entries, preserving the original source preference.
-    /// The injected loader keeps registry access at the application boundary.
-    public static func readBatteryTemperature(
-        loadProperties: (String) -> [[String: Any]]
-    ) -> Double? {
-        for serviceClass in batteryTemperatureServiceClasses {
-            for properties in loadProperties(serviceClass) {
-                let directValues = properties.compactMapValues { $0 as? NSNumber }
-                if let temperature = batteryTemperatureCelsius(from: directValues) {
-                    return temperature
-                }
-
-                // BatteryData contains strings, dictionaries and other values
-                // alongside the current temperature. Inspect only known keys;
-                // LifetimeData's historical temperatures are not live readings.
-                if let batteryData = properties["BatteryData"] as? [String: Any] {
-                    for key in batteryTemperatureKeys {
-                        guard let raw = batteryData[key] as? NSNumber else { continue }
-                        // BatteryData uses hundredths of a degree Celsius.
-                        // Do not infer its scale from magnitude: 800 means 8°C.
-                        let temperature = raw.doubleValue / 100
-                        if temperature.isFinite, temperature > 0, temperature <= 120 {
-                            return temperature
-                        }
-                    }
-                }
-            }
-        }
-        return nil
-    }
-
-    /// Returns the highest finite GPU utilization as a fraction in `0...1`.
     public static func gpuUsageFraction(from samples: [[String: NSNumber]]) -> Double? {
-        var maximumPercent: Double?
-
-        for sample in samples {
-            for key in gpuUtilizationKeys {
-                guard let number = sample[key] else { continue }
-                let percent = number.doubleValue
-                guard percent.isFinite else { continue }
-                maximumPercent = max(maximumPercent ?? 0, min(max(percent, 0), 100))
-            }
+        let values = samples.lazy.flatMap { record in
+            gpuUtilizationKeys.compactMap { record[$0]?.doubleValue }
         }
-
-        return maximumPercent.map { $0 / 100 }
+        guard let peak = values.filter({ $0.isFinite }).max() else { return nil }
+        return min(1, max(0, peak / 100))
     }
 
-    /// Uses the first valid battery temperature exposed by the registry.
-    public static func batteryTemperatureCelsius(
-        from properties: [String: NSNumber]
-    ) -> Double? {
-        for key in batteryTemperatureKeys {
-            guard let rawValue = properties[key],
-                  let temperature = batteryTemperatureCelsius(fromRawValue: rawValue) else {
-                continue
-            }
-            return temperature
-        }
-        return nil
+    private static func temperature(_ value: Double) -> Double? {
+        value.isFinite && value > 0 && value <= 120 ? value : nil
     }
 
-    /// Normalizes known AppleSmartBattery encodings and rejects invalid values.
     public static func batteryTemperatureCelsius(fromRawValue rawValue: NSNumber) -> Double? {
         let raw = rawValue.doubleValue
-        guard raw.isFinite else { return nil }
-
-        let celsius: Double
-        if raw >= 1_000 {
-            celsius = raw / 100
-        } else if raw > 120 {
-            celsius = raw / 10
-        } else {
-            celsius = raw
+        switch raw {
+        case 1_000...: return temperature(raw / 100)
+        case ...120: return temperature(raw)
+        default: return temperature(raw / 10)
         }
+    }
 
-        guard celsius > 0, celsius <= 120 else { return nil }
-        return celsius
+    private static func reading(_ fields: [String: Any], pack: Bool) -> Double? {
+        for key in batteryTemperatureKeys {
+            guard let number = fields[key] as? NSNumber else { continue }
+            // Nested BatteryData always uses centidegrees, including cold packs.
+            let degrees = pack ? temperature(number.doubleValue / 100) : batteryTemperatureCelsius(fromRawValue: number)
+            if let degrees { return degrees }
+        }
+        return nil
+    }
+
+    public static func batteryTemperatureCelsius(from properties: [String: NSNumber]) -> Double? {
+        reading(properties, pack: false)
+    }
+
+    public static func readBatteryTemperature(loadProperties: (String) -> [[String: Any]]) -> Double? {
+        for source in batteryTemperatureServiceClasses {
+            for entry in loadProperties(source) {
+                if let live = reading(entry, pack: false) { return live }
+                if let nested = entry["BatteryData"] as? [String: Any],
+                   let live = reading(nested, pack: true) { return live }
+            }
+        }
+        return nil
     }
 }

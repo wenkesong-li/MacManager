@@ -8,47 +8,13 @@ struct RecordingPage: View {
     private let shortcuts = ShortcutCenter.shared
     @State private var mode = CaptureMode.region
     @State private var showOptions = false
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        VStack(spacing: 13) {
-            VStack(spacing: 14) {
-                HStack(spacing: 9) {
-                    target(.region, "viewfinder", L10n.tr("框选区域", "Region"), .recordRegion)
-                    target(.window, "macwindow", L10n.tr("跟随窗口", "Window"), .recordWindow)
-                    target(.screen, "display", L10n.tr("全屏", "Display"), .recordScreen)
-                }
-                HStack {
-                    Text(description).foregroundStyle(.secondary).font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    Button { showOptions.toggle() } label: {
-                        Label("\(recorder.format) · \(recorder.fps) fps", systemImage: "slider.horizontal.3")
-                    }
-                    .buttonStyle(ToolActionStyle(.secondary)).fixedSize()
-                    .accessibilityLabel(L10n.tr("录制选项", "Recording options"))
-                    .help(L10n.tr("设置格式、画质、声音、倒计时和自动复制", "Choose format, quality, audio, countdown and clipboard settings"))
-                    .popover(isPresented: $showOptions) { settings.frame(width: 586).disabled(manager.busy) }
-                    Button { manager.record(mode) } label: {
-                        Label(mode == .region ? L10n.tr("选择区域", "Select region") :
-                            mode == .window ? L10n.tr("选择窗口", "Select window") :
-                            L10n.tr("开始录制", "Start recording"), systemImage: "record.circle")
-                    }.buttonStyle(ToolActionStyle(.destructive)).fixedSize()
-                }
-            }
-            .padding(16).toolSurface()
-            .disabled(manager.busy || CapturePermission.shared.checking)
-
+        VStack(spacing: 11) {
             if recorder.active {
-                HStack {
-                    Text(recorder.targetName)
-                    Text(recorder.elapsedLabel).monospacedDigit()
-                    Spacer()
-                    Button(recorder.paused ? L10n.tr("继续", "Resume") : L10n.tr("暂停", "Pause")) { recorder.pauseOrResume() }
-                        .buttonStyle(ToolActionStyle(.secondary))
-                    Button(shortcuts.hint(.stopRecord, label: L10n.tr("停止录屏", "Stop recording"))) { recorder.stop() }
-                        .buttonStyle(ToolActionStyle(.destructive))
-                }.padding(14).toolSurface()
+                liveControls
+            } else {
+                setup.disabled(manager.busy || CapturePermission.shared.checking)
             }
             if !recorder.warning.isEmpty {
                 Text(recorder.warning).font(.callout).foregroundStyle(.orange).textSelection(.enabled)
@@ -58,7 +24,7 @@ struct RecordingPage: View {
             }
             if let file = recorder.lastSaved, file.lastPathComponent.hasPrefix("."), FileManager.default.fileExists(atPath: file.path) {
                 HStack(spacing: 12) {
-                    Image(systemName: "film").font(.title2).foregroundStyle(.indigo)
+                    Image(systemName: "film").font(.title2).foregroundStyle(Color.managerAccent)
                     Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button(L10n.tr("播放", "Play")) { NSWorkspace.shared.open(file) }
@@ -68,6 +34,61 @@ struct RecordingPage: View {
             CaptureGallery(source: CaptureSource(directory: recorder.location, recordings: true))
                 .id(recorder.location)
         }.padding(1)
+    }
+
+    private var setup: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 7) {
+                target(.region, "viewfinder", L10n.tr("框选区域", "Region"), .recordRegion)
+                target(.window, "macwindow", L10n.tr("跟随窗口", "Window"), .recordWindow)
+                target(.screen, "display", L10n.tr("全屏", "Display"), .recordScreen)
+            }
+            HStack(spacing: 10) {
+                Button { showOptions.toggle() } label: {
+                    Label("\(recorder.format) · \(recorder.fps) fps", systemImage: "slider.horizontal.3")
+                }
+                .buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
+                .accessibilityLabel(L10n.tr("录制选项", "Recording options"))
+                .accessibilityValue("\(recorder.format) · \(recorder.fps) fps")
+                .help(L10n.tr("设置格式、画质、声音、倒计时和自动复制", "Choose format, quality, audio, countdown and clipboard settings"))
+                .popover(isPresented: $showOptions) { settings.frame(width: 570).disabled(manager.busy) }
+                Text(description).foregroundStyle(Color.managerMuted).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true).lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button { manager.record(mode) } label: {
+                    Label(mode == .region ? L10n.tr("选择区域", "Select region") :
+                        mode == .window ? L10n.tr("选择窗口", "Select window") :
+                        L10n.tr("开始录制", "Start recording"), systemImage: "record.circle")
+                }
+                .buttonStyle(ToolActionStyle(.primary)).fixedSize()
+            }
+        }.padding(13).toolSurface()
+    }
+
+    private var liveControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: recorder.paused ? "pause.circle.fill" : "record.circle")
+                    .foregroundStyle(recorder.paused ? Color.orange : Color.red)
+                Text(recorder.paused ? L10n.tr("已暂停", "Paused") : L10n.tr("录制中", "Recording"))
+                    .font(.headline)
+                Text(recorder.targetName).font(.callout).lineLimit(1)
+                    .truncationMode(.middle).foregroundStyle(Color.managerMuted).help(recorder.targetName)
+                Spacer(minLength: 4)
+                Text(recorder.elapsedLabel).font(.title3.weight(.medium)).monospacedDigit()
+            }
+            HStack(spacing: 10) {
+                Button { recorder.pauseOrResume() } label: {
+                    Label(recorder.paused ? L10n.tr("继续", "Resume") : L10n.tr("暂停", "Pause"),
+                          systemImage: recorder.paused ? "play.fill" : "pause.fill")
+                }.buttonStyle(ToolActionStyle(.secondary))
+                Spacer(minLength: 4)
+                Button { recorder.stop() } label: {
+                    Label(shortcuts.hint(.stopRecord, label: L10n.tr("停止录屏", "Stop recording")),
+                          systemImage: "stop.fill")
+                }.buttonStyle(ToolActionStyle(.destructive))
+            }
+        }.padding(14).toolSurface()
     }
 
     private var description: String {
@@ -81,17 +102,16 @@ struct RecordingPage: View {
     private func target(_ choice: CaptureMode, _ symbol: String, _ label: String, _ action: DesktopShortcut) -> some View {
         let active = mode == choice
         return Button { mode = choice } label: {
-            VStack(spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 24, weight: .medium)).frame(height: 29)
-                Text(label).font(.body.weight(.medium))
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 16, weight: .medium))
+                Text(label).font(.body.weight(.medium)).lineLimit(1)
+                if active { Image(systemName: "checkmark.circle.fill").font(.callout) }
             }
-            .frame(maxWidth: .infinity, minHeight: 82)
-            .foregroundStyle(active ? (scheme == .dark ? Color.white : Color.indigo) : .primary)
-            .background(active ? Color.indigo.opacity(0.13) : .primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(active ? Color.indigo : .clear, lineWidth: 1.5))
-            .overlay(alignment: .topTrailing) {
-                if active { Image(systemName: "checkmark.circle.fill").foregroundStyle(.indigo).padding(8) }
-            }
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .foregroundStyle(active ? Color.managerAccent : Color.primary)
+            .background(active ? Color.managerAccent.opacity(0.10) : Color.managerCanvas, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(active ? Color.managerAccent.opacity(0.6) : .clear, lineWidth: 1))
+            .modifier(ToolFeedback(radius: 9, tint: .managerAccent))
             .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
             .help(shortcuts.hint(action, label: label))
@@ -103,10 +123,9 @@ struct RecordingPage: View {
                 Label(L10n.tr("录制选项", "Recording options"), systemImage: "slider.horizontal.3")
                     .font(.headline)
                 Spacer()
-                Picker(L10n.tr("视频格式", "Format"), selection: $recorder.gif) {
-                    Text("MP4").tag(false)
-                    Text("GIF").tag(true)
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 146)
+                ToolFilter(title: L10n.tr("视频格式", "Format"), selection: $recorder.gif, options: [
+                    .init(false, "MP4", "film"), .init(true, "GIF", "photo.stack")
+                ]).frame(width: 166)
             }
             Divider()
             if recorder.gif {
@@ -138,6 +157,6 @@ struct RecordingPage: View {
             Toggle(L10n.tr("录屏保存后自动复制文件到剪贴板", "Copy the file after recording"), isOn: $recorder.copyAfterRecording)
                 .toggleStyle(.switch).controlSize(.small)
                 .help(L10n.tr("在访达或支持文件粘贴的应用中按 ⌘V，粘贴前请保留原文件。", "Press ⌘V in Finder or a compatible app. Keep the original file until you paste."))
-        }.padding(16)
+        }.padding(16).tint(Color.managerAccent)
     }
 }

@@ -9,26 +9,44 @@ struct ProtectionSearch: View {
     let total: Int
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(placeholder, text: $query)
-                .textFieldStyle(.plain)
-            if !query.isEmpty {
-                Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill")
-                }
-                .buttonStyle(ToolIconStyle())
-                .accessibilityLabel(L10n.tr("清空", "Clear", "Очистить"))
-            }
-            Text("\(visible) / \(total)")
-                .monospacedDigit()
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize()
+        CatalogSearch(query: $query, placeholder: placeholder, visible: visible, total: total) {
+            EmptyView()
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 16)
-        Divider()
+    }
+}
+
+/// Reserve room for clearing the field so the list never jumps while typing.
+struct CatalogSearch<Options: View>: View {
+    @Binding var query: String
+    let placeholder: String
+    let visible: Int
+    let total: Int
+    @ViewBuilder let options: () -> Options
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                ToolSearchField(placeholder, text: $query)
+                Text("\(visible) / \(total)")
+                    .monospacedDigit().font(.callout).foregroundStyle(.secondary).fixedSize()
+                options()
+            }
+            .padding(.horizontal, 13).padding(.vertical, 10)
+            Divider()
+        }
+    }
+}
+
+struct CatalogNoMatches: View {
+    let reset: () -> Void
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.secondary)
+            Text(L10n.tr("没有匹配项", "No matches", "Нет совпадений")).font(.headline)
+            Button(L10n.tr("清除筛选", "Clear filters"), action: reset)
+                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -57,9 +75,6 @@ struct ProtectionMessage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    static var noMatches: Self {
-        Self(symbol: "magnifyingglass", text: L10n.tr("没有匹配项", "No matches", "Нет совпадений"))
-    }
 }
 
 struct ProtectionScope<Options: View>: View {

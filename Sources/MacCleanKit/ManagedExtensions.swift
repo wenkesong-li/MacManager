@@ -116,30 +116,25 @@ public enum ManagedExtensionPolicy {
         "/Library/Internet Plug-Ins",
     ]
 
+    private static func inside(_ path: String, _ root: String) -> Bool {
+        path == root || path.hasPrefix(root + "/")
+    }
+
     public static func isAppleVendor(bundleID: String, resolvedPath: String) -> Bool {
-        if bundleID.lowercased().hasPrefix("com.apple.") { return true }
-        if resolvedPath == "/System" || resolvedPath.hasPrefix("/System/") { return true }
-        if resolvedPath == "/Library/Apple" || resolvedPath.hasPrefix("/Library/Apple/") { return true }
-        return false
+        let vendor = bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return vendor == "com.apple" || vendor.hasPrefix("com.apple.")
+            || inside(resolvedPath, "/System") || inside(resolvedPath, "/Library/Apple")
     }
 
     public static func isInsideAppBundleContents(_ path: String) -> Bool {
-        path.range(of: ".app/Contents/", options: .caseInsensitive) != nil
+        let parts = path.lowercased().split(separator: "/")
+        return zip(parts, parts.dropFirst()).contains { $0.hasSuffix(".app") && $1 == "contents" }
     }
 
     public static func hostAppURL(forAppex url: URL) -> URL? {
-        var current = url
-        for _ in 0..<12 {
-            if current.pathExtension.lowercased() == "app" {
-                return URL(filePath: standardizedPath(current))
-            }
-            let parent = current.deletingLastPathComponent()
-            if standardizedPath(parent) == standardizedPath(current) {
-                return nil
-            }
-            current = parent
-        }
-        return nil
+        let parts = url.pathComponents
+        guard let index = parts.lastIndex(where: { $0.lowercased().hasSuffix(".app") }) else { return nil }
+        return URL(filePath: NSString.path(withComponents: Array(parts[...index])), directoryHint: .notDirectory)
     }
 
     public static func standardizedPath(_ url: URL) -> String {
@@ -147,36 +142,33 @@ public enum ManagedExtensionPolicy {
     }
 
     public static func standardizedPath(_ path: String) -> String {
-        if path.count > 1, path.hasSuffix("/") {
-            return String(path.dropLast())
-        }
-        return path
+        var clean = path
+        while clean.count > 1 && clean.last == "/" { clean.removeLast() }
+        return clean
     }
 
     public static func domain(of path: String, home: String) -> ManagedExtensionDomain? {
-        let homePrefix = home.hasSuffix("/") ? String(home.dropLast()) : home
-        let homeLibrary = homePrefix + "/Library"
-        if path == homeLibrary || path.hasPrefix(homeLibrary + "/") { return .user }
-        if path == "/Library" || path.hasPrefix("/Library/") { return .local }
-        return nil
+        if inside(path, standardizedPath(home) + "/Library") { return .user }
+        return inside(path, "/Library") ? .local : nil
     }
 
     public static func isAllowlistedUserRemovalPath(_ path: String, home: String) -> Bool {
-        let homePrefix = home.hasSuffix("/") ? String(home.dropLast()) : home
-        for subdir in userRemovalSubdirectories {
-            let prefix = homePrefix + "/" + subdir
-            if path == prefix || path.hasPrefix(prefix + "/") { return true }
-        }
-        return false
+        let base = standardizedPath(home)
+        guard base.hasPrefix("/"), base != "/",
+              !path.split(separator: "/").contains(where: { $0 == ".." || $0 == "." })
+        else { return false }
+        // Only a child of a managed directory can be an extension. Never
+        // select the enclosing directory or an arbitrary nested resource.
+        let parent = (standardizedPath(path) as NSString).deletingLastPathComponent
+        return userRemovalSubdirectories.contains { parent == base + "/" + $0 }
     }
 
     public static func isComputerRevealPath(_ path: String) -> Bool {
-        computerRevealPrefixes.contains { path == $0 || path.hasPrefix($0 + "/") }
+        computerRevealPrefixes.contains { inside(path, $0) }
     }
 
     public static func isProtectedResolvedPath(_ path: String) -> Bool {
-        let protected = ["/System", "/usr", "/bin", "/sbin", "/Library/Apple"]
-        return protected.contains { path == $0 || path.hasPrefix($0 + "/") }
+        ["/System", "/usr", "/bin", "/sbin", "/Library/Apple"].contains { inside(path, $0) }
     }
 
     public static func removal(
@@ -219,9 +211,7 @@ public enum ManagedExtensionPolicy {
     }
 }
 
-/// Builds `ManagedExtension` rows from Info.plist dictionaries. No I/O.
 public enum ManagedExtensionCatalog {
-
     public static func item(
         kind: ManagedExtensionKind,
         url: URL,
@@ -229,36 +219,25 @@ public enum ManagedExtensionCatalog {
         resolvedPath: String,
         home: String
     ) -> ManagedExtension? {
-        let bundleID = (plist?["CFBundleIdentifier"] as? String) ?? ""
-        if ManagedExtensionPolicy.isAppleVendor(bundleID: bundleID, resolvedPath: resolvedPath) {
-            return nil
-        }
+        let identifier = text(plist?["CFBundleIdentifier"]) ?? ""
+        let original = ManagedExtensionPolicy.standardizedPath(url)
+        guard !ManagedExtensionPolicy.isAppleVendor(bundleID: identifier, resolvedPath: resolvedPath),
+              !ManagedExtensionPolicy.isAppleVendor(bundleID: identifier, resolvedPath: original) else { return nil }
 
         let point = safariPointIdentifier(from: plist)
-        if kind == .safariExtension, url.pathExtension.lowercased() == "appex" {
-            guard let point, ManagedExtensionPolicy.safariExtensionPoints.contains(point) else {
-                return nil
-            }
+        var host: URL?
+        if url.pathExtension.lowercased() == "appex" {
+            guard kind == .safariExtension, let point,
+                  ManagedExtensionPolicy.safariExtensionPoints.contains(point) else { return nil }
+            host = ManagedExtensionPolicy.hostAppURL(forAppex: url)
         }
 
-        let name = displayName(plist: plist, url: url)
-        let host = kind == .safariExtension && url.pathExtension.lowercased() == "appex"
-            ? ManagedExtensionPolicy.hostAppURL(forAppex: url)
-            : nil
         let domain = ManagedExtensionPolicy.domain(of: resolvedPath, home: home)
-            ?? ManagedExtensionPolicy.domain(of: url.path(percentEncoded: false), home: home)
-            ?? .local
-
+            ?? ManagedExtensionPolicy.domain(of: original, home: home) ?? .local
         return ManagedExtension(
-            kind: kind,
-            name: name,
-            bundleIdentifier: bundleID,
-            path: url,
-            hostAppPath: host,
-            domain: domain,
-            isApple: false,
-            election: .unknown,
-            safariPointIdentifier: point
+            kind: kind, name: displayName(plist: plist, url: url), bundleIdentifier: identifier,
+            path: url, hostAppPath: host, domain: domain,
+            isApple: false, election: .unknown, safariPointIdentifier: point
         )
     }
 
@@ -266,105 +245,96 @@ public enum ManagedExtensionCatalog {
         _ items: [ManagedExtension],
         pluginkit: [PluginKitRecord]
     ) -> [ManagedExtension] {
-        items.map { item in
-            let path = item.path.path(percentEncoded: false)
-            if let match = pluginkit.first(where: { record in
-                if !item.bundleIdentifier.isEmpty, record.bundleIdentifier == item.bundleIdentifier {
-                    return true
-                }
-                if let recordPath = record.path, recordPath == path { return true }
-                return false
-            }) {
-                return item.withElection(match.election)
+        // A user can have several copies of a host app. An exact path must
+        // take precedence over the shared extension bundle identifier.
+        var paths: [String: ManagedExtensionElection] = [:]
+        let byID = Dictionary(grouping: pluginkit, by: \.bundleIdentifier)
+        for record in pluginkit {
+            if let path = record.path { paths[ManagedExtensionPolicy.standardizedPath(path)] = record.election }
+        }
+        return items.map { item in
+            if let election = paths[ManagedExtensionPolicy.standardizedPath(item.path)] {
+                return item.withElection(election)
             }
-            return item
+            guard !item.bundleIdentifier.isEmpty, let matches = byID[item.bundleIdentifier],
+                  let first = matches.first, matches.allSatisfy({ $0.election == first.election }) else { return item }
+            return item.withElection(first.election)
         }
     }
 
+    private static func text(_ raw: Any?) -> String? {
+        guard let value = raw as? String else { return nil }
+        let stripped = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return stripped.isEmpty ? nil : stripped
+    }
+
     public static func displayName(plist: [String: Any]?, url: URL) -> String {
-        if let value = plist?["CFBundleDisplayName"] as? String, !value.isEmpty { return value }
-        if let value = plist?["CFBundleName"] as? String, !value.isEmpty { return value }
-        if let value = plist?["NSPrefPaneIconLabel"] as? String, !value.isEmpty { return value }
+        for key in ["CFBundleDisplayName", "CFBundleName", "NSPrefPaneIconLabel"] {
+            if let title = text(plist?[key]) { return title }
+        }
         return url.deletingPathExtension().lastPathComponent
     }
 
     public static func safariPointIdentifier(from plist: [String: Any]?) -> String? {
-        guard let extensionInfo = plist?["NSExtension"] as? [String: Any],
-              let point = extensionInfo["NSExtensionPointIdentifier"] as? String,
-              !point.isEmpty else { return nil }
-        return point
+        let info = plist?["NSExtension"] as? [String: Any]
+        return text(info?["NSExtensionPointIdentifier"])
     }
 }
 
-/// Parses `pluginkit -m -v` stdout. No Process — fixtures in tests.
 public enum PluginKitParser {
+    private struct Listing {
+        let election: ManagedExtensionElection
+        let identifier: String
+        var path: String?
+        var sdk: String?
+
+        init?(_ line: String) {
+            switch line.first {
+            case "+": election = .enabled
+            case "-": election = .disabled
+            case "?": election = .unknown
+            default: return nil
+            }
+            let value = line.dropFirst().drop(while: \.isWhitespace)
+            identifier = String(value.prefix { $0 != "(" && !$0.isWhitespace })
+            guard !identifier.isEmpty else { return nil }
+            // Some pluginkit versions print the path in the last tab field.
+            if let last = value.split(separator: "\t").last {
+                let field = last.trimmingCharacters(in: .whitespaces)
+                if field.hasPrefix("/") { path = field }
+            }
+        }
+
+        mutating func consume(_ line: String) {
+            let pair = line.split(separator: "=", maxSplits: 1)
+            guard pair.count == 2 else { return }
+            let value = pair[1].trimmingCharacters(in: .whitespaces)
+            guard !value.isEmpty else { return }
+            switch pair[0].trimmingCharacters(in: .whitespaces) {
+            case "Path": path = value
+            case "SDK": sdk = value
+            default: break
+            }
+        }
+
+        var record: PluginKitRecord {
+            PluginKitRecord(election: election, bundleIdentifier: identifier, path: path, sdk: sdk)
+        }
+    }
 
     public static func records(from output: String) -> [PluginKitRecord] {
-        var records: [PluginKitRecord] = []
-        var pendingElection: ManagedExtensionElection?
-        var pendingID = ""
-        var pendingPath: String?
-        var pendingSDK: String?
-
-        func flush() {
-            guard let election = pendingElection, !pendingID.isEmpty else {
-                pendingElection = nil
-                pendingID = ""
-                pendingPath = nil
-                pendingSDK = nil
-                return
-            }
-            records.append(PluginKitRecord(
-                election: election,
-                bundleIdentifier: pendingID,
-                path: pendingPath,
-                sdk: pendingSDK
-            ))
-            pendingElection = nil
-            pendingID = ""
-            pendingPath = nil
-            pendingSDK = nil
-        }
-
-        for rawLine in output.split(whereSeparator: \.isNewline).map(String.init) {
-            if let header = electionHeader(rawLine) {
-                flush()
-                pendingElection = header.election
-                pendingID = header.bundleID
-                continue
-            }
-            guard pendingElection != nil else { continue }
-            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
-            if let path = value(after: "Path =", in: trimmed) {
-                pendingPath = path
-            } else if let sdk = value(after: "SDK =", in: trimmed) {
-                pendingSDK = sdk
+        var current: Listing?
+        var result: [PluginKitRecord] = []
+        for raw in output.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if let header = Listing(line) {
+                if let current { result.append(current.record) }
+                current = header
+            } else {
+                current?.consume(line)
             }
         }
-        flush()
-        return records
-    }
-
-    private static func electionHeader(_ line: String) -> (election: ManagedExtensionElection, bundleID: String)? {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard let first = trimmed.first, "+-?".contains(first) else { return nil }
-        let rest = trimmed.dropFirst().trimmingCharacters(in: .whitespaces)
-        guard !rest.isEmpty else { return nil }
-        let identifier = rest.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? rest
-        let bundleID = String(identifier.prefix { $0 != "(" })
-        guard !bundleID.isEmpty else { return nil }
-        let election: ManagedExtensionElection
-        switch first {
-        case "+": election = .enabled
-        case "-": election = .disabled
-        default: election = .unknown
-        }
-        return (election, bundleID)
-    }
-
-    private static func value(after prefix: String, in line: String) -> String? {
-        guard line.hasPrefix(prefix) else { return nil }
-        let value = line.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
-        return value.isEmpty ? nil : value
+        if let current { result.append(current.record) }
+        return result
     }
 }

@@ -2,6 +2,8 @@
 import '@fontsource-variable/bricolage-grotesque/opsz.css';
 import fontURL from '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-opsz-normal.woff2?url';
 import '../styles/global.css';
+import { getImage } from 'astro:assets';
+import icon from '../../../assets/app_icon.png';
 import preview from '../../../assets/social-preview.png';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
@@ -49,12 +51,15 @@ const canonical = absolute(path);
 const fullTitle = title.includes('Mac Manager') ? title : `${title} | Mac Manager`;
 const ogLocale = (LOCALES.find((l) => l.hreflang === lang)?.hreflang ?? 'en').replace('-', '_');
 
+const [favicon, touchIcon] = await Promise.all(
+  [32, 180].map((width) => getImage({ src: icon, width, format: 'png' }))
+);
 const organization = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
   name: 'Mac Manager',
   url: absolute('/'),
-  logo: absolute('/apple-touch-icon.png'),
+  logo: new URL(touchIcon.src, import.meta.env.SITE).href,
   sameAs: [REPO_URL],
 };
 ---
@@ -73,8 +78,8 @@ const organization = {
     <meta name="color-scheme" content="light dark" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <link rel="icon" href={href('/favicon.svg')} type="image/svg+xml" />
-    <link rel="icon" href={href('/favicon-32.png')} sizes="32x32" type="image/png" />
-    <link rel="apple-touch-icon" href={href('/apple-touch-icon.png')} />
+    <link rel="icon" href={favicon.src} sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href={touchIcon.src} />
     <link rel="sitemap" href={href('/sitemap-index.xml')} />
     <link rel="preload" href={fontURL} as="font" type="font/woff2" crossorigin />
 

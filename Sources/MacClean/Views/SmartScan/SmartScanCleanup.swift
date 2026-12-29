@@ -23,21 +23,21 @@ enum SmartScanCleanup {
     }
 
     /// Per-module size/count of the user's selection, in module scan order.
-    /// URLs that appear in more than one category inside a module are counted once.
+    /// Attribute a removed URL only to its first module, just like the size summary.
     static func recentlyCleanedBreakdown(
         from modules: [ModuleScanResult],
         selectedItems: Set<URL>
     ) -> [RecentlyCleanedRow] {
         guard !selectedItems.isEmpty else { return [] }
+        var seen = Set<URL>()
         return modules.compactMap { module in
-            var seen = Set<URL>()
             var count = 0
             var size: UInt64 = 0
             for result in module.categories {
                 for item in result.items where selectedItems.contains(item.url) {
                     guard seen.insert(item.url).inserted else { continue }
                     count += 1
-                    size += item.size
+                    size.addFileBytes(item.size)
                 }
             }
             guard count > 0 else { return nil }

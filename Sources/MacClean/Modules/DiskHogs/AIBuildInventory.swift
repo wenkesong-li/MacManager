@@ -18,12 +18,18 @@ enum AIBuildInventory {
         let lock: String?
 
         var id: String { candidate.id }
-        var canMove: Bool { lock == nil && location != nil && !partial && !candidate.isProtected }
+        var canMove: Bool { lock == nil && location != nil && !partial && !candidate.isProtected && !candidate.inspectOnly }
         var sizeLabel: String { (partial ? "≥ " : "") + FileSizeFormatter.format(bytes) }
         var oldPackage: Bool { candidate.kind == .package && !candidate.isProtected }
         var name: String {
             candidate.kind == .package ? file.name : candidate.project
         }
+    }
+
+    struct Report: Sendable {
+        let entries: [Entry]
+        let directoryCount: Int
+        let incompleteCount: Int
     }
 
     @MainActor
@@ -52,6 +58,8 @@ enum AIBuildInventory {
                 lock = L10n.tr("含保留文件", "Protected contents")
             } else if partial {
                 lock = L10n.tr("统计不完整", "Incomplete scan")
+            } else if candidate.inspectOnly {
+                lock = L10n.tr("仅供查看", "View only")
             } else if let id = candidate.bundleID?.lowercased(),
                       active.contains(where: { $0 == id || $0.hasPrefix(id + ".") }) {
                 lock = L10n.tr("应用运行中", "App running")
@@ -63,16 +71,18 @@ enum AIBuildInventory {
         } else if retained == nil || candidate.latestURL?.path == url.path {
             lock = L10n.tr("未核实保留版", "Latest unverified")
         }
-        guard !Task.isCancelled, bytes > 0 || partial else { return nil }
+        guard !Task.isCancelled else { return nil }
         if Location(url) != location { lock = L10n.tr("扫描中有变化", "Changed during scan") }
         return Entry(candidate: candidate, file: file, location: location, retained: retained, audit: audit,
                      modified: modified, bytes: bytes, partial: partial, lock: lock)
     }
 
-    static func scan(folders: [URL], progress: @escaping @Sendable (Int, Int) -> Void) async -> [Entry] {
-        let candidates = AIBuildDiscovery.discover(folders: folders)
+    static func scan(folders: [URL], full: Bool, progress: @escaping @Sendable (Int, Int) -> Void) async -> Report {
+        let discovery = AIBuildDiscovery.discover(folders: folders, full: full) { count in progress(count, 0) }
+        let candidates = discovery.candidates
         let active = await activeApps()
         return await withTaskGroup(of: Entry?.self) { group in
+            var incomplete = discovery.incompleteCount
             var next = candidates.makeIterator()
             var results: [Entry] = []
             var count = 0
@@ -81,20 +91,29 @@ enum AIBuildInventory {
                 group.addTask(priority: .utility) { measure(item, active: active) }
             }
             for await item in group {
-                if Task.isCancelled { group.cancelAll(); return [] }
-                if let item { results.append(item) }
+                if Task.isCancelled {
+                    group.cancelAll()
+                    return Report(entries: [], directoryCount: discovery.directoryCount, incompleteCount: incomplete)
+                }
+                if let item {
+                    if item.bytes > 0 || item.partial { results.append(item) }
+                    if item.partial { incomplete += 1 }
+                } else {
+                    incomplete += 1
+                }
                 count += 1
                 if count % 8 == 0 || count == candidates.count { progress(count, candidates.count) }
                 if let item = next.next() {
                     group.addTask(priority: .utility) { measure(item, active: active) }
                 }
             }
-            return results.sorted { lhs, rhs in
+            results.sort { lhs, rhs in
                 if lhs.canMove != rhs.canMove { return lhs.canMove }
                 if lhs.oldPackage != rhs.oldPackage { return lhs.oldPackage }
                 if lhs.bytes != rhs.bytes { return lhs.bytes > rhs.bytes }
                 return lhs.id < rhs.id
             }
+            return Report(entries: results, directoryCount: discovery.directoryCount, incompleteCount: incomplete)
         }
     }
 
@@ -143,9 +162,9 @@ enum AIBuildInventory {
         }
     }
 
-    static func moveToTrash(_ entries: [Entry], folders: [URL], engine: CleaningEngine,
+    static func moveToTrash(_ entries: [Entry], folders: [URL], full: Bool, engine: CleaningEngine,
                             progress: @escaping @Sendable (Int) -> Void) async -> String {
-        let candidates = AIBuildDiscovery.discover(folders: folders)
+        let candidates = AIBuildDiscovery.discover(folders: folders, full: full).candidates
         let current = Dictionary(candidates.map { ($0.id, $0) }, uniquingKeysWith: { lhs, _ in lhs })
         var seen = Set<String>()
         var moved = 0

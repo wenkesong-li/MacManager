@@ -32,12 +32,11 @@ struct SleepPolicyControl: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 10) {
-                Image(systemName: policy.enabled && canEnable && !policy.failed ? "checkmark.shield.fill" : "shield")
-                    .frame(width: compact ? 26 : 20)
-                    .foregroundStyle(policy.failed ? Color.orange : .indigo)
-                    .accessibilityHidden(true)
-                Text(title).fontWeight(.semibold)
+            HStack(spacing: 8) {
+                AwakeBadge(symbol: policy.enabled && canEnable && !policy.failed ? "checkmark.shield.fill" : "shield",
+                           compact: compact, warning: policy.failed)
+                Text(title).font(compact ? .callout.weight(.semibold) : .headline)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 2)
                 if checking { ProgressView().controlSize(.small) }
                 Toggle(title, isOn: Binding(get: { policy.enabled }, set: { value in
@@ -53,9 +52,9 @@ struct SleepPolicyControl: View {
 
             if !compact || notice != nil || (policy.failed && !policy.lastEvent.isEmpty) {
                 VStack(alignment: .leading, spacing: 5) {
-                    if !compact { Text(summary).foregroundStyle(.secondary) }
+                    if !compact { Text(summary).foregroundStyle(Color.managerMuted) }
                     if let notice {
-                        Text(notice).foregroundStyle(.secondary)
+                        Text(notice).foregroundStyle(Color.managerMuted)
                     }
                     if needsUpdate {
                         Button(L10n.tr("更新电源助手", "Update power helper")) {
@@ -67,12 +66,15 @@ struct SleepPolicyControl: View {
                     }
                     if !policy.lastEvent.isEmpty && (!compact || policy.failed) {
                         Label(policy.lastEvent, systemImage: policy.failed ? "exclamationmark.triangle" : "clock")
-                            .font(.caption).foregroundStyle(policy.failed ? Color.orange : .secondary)
+                            .font(.caption).foregroundStyle(policy.failed ? Color.orange : .managerMuted)
+                            .padding(7).frame(maxWidth: .infinity, alignment: .leading)
+                            .background((policy.failed ? Color.orange : .managerMuted).opacity(0.10),
+                                        in: RoundedRectangle(cornerRadius: 8))
                     }
                 }
                 .font(compact ? .caption : .callout)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, compact ? 36 : 30)
+                .padding(.leading, compact ? 0 : 38)
             }
         }
     }

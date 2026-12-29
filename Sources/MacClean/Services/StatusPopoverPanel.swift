@@ -1,4 +1,5 @@
 import AppKit
+import MacCleanKit
 import SwiftUI
 
 @MainActor
@@ -13,6 +14,7 @@ final class StatusPopoverPanel: NSPanel {
         let originX = max(bounds.minX, min(bounds.maxX - width, centerX - width / 2))
         let panel = StatusPopoverPanel(contentRect: CGRect(x: originX, y: bounds.maxY - 100, width: width, height: 100),
                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.appearance = ManagerTheme.trayAppearance
         panel.isReleasedWhenClosed = false
         panel.isRestorable = false
         panel.hidesOnDeactivate = false
@@ -23,6 +25,9 @@ final class StatusPopoverPanel: NSPanel {
         panel.identifier = CaptureManager.overlayID
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace, .transient]
         let root = content(bounds.height)
+            .tint(Color.managerAccent)
+            .background(TrayGlass())
+            .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous)
                 .strokeBorder(.primary.opacity(0.14)).allowsHitTesting(false))
@@ -38,7 +43,7 @@ final class StatusPopoverPanel: NSPanel {
     }
 
     var onDismiss: (() -> Void)?
-    override var canBecomeKey: Bool { true }
+    nonisolated override var canBecomeKey: Bool { true }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         ShortcutCenter.shared.handlePanelShortcut(event) || super.performKeyEquivalent(with: event)
     }
@@ -64,5 +69,19 @@ final class StatusPopoverPanel: NSPanel {
         super.orderOut(sender)
         onDismiss?()
         onDismiss = nil
+    }
+}
+
+/// Shared material for the nonactivating tools, including the clipboard.
+struct TrayGlass: View {
+    @AppStorage(ManagerTheme.key) private var theme: ManagerTheme = .polar
+    @AppStorage(ManagerTheme.materialKey) private var opacity = ManagerTheme.defaultMaterial
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    var body: some View {
+        ZStack {
+            theme.canvas.opacity(opaque ? 1 : 0.52 + 0.38 * opacity)
+            LinearGradient(colors: [theme.spectrum[0].opacity(0.12), .clear, theme.spectrum[2].opacity(0.11)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        }.allowsHitTesting(false)
     }
 }

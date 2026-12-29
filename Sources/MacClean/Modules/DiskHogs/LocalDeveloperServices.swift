@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import MacCleanKit
@@ -88,6 +89,19 @@ final class LocalDeveloperServices {
     private struct Approval: Codable, Equatable, Sendable {
         let stamps: [Stamp]
         let codeHash: Data
+    }
+
+    // Kept in memory for one request. The UI may store only the digest.
+    // The login Approval format and the launch-time recheck remain separate.
+    private struct PendingLaunch: Encodable {
+        let serviceID: String
+        let launcher: String
+        let version: String?
+        let distributionVersion: String?
+        let executable: String
+        let configuration: String
+        let arguments: [String]
+        let approval: Approval
     }
 
     private struct Plan: Sendable {
@@ -258,12 +272,18 @@ final class LocalDeveloperServices {
     private var children: [String: Process] = [:]
     private var consoles: [String: URL] = [:]
 
+    func managedPID(for item: DeveloperRuntime) -> pid_t? {
+        guard let plan = Plan(item), let child = children[plan.root], child.isRunning,
+              child.processIdentifier > 1 else { return nil }
+        return child.processIdentifier
+    }
+
     func consoleURL(for item: DeveloperRuntime) -> URL? {
         guard children[item.root.path]?.isRunning == true else { return nil }
         return consoles[item.root.path]
     }
     private var changing = Set<String>()
-    @ObservationIgnored private var pending: [String: Approval] = [:]
+    @ObservationIgnored private var pending: [String: PendingLaunch] = [:]
     @ObservationIgnored private var shuttingDown = false
     @ObservationIgnored private var handledLogin = false
     private(set) var revision = 0
@@ -317,10 +337,18 @@ final class LocalDeveloperServices {
                       busy: busy, reason: reason)
     }
 
+    struct LaunchDetails {
+        let path: String
+        var configuration: String?
+        var summary: String?
+        var endpoint: LocalServiceEndpoint?
+        var arguments: [String] = []
+    }
+
     /// Called once when the confirmation sheet is created, before any launch.
-    func launchDescription(for item: DeveloperRuntime) -> String? {
+    func launchDescription(for item: DeveloperRuntime) -> LaunchDetails? {
         pending[item.id] = nil
-        guard let plan = Plan(item) else { return nil }
+        guard let plan = Plan(item), let launcher = item.executable else { return nil }
         if let issue = plan.validationProblem() {
             lastMessage = issue
             return nil
@@ -329,19 +357,37 @@ final class LocalDeveloperServices {
             lastMessage = L10n.tr("未能验证程序签名、配置或路径，无法启动。", "Could not verify the signature, configuration or paths.")
             return nil
         }
-        pending[item.id] = approval
-        if let endpoint = plan.endpoint {
+        let endpoint = plan.endpoint
+        pending[item.id] = PendingLaunch(
+            serviceID: item.id, launcher: launcher.path, version: item.version, distributionVersion: item.distributionVersion,
+            executable: plan.executable, configuration: plan.configuration, arguments: plan.arguments(endpoint), approval: approval
+        )
+        if let endpoint {
             let method = endpoint.minio
                 ? L10n.tr("MinIO 直接读取账号配置，数据目录为 data。", "MinIO reads its credentials file directly and serves the data directory.")
                 : L10n.tr("使用 JDK 17 单机启动，沿用现有配置和数据。", "Standalone mode with JDK 17, using existing configuration and data.")
-            return method + "\n\n" + plan.executable + "\n" + plan.configuration +
-                "\n\nAPI   127.0.0.1:\(endpoint.api)\n" + L10n.tr("控制台", "Console") + "   127.0.0.1:\(endpoint.console)"
+            return LaunchDetails(path: plan.executable, configuration: plan.configuration,
+                                 summary: method, endpoint: endpoint)
         }
-        let details = ([plan.executable] + plan.arguments(nil)).joined(separator: "\n")
         let notice = plan.service == .nginx
             ? L10n.tr("监听范围由 Nginx 配置决定。", "The Nginx configuration determines the listening addresses.")
-            : L10n.tr("使用本机地址 127.0.0.1。", "Using local address 127.0.0.1.")
-        return details + "\n\n" + notice + " " + L10n.tr("仅运行你信任的本地程序和配置。", "Run only trusted local binaries and configurations.")
+            : L10n.tr("仅监听本机地址 127.0.0.1。", "Listens on 127.0.0.1 only.")
+        return LaunchDetails(path: plan.executable, configuration: plan.configuration,
+                             summary: notice, arguments: plan.arguments(nil))
+    }
+
+    func discardConfirmation(for item: DeveloperRuntime) { pending[item.id] = nil }
+
+    /// Call immediately after launchDescription. This reads only the verified
+    /// snapshot, never the credentials file or a second code-signature check.
+    func confirmationIdentity(for item: DeveloperRuntime) -> String? {
+        guard item.isService, item.root.isFileURL, let launcher = item.executable, launcher.isFileURL,
+              let request = pending[item.id], !request.arguments.isEmpty, request.launcher == launcher.path,
+              request.version == item.version, request.distributionVersion == item.distributionVersion else { return nil }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let data = try? encoder.encode(request) else { return nil }
+        return "local-v1." + Data(SHA256.hash(data: data)).base64EncodedString()
     }
 
     private func report(_ text: String) -> String {
@@ -352,7 +398,7 @@ final class LocalDeveloperServices {
 
     func perform(_ action: Action, for item: DeveloperRuntime) async -> String {
         let root = item.root.path
-        let approval = pending.removeValue(forKey: item.id)
+        let approval = pending.removeValue(forKey: item.id)?.approval
         if action == .disableLogin {
             setLogin(nil, root: root)
             return report(L10n.tr("已取消登录时启动。", "Login startup disabled."))
@@ -417,9 +463,9 @@ final class LocalDeveloperServices {
     }
 
     /// Other Java applications can run alongside Nacos. Match this installation.
-    private static func available(_ plan: Plan) async -> Bool {
+    nonisolated private static func available(_ plan: Plan, checkPorts: Bool = true) async -> Bool {
         let service = plan.service
-        if plan.requiresProbe {
+        if checkPorts && plan.requiresProbe {
             guard let endpoint = plan.endpoint, await endpoint.portsFree() else { return false }
         }
         if service == .nacos {
@@ -527,5 +573,168 @@ final class LocalDeveloperServices {
     func stopAll() {
         shuttingDown = true
         for process in children.values where process.isRunning { process.terminate() }
+    }
+}
+
+extension LocalDeveloperServices {
+    private typealias Issue = LocalServicePorts.Problem
+    private typealias Edit = @Sendable (String, Data) throws -> (text: String, ports: [Int])
+
+    func withAccountChange(for item: DeveloperRuntime, perform: () async throws -> Void) async throws {
+        guard !shuttingDown, let plan = Plan(item), [.mysql, .nacos].contains(plan.service),
+              isManaging(item), changing.insert(item.name).inserted else { throw Issue.busy }
+        defer { changing.remove(item.name) }
+        try await perform()
+    }
+
+    func supportsPorts(for item: DeveloperRuntime) -> Bool {
+        Plan(item) != nil && LocalServicePorts.Format(rawValue: item.name) != nil
+    }
+
+    func loadPorts(for item: DeveloperRuntime) async throws -> LocalServicePorts {
+        guard let plan = Plan(item), let format = LocalServicePorts.Format(rawValue: item.name) else { throw Issue.unsupported }
+        return try await Self.inspect(plan) { text, revision in
+            try LocalServicePorts.Document(text, format: format).current(revision: revision)
+        }
+    }
+
+    func savePorts(for item: DeveloperRuntime, original: LocalServicePorts, port: Int, console: Int?) async throws -> String {
+        guard let format = LocalServicePorts.Format(rawValue: item.name) else { throw Issue.unsupported }
+        return try await updateConfiguration(for: item, message: L10n.tr("端口已保存。", "Ports saved.")) { text, revision in
+            guard revision == original.revision else { throw Issue.changed }
+            let document = try LocalServicePorts.Document(text, format: format)
+            guard port != original.port || console != original.console else {
+                throw Issue("端口未变化。", "No port changes.")
+            }
+            return try document.updating(port: port, console: console)
+        }
+    }
+
+    func inspectCredentialConfiguration(for item: DeveloperRuntime,
+                                        inspect: @escaping @Sendable (String) throws -> Bool) async throws -> Bool {
+        guard let plan = Plan(item), [.redis, .minio].contains(plan.service) else { throw Issue.unsupported }
+        return try await Self.inspect(plan) { text, _ in try inspect(text) }
+    }
+
+    func updateCredentialConfiguration(for item: DeveloperRuntime,
+                                       edit: @escaping @Sendable (String) throws -> String) async throws -> String {
+        guard let plan = Plan(item), [.redis, .minio].contains(plan.service) else { throw Issue.unsupported }
+        return try await updateConfiguration(for: item, message: L10n.tr("密码已保存。", "Password saved.")) { text, _ in
+            (try edit(text), [])
+        }
+    }
+
+    private func updateConfiguration(for item: DeveloperRuntime, message: String, edit: @escaping Edit) async throws -> String {
+        guard let plan = Plan(item) else { throw Issue.unsupported }
+        guard !item.running, !isManaging(item) else { throw Issue.running }
+        let activity = AppOperationActivity.shared
+        guard !shuttingDown, !activity.isPreparingUpdate, changing.insert(item.name).inserted else { throw Issue.busy }
+        defer { changing.remove(item.name) }
+        let token = try await activity.begin()
+        defer { activity.end(token) }
+        guard !shuttingDown, !isManaging(item) else { throw Issue.busy }
+        try await Self.writeChanges(plan, edit: edit)
+        pending[item.id] = nil
+        let requiresLogin = login[plan.root] != nil
+        if requiresLogin { setLogin(nil, root: plan.root) }
+        return report(message + (requiresLogin
+            ? L10n.tr(" 原登录自启授权已失效，请重新开启。", " Enable launch at login again to approve this configuration.")
+            : ""))
+    }
+
+    /// Run all file and signature checks off the main actor. Only an explicit
+    /// editor request reaches here, never a row in the inventory.
+    nonisolated private static func inspect<T: Sendable>(
+        _ plan: Plan, operation: @Sendable (String, Data) throws -> T
+    ) async throws -> T {
+        try Task.checkCancellation()
+        guard let approval = plan.approval() else { throw Issue.changed }
+        let file = try ConfigurationFile(plan)
+        guard plan.stamps() == approval.stamps else { throw Issue.changed }
+        return try operation(file.text, try revision(of: approval))
+    }
+
+    nonisolated private static func revision(of approval: Approval) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return Data(SHA256.hash(data: try encoder.encode(approval)))
+    }
+
+    nonisolated private static func writeChanges(_ plan: Plan, edit: Edit) async throws {
+        try Task.checkCancellation()
+        guard let approval = plan.approval() else { throw Issue.changed }
+        let file = try ConfigurationFile(plan)
+        guard plan.stamps() == approval.stamps else { throw Issue.changed }
+        let replacement = try edit(file.text, try revision(of: approval))
+        if !replacement.ports.isEmpty, !(await LocalServiceEndpoint.portsFree(replacement.ports)) {
+            for port in replacement.ports {
+                try Task.checkCancellation()
+                let free = replacement.ports.count == 1 ? false : await LocalServiceEndpoint.portsFree([port])
+                if !free {
+                    throw Issue("端口 \(port) 已被占用或无法确认可用。", "Port \(port) is in use or unavailable.")
+                }
+            }
+            throw Issue("端口状态已变化，请重试。", "Port availability changed. Try again.")
+        }
+        // The previous port may belong to another program. Only the newly
+        // selected endpoints must be free, but the target must be stopped.
+        guard await available(plan, checkPorts: false) else { throw Issue.running }
+        try Task.checkCancellation()
+        try file.replace(with: replacement.text, plan: plan, approval: approval)
+    }
+
+    private struct ConfigurationFile {
+        private static let limit = 524_288
+        let text: String
+
+        init(_ plan: Plan) throws {
+            let fd = open(plan.configuration, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW_ANY)
+            guard fd >= 0 else { throw Issue.changed }
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            defer { try? handle.close() }
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+                  info.st_uid == geteuid(), info.st_mode & (S_IWGRP | S_IWOTH) == 0, info.st_size > 0,
+                  info.st_size <= Self.limit, let bytes = try handle.read(upToCount: Self.limit + 1),
+                  bytes.count == info.st_size, !bytes.contains(0), let value = String(data: bytes, encoding: .utf8)
+            else { throw Issue.unsupported }
+            text = value
+        }
+
+        func replace(with replacement: String, plan: Plan, approval: Approval) throws {
+            let bytes = Data(replacement.utf8)
+            guard !bytes.isEmpty, bytes.count <= Self.limit, !bytes.contains(0),
+                  !bytes.elementsEqual(text.utf8) else { throw Issue.unsupported }
+            // Stage outside conf/ so Nacos never sees the temporary file and
+            // its complete approval can be compared again before publishing.
+            let root = open(plan.root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+            guard root >= 0 else { throw Issue.changed }
+            defer { close(root) }
+            let target = URL(fileURLWithPath: plan.configuration)
+            let directory = open(target.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+            guard directory >= 0 else { throw Issue.changed }
+            defer { close(directory) }
+            let temp = ".manager-" + UUID().uuidString
+            let fd = openat(root, temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard fd >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+            defer { unlinkat(root, temp, 0) }
+            let writer = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            try writer.write(contentsOf: bytes)
+            try writer.synchronize()
+            try writer.close()
+            if plan.requiresProbe && LocalServiceEndpoint(configuration: plan.root + "/" + temp, minio: plan.service == .minio) == nil {
+                throw Issue.unsupported
+            }
+            guard plan.stamps() == approval.stamps, let expected = approval.stamps.last else { throw Issue.changed }
+            var now = stat()
+            guard fstatat(directory, target.lastPathComponent, &now, AT_SYMLINK_NOFOLLOW) == 0,
+                  now.st_dev == expected.device, now.st_ino == expected.inode,
+                  now.st_ctimespec.tv_sec == expected.changed, now.st_ctimespec.tv_nsec == expected.nanos,
+                  now.st_mode & S_IWUSR != 0 else { throw Issue.changed }
+            try Task.checkCancellation()
+            guard renameat(root, temp, directory, target.lastPathComponent) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
     }
 }

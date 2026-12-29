@@ -7,35 +7,15 @@ public struct SystemJunkModule: ScanModule {
     public var name: String { L10n.tr("系统垃圾", "System Junk", "Системный мусор") }
     public let category = ModuleCategory.cleanup
 
-    private let scanner = TargetedScanner()
-
     public init() {}
 
-    /// All categories the System Junk module runs. The pure target / filter
-    /// declarations live in MacCleanKit and are tested there; this list is
-    /// the only place the *full set* is composed.
-    public static let allCategories: [JunkCategory] = [
-        UserCacheCategory(),
-        SystemCacheCategory(),
-        UserLogCategory(),
-        SystemLogCategory(),
-        LanguageFilesCategory(),
-        BrokenPreferencesCategory(),
-        BrokenLoginItemsCategory(),
-        DocumentVersionsCategory(),
-        BrokenDownloadsCategory(),
-        IOSDeviceBackupsCategory(),
-        OldUpdatesCategory(),
-        UniversalBinariesCategory(),
-        XcodeJunkCategory(),
-        DeletedUsersCategory(),
-        UnusedDiskImagesCategory(),
-        IncompleteDownloadsCategory(),
-        AppLeftoversCategory(),
-        PackageManagerCachesCategory(),
-        IDECachesCategory(),
-        AIToolCachesCategory(),
-        ClipboardArchivesCategory(),
+    public static let allCategories: [any JunkCategory] = [
+        UserCacheCategory(), SystemCacheCategory(), UserLogCategory(), SystemLogCategory(),
+        LanguageFilesCategory(), BrokenPreferencesCategory(), BrokenLoginItemsCategory(),
+        DocumentVersionsCategory(), BrokenDownloadsCategory(), IOSDeviceBackupsCategory(),
+        OldUpdatesCategory(), UniversalBinariesCategory(), XcodeJunkCategory(), DeletedUsersCategory(),
+        UnusedDiskImagesCategory(), IncompleteDownloadsCategory(), AppLeftoversCategory(),
+        PackageManagerCachesCategory(), IDECachesCategory(), AIToolCachesCategory(), ClipboardArchivesCategory()
     ]
 
     public func scan() async -> [ScanResult] {
@@ -45,92 +25,101 @@ public struct SystemJunkModule: ScanModule {
     public func scanReportingPermissions(
         categories: [any JunkCategory] = Self.allCategories
     ) async -> (results: [ScanResult], permissionDeniedPaths: [URL]) {
-        return await withTaskGroup(of: (result: ScanResult?, denied: [URL]).self) { group in
-            for cat in categories {
-                group.addTask {
-                    // UniversalBinaries needs a system-side scanner (walks
-                    // .app bundles, shells out to lipo, asks the policy)
-                    // rather than the targeted path enumerator.
-                    if cat.scanCategory == .universalBinaries {
-                        let items = UniversalBinariesScanner.scanAllApplicationsDirectories()
-                        guard !items.isEmpty else { return (nil, []) }
-                        return (ScanResult(
-                            category: .universalBinaries,
-                            items: items,
-                            autoSelect: cat.scanCategory.autoSelect
-                        ), [])
-                    }
-                    // App leftovers: enumerates the safe Library subdirs for
-                    // bundle-id-named entries whose owning app is uninstalled.
-                    if cat.scanCategory == .appLeftovers {
-                        let items = AppLeftoversScanner.scan()
-                        guard !items.isEmpty else { return (nil, []) }
-                        return (ScanResult(
-                            category: .appLeftovers,
-                            items: items,
-                            autoSelect: cat.scanCategory.autoSelect
-                        ), [])
-                    }
-                    // Deleted users: /Users folders that no longer match an
-                    // active account per `dscl`. Its own scanner (not
-                    // TargetedScanner) cross-checks against the live user
-                    // list rather than a static path target.
-                    if cat.scanCategory == .deletedUsers {
-                        let items = DeletedUsersScanner.scanForDeletedUserFolders()
-                        guard !items.isEmpty else { return (nil, []) }
-                        return (ScanResult(
-                            category: .deletedUsers,
-                            items: items,
-                            autoSelect: cat.scanCategory.autoSelect
-                        ), [])
-                    }
-                    let outcome = await scanner.scanReportingPermissions(targets: cat.targets)
-                    let items = outcome.items
-                    var filtered = items
+        await collect(categories, report: nil)
+    }
 
-                    // Apply category-specific post-filter logic.
-                    if let brokenPrefs = cat as? BrokenPreferencesCategory {
-                        filtered = brokenPrefs.filterBroken(
-                            items,
-                            loadData: { try? Data(contentsOf: $0) },
-                            appExistsForBundleID: {
-                                NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
-                            }
-                        )
-                    } else if let clipboardArchives = cat as? ClipboardArchivesCategory {
-                        filtered = clipboardArchives.filterArchives(items)
-                    } else if let packageManagers = cat as? PackageManagerCachesCategory {
-                        filtered += PnpmStoreScanner.scan(roots: packageManagers.pnpmStoreRoots)
-                    } else if let brokenLogin = cat as? BrokenLoginItemsCategory {
-                        filtered = brokenLogin.filterBroken(
-                            items,
-                            loadData: { try? Data(contentsOf: $0) },
-                            fileExists: { FileManager.default.fileExists(atPath: $0) },
-                            appExistsForBundleID: {
-                                NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
-                            }
-                        )
-                    }
+    struct Progress: Sendable {
+        let category: ScanCategory
+        let completed: Int
+        let total: Int
+        let uniqueFiles: Int
+    }
 
-                    guard !filtered.isEmpty else { return (nil, outcome.permissionDeniedPaths) }
-                    return (ScanResult(
-                        category: cat.scanCategory,
-                        items: filtered,
-                        autoSelect: cat.scanCategory.autoSelect
-                    ), outcome.permissionDeniedPaths)
+    /// Every category runs once. Bound concurrent directory walks and emit a
+    /// progress update only after the corresponding worker actually returns.
+    func collect(
+        _ categories: [any JunkCategory],
+        report: (@MainActor @Sendable (Progress) -> Void)?
+    ) async -> (results: [ScanResult], permissionDeniedPaths: [URL]) {
+        await withTaskGroup(of: (ScanCategory, ScanOutcome).self) { jobs in
+            var pending = categories.makeIterator()
+            for _ in 0..<min(4, categories.count) {
+                if let job = pending.next() { jobs.addTask { await Self.inspect(job) } }
+            }
+
+            var rows: [ScanResult] = []
+            var denied = Set<URL>()
+            var seen = Set<URL>()
+            var completed = 0
+            for await (category, outcome) in jobs {
+                guard !Task.isCancelled else {
+                    jobs.cancelAll()
+                    return ([], [])
+                }
+                if let job = pending.next() { jobs.addTask { await Self.inspect(job) } }
+                denied.formUnion(outcome.permissionDeniedPaths)
+                if !outcome.items.isEmpty {
+                    rows.append(ScanResult(category: category, items: outcome.items, autoSelect: category.autoSelect))
+                }
+                if let report {
+                    completed += 1
+                    seen.formUnion(outcome.items.lazy.map(\.url))
+                    await report(Progress(category: category, completed: completed, total: categories.count,
+                                          uniqueFiles: seen.count))
                 }
             }
 
-            var results: [ScanResult] = []
-            var deniedPaths: [URL] = []
-            for await outcome in group {
-                if let result = outcome.result {
-                    results.append(result)
+            guard !Task.isCancelled else { return ([], []) }
+            // Keep category memberships for review policy, but compute each
+            // group's sort key only once, regardless of how many files it has.
+            let ordered = rows.filteringUncleanable()
+                .filter { !$0.items.isEmpty }
+                .map { (group: $0, size: $0.totalSize) }
+                .sorted {
+                    if $0.size != $1.size { return $0.size > $1.size }
+                    return $0.group.category.rawValue < $1.group.category.rawValue
                 }
-                deniedPaths += outcome.denied
-            }
-            return (results.filteringUncleanable().sorted { $0.totalSize > $1.totalSize },
-                    Array(Set(deniedPaths)).sorted { $0.path < $1.path })
+            return (ordered.map(\.group), denied.sorted { $0.path < $1.path })
+        }
+    }
+
+    private static func inspect(_ job: any JunkCategory) async -> (ScanCategory, ScanOutcome) {
+        let category = job.scanCategory
+        guard !Task.isCancelled else { return (category, ScanOutcome(items: [])) }
+        switch category {
+        case .universalBinaries:
+            return (category, ScanOutcome(items: UniversalBinariesScanner.scanAllApplicationsDirectories()))
+        case .appLeftovers:
+            return (category, ScanOutcome(items: AppLeftoversScanner.scan()))
+        case .deletedUsers:
+            return (category, ScanOutcome(items: DeletedUsersScanner.scanForDeletedUserFolders()))
+        default:
+            let outcome = await TargetedScanner().scanReportingPermissions(targets: job.targets)
+            guard !Task.isCancelled else { return (category, ScanOutcome(items: [])) }
+            return (category, ScanOutcome(items: refine(outcome.items, for: job),
+                                          permissionDeniedPaths: outcome.permissionDeniedPaths))
+        }
+    }
+
+    private static func refine(_ matches: [FileItem], for job: any JunkCategory) -> [FileItem] {
+        switch job {
+        case let prefs as BrokenPreferencesCategory:
+            return prefs.filterBroken(
+                matches, loadData: { try? Data(contentsOf: $0) },
+                appExistsForBundleID: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+            )
+        case let launch as BrokenLoginItemsCategory:
+            return launch.filterBroken(
+                matches, loadData: { try? Data(contentsOf: $0) },
+                fileExists: { FileManager.default.fileExists(atPath: $0) },
+                appExistsForBundleID: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+            )
+        case let clipboard as ClipboardArchivesCategory:
+            return clipboard.filterArchives(matches)
+        case let packages as PackageManagerCachesCategory:
+            return matches + PnpmStoreScanner.scan(roots: packages.pnpmStoreRoots)
+        default:
+            return matches
         }
     }
 }

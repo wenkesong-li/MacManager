@@ -1,33 +1,58 @@
-<p align="center"><img src="assets/app_icon.png" alt="" width="100"></p>
-<h1 align="center">Mac Manager</h1>
+# Mac Manager
 
-<p align="center"><a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="https://github.com/wenkesong-li/MacManager/releases/latest">GitHub Releases</a></p>
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · **한국어** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
 
-Mac Manager는 macOS 메뉴 막대에서 시스템과 개발 환경을 관리하는 앱입니다. **M**을 클릭하면 CPU와 메모리 사용량, 디스크 여유 공간이 표시됩니다. 이중 클릭하면 메인 창이 열리고, 오른쪽 클릭하면 도구 목록이 열립니다.
+[3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [배포 버전](https://github.com/wenkesong-li/MacManager/releases) · [중국어 그림 가이드](docs/USER_GUIDE.zh-CN.md)
 
-![예시 데이터가 표시된 Mac Manager 홈 화면](assets/demo.png)
+메뉴 막대에서 디스크 여유 공간을 확인하고 로컬 서비스를 시작하세요. 기본 윈도우에서는 개발 도구 버전을 비교하고 프로젝트별로 빌드 결과물을 정리할 수 있습니다.
 
-## 설치
+![디스크 여유 공간과 CPU 및 메모리 사용량](assets/demo.png)
 
-Apple Silicon을 탑재하고 macOS 14 이상이 설치된 Mac에서 [DMG](https://github.com/wenkesong-li/MacManager/releases/latest)를 엽니다. **Mac Manager**를 응용 프로그램 폴더로 드래그합니다. 화면 캡처를 위한 화면 기록 권한 등은 해당 기능을 사용할 때 허용하세요.
+## 처음 시작하기
 
-배포판 1.38.22에는 로컬 서명이 적용되어 있으며 Apple 공증을 받지 않았습니다. macOS에서 실행을 차단할 수 있으니 설치 전에 릴리스 노트를 확인하세요.
+1. 이 가이드는 소스 버전 3.0.0을 기준으로 합니다. 버전, 지원 아키텍처와 서명 안내를 확인한 후 **Mac Manager.app**을 응용 프로그램 폴더로 드래그하세요.
+2. 메뉴 막대의 [**M**](assets/menu_bar.png)을 클릭하면 시스템 상태와 즐겨찾기가, 두 번 클릭하면 기본 윈도우가, 우클릭하면 도구 메뉴가 열립니다.
+3. 도구 목록에서 항목을 숨기거나 순서를 바꾸세요. 설정에서 세 가지 테마와 단축키를 선택하고 필요한 기능에만 권한을 허용하세요.
 
-## 자주 쓰는 기능
+## 기능 찾기
 
-- **저장 공간 정리** — 스캔 결과에서 파일 경로와 크기를 확인하고 휴지통으로 옮길 항목을 선택합니다.
-- **화면 캡처 및 기록** — 영역을 지정한 뒤 주석을 달거나 텍스트를 추출하거나 동영상 녹화로 전환합니다. 이미지 파일을 남기고 싶지 않다면 클립보드 복사를 켜고 파일 저장을 끄세요.
-- **작업 도구** — 자주 쓰는 기능을 고정하고, 클립보드 기록을 켜거나 작업 중 잠자기를 방지할 수 있습니다. 파일 관리자에서는 여러 폴더를 나란히 열고 파일을 압축하거나 압축을 풀 수 있습니다.
+| 영역 | 할 수 있는 일 |
+| --- | --- |
+| **정리** | 캐시, 로그, 휴지통과 악성 소프트웨어 검사 결과를 검토합니다. 성능 화면에서 프로세스와 로그인 항목을 확인합니다. |
+| **앱 및 개인 정보 보호** | 삭제할 앱과 확장 프로그램을 검토하고 업데이트 및 앱 권한을 확인합니다. |
+| **파일** | 중복 파일과 대용량 파일을 찾고, 폴더를 나란히 보거나 압축 파일과 Finder 우클릭 메뉴를 관리합니다. |
+| **일상 도구** | [영역을 지정](assets/capture.png)해 주석 추가, 문자 인식, 번역, 녹화를 할 수 있습니다. [이미지 자르기와 회전](assets/viewer.png), 클립보드 기록 검색도 지원합니다. |
+| **잠자기 방지** | [타이머를 설정](assets/awake.png)합니다. 덮개를 닫고 계속 실행하려면 전원을 연결하고 보조 프로그램을 승인해야 합니다. |
 
-## 로컬 서비스 관리
+## 로컬 개발 환경
 
-**Developer Tools → Environment Control**에서 빠른 스캔을 실행하고 설치 경로를 확인하세요. MySQL, Redis, Nginx를 관리할 수 있습니다. 소스 버전 **1.38.23**에서는 MinIO와 Nacos 3.3.1을 직접 실행할 수 있습니다. Nacos에는 Oracle JDK 17을 사용합니다. 배포판 1.38.22의 DMG에는 두 서비스의 직접 실행 기능이 포함되지 않았습니다.
+**Developer → Environments → Quick scan**을 여세요. 누락된 도구가 있으면 설치 폴더를 추가하고, 시작하기 전에 버전과 실행 파일 경로를 확인하세요.
 
-![예시 환경의 로컬 서비스 목록과 로그인 시 자동 실행 설정](assets/environment.png)
+![검색된 서비스의 버전과 실행 상태](assets/environment.png)
 
-로그인할 때 서비스를 자동으로 시작하려면 Mac Manager도 로그인 시 열리도록 설정하세요. 독립 실행형 서비스는 Mac Manager에서 실행한 경우에만 앱에서 중지하거나 재시동할 수 있습니다. 다른 탭에서는 여러 Skill을 한꺼번에 업데이트하고 그룹별로 최신 빌드를 남겨 둔 채 이전 빌드를 정리할 수 있습니다.
+- 호환되는 MySQL, Redis, Nginx, MinIO, Nacos를 [시작하거나 재시작](assets/service-start.png)하세요. 로그인할 때 앱이나 독립 서비스를 실행하려면 먼저 Mac Manager의 자동 실행을 켜세요.
+- [포트를 변경](assets/service-ports.png)하기 전에 관리 중인 서비스를 중지하세요. 암호 옵션은 서비스에 따라 다릅니다. 구성 변경 후 자동 실행 설정을 다시 확인하세요.
+- [버전 목록](assets/versions.png)에서 설치된 JDK, Node.js, Python과 공식 버전을 비교하고 지원하는 버전을 설치하세요. 기본 버전 변경은 새 터미널에만 적용됩니다.
+- Homebrew로 패키지를 설치하거나 로컬 Docker로 지원하는 MySQL, PostgreSQL, Redis 컨테이너를 배포하세요.
+- Skill 일괄 업데이트 전에 출처를 확인하세요. [AI 캐시 및 빌드](assets/ai-builds.png)에서 프로젝트와 버전별로 이전 결과물을 살펴보고 휴지통으로 옮기기 전에 Finder에서 확인하세요.
 
-## 텔레메트리 없음을 직접 확인하기
+> Mac Manager를 종료하면 앱이 직접 시작한 독립 서비스도 중지됩니다. Homebrew 서비스는 자체 설정을 따릅니다. 영구 삭제 전에 빌드를 중지하고 중요한 파일을 백업하세요.
+
+## 소스에서 빌드
+
+Apple Silicon Mac에서 Git, Swift 6, Python 3을 준비하세요. DMG를 만들려면 `--app-only`를 빼세요. 서명된 업데이트에는 [추가 설정](docs/IN_APP_UPDATES.md)이 필요합니다.
+
+```bash
+git clone https://github.com/wenkesong-li/MacManager.git
+cd MacManager
+BUILD_ARCHS="--arch arm64" bash scripts/build-dmg.sh --app-only
+open ".build/dmg/Mac Manager.app"
+```
+
+<details>
+<summary>텔레메트리 없음을 직접 확인하기</summary>
+
+버전 조회와 패키지 설치 과정에서 배포 서버에 접속할 수 있습니다. 아래 명령은 설치된 앱 번들을 검사합니다.
 
 업데이트를 확인하거나 Skill을 검색할 때 배포 서버에 연결할 수 있습니다. MinIO와 Nacos를 시작한 뒤에는 로컬 루프백 주소로 응답을 확인합니다.
 
@@ -56,6 +81,8 @@ MalwareBazaar 탐지 데이터 다운로드는 선택 사항입니다. 서명된
 bash scripts/check-network-surface.sh "/Applications/Mac Manager.app"
 ```
 
----
+</details>
 
-[개인정보 보호 및 보안](SECURITY.md) · [BSD-3-Clause](LICENSE)
+## 이용 조건
+
+Mac Manager 3.0에서 새롭게 제공하는 독창적인 콘텐츠는 비상업적 용도로만 사용할 수 있습니다. 제3자 코드와 기존 코드에는 원래 라이선스가 계속 적용됩니다. [LICENSE](LICENSE) · [개인정보 보호 및 보안](SECURITY.md)

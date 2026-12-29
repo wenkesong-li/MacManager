@@ -1,57 +1,38 @@
 <!doctype html>
-<!-- Render at 1280 × 640 with a Chromium browser. All assets are local. -->
-<html lang="zh-CN">
+<html lang="zh-Hans">
 <meta charset="utf-8">
-<title>Mac Manager</title>
+<meta name="viewport" content="width=1280">
+<title>Mac Manager 3.0</title>
 <style>
 * { box-sizing: border-box; }
 body {
-  width: 1280px; height: 640px; margin: 0; overflow: hidden; position: relative;
-  background: radial-gradient(ellipse 77% 106% at 108% 115%, #1498a8, transparent 75%),
-              radial-gradient(ellipse 80% 150% at 72% -45%, #704de0, transparent 76%),
-              linear-gradient(123deg, #0b102a 4%, #16194a 58%, #223968);
-  font-family: -apple-system, "PingFang SC", sans-serif; color: white; -webkit-font-smoothing: antialiased;
+  margin: 0; width: 1280px; height: 640px; overflow: hidden; color: #f8f9ff;
+  background: radial-gradient(ellipse at 80% 10%,#4c3286,transparent 53%),
+    radial-gradient(ellipse at 45% 110%,#0e4764,transparent 64%),#090d22;
+  font-family: -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
 }
-svg { position:absolute; inset:0; }
-main { position:absolute; inset:88px auto 78px 66px; display:flex; flex-direction:column; align-items:flex-start; }
-.logo { width:133px; margin:-9px 0 20px -12px; filter:drop-shadow(0 11px 21px #09102b70); }
-h1 { font-size:62px; line-height:1.1; letter-spacing:-2.8px; margin:0 0 22px; font-weight:730; }
-p { margin:0; line-height:1.63; font-weight:470; font-size:25px; color:#d4daf7; }
-footer { margin-top:auto; font: 17px "SF Mono", Menlo, monospace; color:#a8dbe8; letter-spacing:-.4px; }
-.screen { position:absolute; width:678px; top:80px; right:54px; filter:drop-shadow(0 30px 32px #050c286b); }
+body::before { content:""; position:absolute; inset:0; opacity:.6;
+  background: radial-gradient(circle,#c2e4ff38 .75px,transparent 1px) 3px 3px/21px 21px;
+  mask-image: linear-gradient(125deg,#000 0%, transparent 41%, #000 96%); }
+main { position:absolute; left:70px; top:127px; }
+header { display:flex; align-items:center; gap:22px; }
+header img { width:100px; margin-left:-9px; }
+span { border:1px solid #b0afe447; color:#cbcaff; background:#aa92ff16;
+  font-size:20px; padding:6px 17px; font-weight:600; border-radius:22px; }
+h1 { margin:26px 0 12px; font:700 67px/1.1 -apple-system,BlinkMacSystemFont,sans-serif; letter-spacing:-3.6px; }
+p { color:#c9d9ef; font-size:26px; font-weight:500; margin:18px 0; }
+footer { color:#97b8dc; font-size:17px; margin-top:76px; letter-spacing:1px; }
+.window { position:absolute; top:77px; right:68px; width:674px; border-radius:13px;
+  box-shadow:0 22px 66px #01061980,0 0 0 1px #d5e1ff44; }
+.status { position:absolute; bottom:47px; right:40px; width:231px; border-radius:14px;
+  box-shadow:0 22px 45px #0008,0 0 0 1px #e0dcff42; }
 </style>
-<body>
-<svg viewBox="0 0 1280 640" fill="none" aria-hidden="true">
-  <defs>
-    <path id="wave" d="M-54 667 C239 486 571 803 662 387 S1102 16 1334 -15"/>
-    <linearGradient id="line"><stop stop-color="#8490ee" stop-opacity=".17"/><stop offset=".45" stop-color="#9497fb" stop-opacity=".56"/><stop offset="1" stop-color="#9ccbe3" stop-opacity=".24"/></linearGradient>
-  </defs>
-  <g stroke="url(#line)" stroke-width="1.2">
-    <use href="#wave" transform="translate(0 0)"/>
-    <use href="#wave" transform="translate(6 7)"/>
-    <use href="#wave" transform="translate(12 14)"/>
-    <use href="#wave" transform="translate(18 21)"/>
-    <use href="#wave" transform="translate(24 28)"/>
-    <use href="#wave" transform="translate(30 35)"/>
-    <use href="#wave" transform="translate(36 42)"/>
-    <use href="#wave" transform="translate(42 49)"/>
-    <use href="#wave" transform="translate(48 56)"/>
-    <use href="#wave" transform="translate(54 63)"/>
-    <use href="#wave" transform="translate(60 70)"/>
-    <use href="#wave" transform="translate(66 77)"/>
-    <use href="#wave" transform="translate(72 84)"/>
-    <use href="#wave" transform="translate(78 91)"/>
-    <use href="#wave" transform="translate(84 98)"/>
-    <use href="#wave" transform="translate(90 105)"/>
-    <use href="#wave" transform="translate(96 112)"/>
-  </g>
-</svg>
 <main>
-  <img class="logo" src="app_icon.png" alt="">
+  <header><img src="app_icon.png" alt=""><span>3.0</span></header>
   <h1>Mac Manager</h1>
-  <p>在菜单栏查看系统状态<br>管理本地服务、截图和文件</p>
-  <footer>wenkesong-li / MacManager</footer>
+  <p>开发环境、桌面工具与系统维护</p>
+  <footer>macOS 14+　/　SwiftUI</footer>
 </main>
-<img class="screen" src="demo.png" alt="Mac Manager 智能扫描首页">
-</body>
+<img class="window" src="demo.png" alt="极夜主题下的主窗口">
+<img class="status" src="menu_bar.png" alt="菜单栏系统仪表与快捷工具">
 </html>

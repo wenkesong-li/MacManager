@@ -4,6 +4,8 @@ import MacCleanKit
 
 struct ExtensionsView: View {
     @Environment(AppState.self) private var appState
+    @State private var query = ""
+    @State private var category: ManagedExtensionKind?
     @State private var items: [ManagedExtension] = []
     @State private var isLoading = true
     @State private var isRemoving = false
@@ -11,10 +13,19 @@ struct ExtensionsView: View {
     @State private var errorMessage: String?
     private let client = ManagedExtensionsClient.live()
 
+    private var matches: [ManagedExtension] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return items.filter { item in
+            guard category == nil || item.kind == category else { return false }
+            return term.isEmpty || [item.name, subtitle(for: item), item.path.path(percentEncoded: false)]
+                .contains { $0.localizedCaseInsensitiveContains(term) }
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                ToolHeader(item: .extensions, subtitle: L10n.tr("查看第三方偏好设置面板、Internet 插件和 Safari 扩展", "Review preference panes, Internet plug-ins and Safari extensions", "Панели настроек, интернет-плагины и расширения Safari"))
+                ToolHeader(item: .extensions, subtitle: L10n.tr("管理偏好设置面板、Internet 插件和旧版 Safari 扩展", "Manage preference panes, Internet plug-ins and legacy Safari extensions", "Панели настроек, интернет-плагины и устаревшие расширения Safari"))
                 Spacer()
                 Button {
                     Task { await reload() }
@@ -28,16 +39,16 @@ struct ExtensionsView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
 
-            Group {
+            VStack(spacing: 0) {
                 if isLoading {
                     VStack(spacing: 12) {
                         Spacer()
                         ProgressView()
                             .controlSize(.large)
-                            .tint(.primary)
+                            .tint(Color.managerAccent)
                         Text(L10n.tr("正在查找扩展…", "Looking for extensions…", "Поиск расширений…"))
                             .font(.system(size: 13))
-                            .foregroundStyle(.primary.opacity(0.6))
+                            .foregroundStyle(Color.managerMuted)
                         Spacer()
                     }
                     // Fill the card like the list does; otherwise the container
@@ -47,17 +58,32 @@ struct ExtensionsView: View {
                     VStack(spacing: 16) {
                         ToolGlyph(item: .extensions, size: 64)
                         Text(L10n.tr(
-                            "未找到第三方扩展、插件或偏好设置面板。",
-                            "No third-party extensions, plug-ins, or preference panes found.",
-                            "Сторонние расширения, плагины и панели настроек не найдены."
+                            "未找到第三方插件、偏好设置面板或旧版 Safari 扩展。",
+                            "No third-party plug-ins, preference panes or legacy Safari extensions found.",
+                            "Плагины, панели настроек и устаревшие расширения Safari не найдены."
                         ))
-                        .font(.headline).foregroundStyle(.secondary)
+                        .font(.headline).foregroundStyle(Color.managerMuted)
                         .multilineTextAlignment(.center)
                     }
                     .padding(24)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    list
+                    let rows = matches
+                    CatalogSearch(query: $query,
+                                  placeholder: L10n.tr("搜索扩展、标识符或路径", "Search extensions, IDs or paths"),
+                                  visible: rows.count, total: items.count) {
+                        Picker(L10n.tr("扩展类别", "Extension type"), selection: $category) {
+                            Text(L10n.tr("全部类别", "All types")).tag(nil as ManagedExtensionKind?)
+                            ForEach(ManagedExtensionKind.allCases, id: \.self) { kind in
+                                Text(title(for: kind)).tag(Optional(kind))
+                            }
+                        }
+                        .pickerStyle(.menu).labelsHidden().frame(width: 150)
+                    }
+                    .disabled(isRemoving)
+                    if isRemoving { ProgressView().progressViewStyle(.linear) }
+                    if rows.isEmpty { CatalogNoMatches { query = ""; category = nil } }
+                    else { list(rows) }
                 }
             }
             .toolSurface()
@@ -103,84 +129,35 @@ struct ExtensionsView: View {
         }
     }
 
-    private var list: some View {
-        List {
-            if items.contains(where: { $0.kind == .preferencePane }) {
-                section(
-                    kind: .preferencePane,
-                    title: L10n.tr("偏好设置面板", "Preference Panes", "Панели настроек"),
-                    icon: "slider.horizontal.3"
-                )
-            }
-            if items.contains(where: { $0.kind == .internetPlugin }) {
-                section(
-                    kind: .internetPlugin,
-                    title: L10n.tr("Internet 插件", "Internet Plug-Ins", "Интернет-плагины"),
-                    icon: "puzzlepiece.extension"
-                )
-            }
-            if items.contains(where: { $0.kind == .safariExtension }) {
-                safariSection
+    private func title(for kind: ManagedExtensionKind) -> String {
+        switch kind {
+        case .preferencePane: L10n.tr("偏好设置面板", "Preference Panes", "Панели настроек")
+        case .internetPlugin: L10n.tr("Internet 插件", "Internet Plug-Ins", "Интернет-плагины")
+        case .safariExtension: L10n.tr("旧版 Safari 扩展", "Legacy Safari extensions", "Устаревшие расширения Safari")
+        }
+    }
+
+    private func list(_ items: [ManagedExtension]) -> some View {
+        let groups = Dictionary(grouping: items, by: \.kind)
+        return List {
+            ForEach(ManagedExtensionKind.allCases, id: \.self) { kind in
+                if let rows = groups[kind] {
+                    Section {
+                        ForEach(rows) { item in
+                            row(item)
+                        }
+                    } header: {
+                        HStack {
+                            Text(title(for: kind)).font(.headline)
+                            Text(rows.count, format: .number).monospacedDigit()
+                                .foregroundStyle(Color.managerAccent)
+                        }
+                    }
+                }
             }
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
-    }
-
-    private var safariSection: some View {
-        let rows = items.filter { $0.kind == .safariExtension }
-        return Section {
-            if rows.isEmpty {
-                Text(L10n.tr("未列出任何 Safari 扩展", "No Safari extensions listed", "Расширения Safari не показаны"))
-                    .font(.system(size: 13))
-                    .foregroundStyle(.primary.opacity(0.4))
-            } else {
-                ForEach(rows) { item in
-                    row(item)
-                }
-            }
-            Text(L10n.tr(
-                "Safari 扩展不能在本应用内开启、关闭或删除，以免破坏宿主应用的签名。请在 Safari 设置中管理它们。",
-                "Safari extensions can't be turned on, off, or deleted here — that would break the host app's signature. Manage them in Safari Settings.",
-                "Расширения Safari нельзя включать, выключать или удалять здесь — это сломает подпись приложения-хоста. Управляйте ими в настройках Safari."
-            ))
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-            .padding(.top, 4)
-        } header: {
-            HStack {
-                Label(
-                    L10n.tr("Safari 扩展", "Safari Extensions", "Расширения Safari"),
-                    systemImage: "safari"
-                )
-                .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Button(L10n.tr("打开 Safari 设置", "Open Safari Settings", "Открыть настройки Safari")) {
-                    client.openSafariSettings()
-                }
-                .buttonStyle(ToolActionStyle(.secondary, compact: true))
-            }
-        }
-    }
-
-    private func section(kind: ManagedExtensionKind, title: String, icon: String) -> some View {
-        let rows = items.filter { $0.kind == kind }
-        return Section {
-            if rows.isEmpty {
-                Text(L10n.tr("未找到项目", "Nothing found", "Ничего не найдено"))
-                    .font(.system(size: 13))
-                    .foregroundStyle(.primary.opacity(0.4))
-            } else {
-                ForEach(rows) { item in
-                    row(item)
-                }
-            }
-        } header: {
-            HStack {
-                Label(title, systemImage: icon).font(.headline)
-                Text(rows.count, format: .number).foregroundStyle(.secondary).monospacedDigit()
-            }
-        }
     }
 
     private func row(_ item: ManagedExtension) -> some View {
@@ -196,20 +173,23 @@ struct ExtensionsView: View {
                     if item.election == .enabled {
                         Text(L10n.tr("已启用", "On", "Вкл."))
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.managerMuted)
                     } else if item.election == .disabled {
                         Text(L10n.tr("已停用", "Off", "Выкл."))
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.managerMuted)
                     }
                 }
                 Text(subtitle(for: item))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(.callout)
+                    .foregroundStyle(Color.managerMuted)
                     .truncationMode(.middle)
                     .lineLimit(1)
+                Text((item.path.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
+                    .lineLimit(1).truncationMode(.middle).foregroundStyle(Color.managerMuted).font(.caption)
+                    .help(item.path.path(percentEncoded: false)).textSelection(.enabled)
             }
-            Spacer()
+            Spacer(minLength: 0)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { actions(for: item) }.fixedSize()
                 VStack(alignment: .trailing, spacing: 6) { actions(for: item) }
@@ -221,29 +201,24 @@ struct ExtensionsView: View {
     @ViewBuilder
     private func actions(for item: ManagedExtension) -> some View {
         let action = client.removal(for: item)
-        if item.kind == .safariExtension, action == .none {
-            Button(L10n.tr("打开设置", "Open Settings", "Открыть настройки")) {
-                client.openSafariSettings()
+        let reveal = L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder")
+        Button {
+            client.revealInFinder(item.path)
+        } label: {
+            Label(reveal, systemImage: "folder").labelStyle(.iconOnly)
+        }
+        .buttonStyle(ToolIconStyle())
+        .help(reveal)
+        if action == .trash {
+            Button(L10n.tr("移除", "Remove", "Удалить")) {
+                pendingRemove = item
             }
-            .buttonStyle(ToolActionStyle(.secondary, compact: true))
-            if let host = item.hostAppPath {
-                Button(L10n.tr("显示宿主应用", "Show Host App", "Показать приложение")) {
-                    client.revealInFinder(host)
-                }
-                .buttonStyle(ToolActionStyle(.secondary, compact: true))
-            }
+            .buttonStyle(ToolActionStyle(.destructive, compact: true))
+            .disabled(isRemoving)
         } else {
-            Button(L10n.tr("在 Finder 中显示", "Reveal in Finder", "Показать в Finder")) {
-                client.revealInFinder(item.path)
-            }
-            .buttonStyle(ToolActionStyle(.secondary, compact: true))
-            if action == .trash {
-                Button(L10n.tr("移除", "Remove", "Удалить")) {
-                    pendingRemove = item
-                }
-                .buttonStyle(ToolActionStyle(.destructive, compact: true))
-                .disabled(isRemoving)
-            }
+            Label(L10n.tr("只读", "Read only"), systemImage: "lock")
+                .font(.caption).foregroundStyle(Color.managerMuted)
+                .fixedSize()
         }
     }
 
@@ -251,9 +226,6 @@ struct ExtensionsView: View {
         let location = item.domain == .user
             ? L10n.tr("用户", "User", "Пользователь")
             : L10n.tr("这台 Mac", "This Mac", "Этот Mac")
-        if let host = item.hostAppPath {
-            return "\(location) · \(host.deletingPathExtension().lastPathComponent)"
-        }
         if !item.bundleIdentifier.isEmpty {
             return "\(location) · \(item.bundleIdentifier)"
         }
@@ -262,7 +234,7 @@ struct ExtensionsView: View {
 
     private func reload() async {
         isLoading = true
-        items = await client.load()
+        items = await client.load(.standalone)
         isLoading = false
     }
 
@@ -301,6 +273,7 @@ struct ExtensionsView: View {
                 "Не удалось переместить «\(item.name)» в Корзину."
             )
         }
+        if result.removedCount > 0 { appState.localTrashRevision &+= 1 }
         await reload()
         isRemoving = false
     }

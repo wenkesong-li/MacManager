@@ -29,6 +29,7 @@ struct ClipsView: View {
     @State private var managingApps = false
     @State private var pasteSettings = false
     @State private var editing: ClipLabelDraft?
+    @State private var feedbackTask: Task<Void, Never>?
 
     var body: some View {
         let rows = history.matches(query, scope: scope)
@@ -55,17 +56,16 @@ struct ClipsView: View {
             if history.entries.isEmpty {
                 ClipEmptyView(compact: false)
             } else {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     ClipSearch(query: $query)
-                    Picker("", selection: $scope) {
-                        Text(L10n.tr("全部", "All") + " \(history.entries.count)").tag(ClipScope.all)
-                        Text(L10n.tr("置顶", "Pinned") + " \(history.pinnedCount)").tag(ClipScope.pinned)
-                        ForEach(ClipEntry.Kind.allCases, id: \.self) { kind in
-                            Text(kind.title).tag(ClipScope.kind(kind))
-                        }
-                    }.labelsHidden().frame(width: 120).accessibilityLabel(L10n.tr("类型", "Type"))
+                        .frame(minWidth: 156)
+                    if !query.isEmpty {
+                        Text("\(rows.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                            .accessibilityLabel(L10n.tr("找到 \(rows.count) 条", "\(rows.count) matches"))
+                    }
+                    filters
                 }
-                .padding(.horizontal, 12).padding(.vertical, 10).toolSurface()
+                .padding(.horizontal, 12).padding(.vertical, 9).toolSurface()
                 Group {
                     if let selected {
                         GeometryReader { bounds in
@@ -75,6 +75,7 @@ struct ClipsView: View {
                                         ClipRow(entry: entry, selected: selected.id == entry.id)
                                     }
                                     .buttonStyle(.plain)
+                                    .modifier(ToolFeedback(radius: 9, tint: .managerAccent))
                                     .listRowInsets(EdgeInsets())
                                     .contextMenu {
                                         Button(L10n.tr("复制", "Copy")) { copy(entry) }
@@ -101,8 +102,16 @@ struct ClipsView: View {
                             }
                         }
                     } else {
-                        ContentUnavailableView(L10n.tr("没有匹配的记录", "No matching entries"),
-                                               systemImage: "doc.text.magnifyingglass")
+                        ContentUnavailableView {
+                            Label(L10n.tr("没有匹配的记录", "No matching entries"), systemImage: "doc.text.magnifyingglass")
+                        } description: {
+                            Text(scope == .pinned && query.isEmpty
+                                 ? L10n.tr("在记录详情中点图钉，即可将它固定在顶部。", "Use the pin in the preview to keep an entry at the top.")
+                                 : L10n.tr("尝试其他关键词或切换记录类型。", "Try another search or content type."))
+                        } actions: {
+                            Button(L10n.tr("查看全部记录", "Show all entries")) { query = ""; scope = .all }
+                                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -128,11 +137,16 @@ struct ClipsView: View {
                 }.fixedSize().help(L10n.tr("最多使用 48 MB，优先保留置顶记录，退出时清空。", "Up to 48 MB. Pins are kept first. Cleared on quit."))
             }.padding(.horizontal, 4)
         }
-        .padding(24)
+        .padding(.horizontal, 22).padding(.vertical, 17)
         .onAppear { history.start() }
         .onChange(of: selected?.id) { _, _ in copyError = nil }
         .onChange(of: history.entries.isEmpty) { _, empty in
-            if empty { query = ""; scope = .all; selection = nil }
+            if empty {
+                query = ""; scope = .all; selection = nil
+                feedbackTask?.cancel()
+                feedbackTask = nil
+                copied = nil
+            }
         }
         .sheet(isPresented: $pasteSettings) { ClipPasteSettings() }
         .sheet(isPresented: $managingApps) { ClipIgnoredApps() }
@@ -147,6 +161,15 @@ struct ClipsView: View {
             Text(L10n.tr("仅移除本应用内的历史记录。当前系统剪贴板和原文件不会改变。",
                          "This only removes app history. The current system clipboard and original files are unchanged."))
         }
+    }
+
+    private var filters: some View {
+        ToolFilter(title: L10n.tr("类型", "Type"), selection: $scope, options: [
+            .init(.all, L10n.tr("全部", "All"), "square.grid.2x2", count: history.entries.count),
+            .init(.pinned, L10n.tr("置顶", "Pinned"), "pin", count: history.pinnedCount)
+        ] + ClipEntry.Kind.allCases.map { kind in
+            .init(.kind(kind), kind.title, kind.icon)
+        })
     }
 
     private func pinLabel(_ entry: ClipEntry) -> String {
@@ -210,9 +233,12 @@ struct ClipsView: View {
         copyError = nil
         selection = entry.id
         copied = entry.id
-        Task {
-            try? await Task.sleep(for: .seconds(1.5))
-            if copied == entry.id { copied = nil }
+        feedbackTask?.cancel()
+        let id = entry.id
+        feedbackTask = Task {
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+            if copied == id { copied = nil }
+            feedbackTask = nil
         }
     }
 }
@@ -265,7 +291,7 @@ private struct ClipRow: View {
         }
         .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(selected ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .background(selected ? Color.managerAccent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -293,9 +319,9 @@ private struct ClipEmptyView: View {
         VStack(spacing: compact ? 10 : 14) {
             Image(systemName: history.enabled ? "doc.on.clipboard.fill" : "clipboard")
                 .font(.system(size: compact ? 27 : 38, weight: .medium))
-                .foregroundStyle(.indigo.gradient)
+                .foregroundStyle(Color.managerAccent)
                 .frame(width: compact ? 54 : 74, height: compact ? 54 : 74)
-                .background(.indigo.opacity(0.09), in: RoundedRectangle(cornerRadius: 19))
+                .background(Color.managerAccent.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
             Text(history.enabled ? L10n.tr("等待下一次复制", "Waiting for your next copy")
                  : L10n.tr("保存最近复制的内容", "Keep your recent copies"))
                 .font(.title3.bold())
@@ -329,7 +355,7 @@ private struct ClipSearch: View {
                 .onAppear { if focusOnAppear { searching = true } }
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).accessibilityLabel(L10n.tr("清空搜索", "Clear search"))
+                    .buttonStyle(ToolIconStyle(compact: true)).accessibilityLabel(L10n.tr("清空搜索", "Clear search"))
             }
         }.frame(maxWidth: .infinity, minHeight: 22)
     }
@@ -401,8 +427,14 @@ struct ClipsQuickView: View {
         let selected = rows.first { $0.id == selection } ?? (previewing ? nil : rows.first)
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                Label(L10n.tr("剪贴板历史", "Clipboard history"), systemImage: "doc.on.clipboard")
-                    .font(.headline).lineLimit(1)
+                Image(systemName: "doc.on.clipboard.fill").font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white).frame(width: 32, height: 32)
+                    .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.tr("剪贴板历史", "Clipboard history")).font(.headline)
+                    Text(L10n.tr("本次会话", "This session") + "  ·  " + String(history.entries.count))
+                        .font(.caption.monospacedDigit()).foregroundStyle(Color.managerMuted)
+                }.lineLimit(1)
                 Spacer(minLength: 0)
                 if history.enabled { ClipSkipButton() }
                 if history.enabled || !history.entries.isEmpty { ClipRecordButton() }

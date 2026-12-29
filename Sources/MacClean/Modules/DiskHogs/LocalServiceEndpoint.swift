@@ -86,19 +86,22 @@ struct LocalServiceEndpoint: Sendable {
 
     /// lsof only lists listeners on the selected ports. For readiness we also
     /// require that the *child we launched* owns the API and the console.
-    private func listeners(pid: pid_t?) async -> BoundedProcess.Outcome {
+    private static func listeners(ports: [Int], pid: pid_t?) async -> BoundedProcess.Outcome {
         var args = ["-nP", "-iTCP:" + ports.map(String.init).joined(separator: ","), "-sTCP:LISTEN", "-Fn"]
         if let pid { args += ["-a", "-p", String(pid)] }
         return await BoundedProcess.run("/usr/sbin/lsof", args, timeout: .seconds(2))
     }
 
-    func portsFree() async -> Bool {
-        guard case let .exited(status, output, error) = await listeners(pid: nil) else { return false }
+    func portsFree() async -> Bool { await Self.portsFree(ports) }
+
+    static func portsFree(_ ports: [Int]) async -> Bool {
+        guard !ports.isEmpty, ports.allSatisfy({ (1...65535).contains($0) }),
+              case let .exited(status, output, error) = await listeners(ports: ports, pid: nil) else { return false }
         return status == 1 && output.isEmpty && error.isEmpty
     }
 
     func ready(pid: pid_t) async -> Bool {
-        guard case let .exited(0, output, _) = await listeners(pid: pid) else { return false }
+        guard case let .exited(0, output, _) = await Self.listeners(ports: ports, pid: pid) else { return false }
         let rows = String(decoding: output, as: UTF8.self).split(separator: "\n")
         guard rows.contains("p\(pid)"), rows.contains("n127.0.0.1:\(api)"),
               rows.contains("n127.0.0.1:\(console)") else { return false }

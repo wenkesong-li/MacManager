@@ -27,9 +27,7 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
         super.init()
         item.autosaveName = autosaveName
         guard let button = item.button else { return }
-        let image = Bundle.main.url(forResource: "mark", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
-            ?? NSImage(systemSymbolName: "macwindow", accessibilityDescription: MCConstants.appName)
-        image?.isTemplate = true
+        let image = ManagerMark.template.copy() as? NSImage
         image?.size = NSSize(width: 18, height: 18)
         button.image = image
         button.imagePosition = .imageOnly
@@ -49,6 +47,15 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
         tracking = area
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(readoutChanged(_:)),
             name: MenuReadout.changed, object: nil, suspensionBehavior: .deliverImmediately)
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(appearanceChanged(_:)),
+            name: ManagerTheme.changed, object: nil, suspensionBehavior: .deliverImmediately)
+    }
+
+    @objc private func appearanceChanged(_ notification: Notification) {
+        // Never let a status item's wallpaper-dependent appearance override the user's choice.
+        let appearance = ManagerTheme.trayAppearance
+        dashboard.appearance = appearance
+        panel?.appearance = appearance
     }
 
     @objc private func readoutChanged(_ notification: Notification) {
@@ -111,7 +118,12 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
         } else if dashboard.isShown {
             dashboard.performClose(nil)
         } else {
-            dashboard.contentViewController = NSHostingController(rootView: dashboardContent)
+            dashboard.appearance = ManagerTheme.trayAppearance
+            var content = dashboardContent
+            if let screen = button.window?.screen {
+                content.availableHeight = max(340, screen.visibleFrame.height - 36)
+            }
+            dashboard.contentViewController = NSHostingController(rootView: content)
             dashboard.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             // An icon-only status item with hover off may have no previous sample.
             Task { [weak self] in
@@ -196,6 +208,7 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
             let size = StatusPreview.size
             let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
                                 styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+            panel.appearance = ManagerTheme.trayAppearance
             panel.isReleasedWhenClosed = false
             panel.level = .popUpMenu
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
@@ -244,6 +257,7 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
 
     package func remove() {
         DistributedNotificationCenter.default().removeObserver(self, name: MenuReadout.changed, object: nil)
+        DistributedNotificationCenter.default().removeObserver(self, name: ManagerTheme.changed, object: nil)
         singleClick?.cancel()
         singleClick = nil
         poll?.cancel()
@@ -266,7 +280,8 @@ private final class StatusReading {
 }
 
 private struct StatusPreview: View {
-    static let size = NSSize(width: 332, height: 292)
+    static let size = NSSize(width: 388, height: 290)
+    var availableHeight: CGFloat = 544
     var onTrashAction: (MenuStatusItem.TrashAction) -> Void = { _ in }
     var openModule: ((String?) -> Void)?
     private let reading = StatusReading()
@@ -283,77 +298,261 @@ private struct StatusPreview: View {
 
     var body: some View {
         Group {
-            if editing {
-                MenuToolEditor { editing = false }
+            if let openModule {
+                if editing {
+                    MenuToolEditor { editing = false }
+                        .frame(height: min(availableHeight - 32, 492))
+                } else {
+                    VStack(spacing: 12) {
+                        readings
+                        Divider()
+                        MenuShortcutShelf(edit: { editing = true }, open: { openModule($0) })
+                        MenuOpenButton { openModule(nil) }
+                    }
+                }
             } else {
                 summary
             }
         }
         .font(.system(size: 12, weight: .medium)).monospacedDigit()
+        .tint(MenuInk.accent)
         .padding(16)
-        .frame(width: Self.size.width, height: openModule == nil ? Self.size.height :
-            (editing || MenuQuickTools.items(tools).count > 4 ? 504 : 442))
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.primary.opacity(0.12)).allowsHitTesting(false))
+        .frame(width: Self.size.width)
+        .background(MenuDashboardGlass())
+    }
+
+    @ViewBuilder private var readings: some View {
+        // Reserve the pinned actions and main-window button before allowing
+        // a short display to scroll the readings independently.
+        let reserved: CGFloat = MenuQuickTools.items(tools).count > 4 ? 268 : 204
+        let room = availableHeight - reserved
+        if room >= Self.size.height - 32 {
+            summary
+        } else {
+            ScrollView { summary }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: room)
+        }
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
-                Label(MCConstants.appName, systemImage: "waveform.path.ecg").font(.headline)
-                Spacer()
-                if let level = stats?.batteryLevel {
-                    Image(systemName: stats?.batteryIsCharging == true ? "battery.100.bolt" : "battery.75")
-                    Text(level, format: .percent.precision(.fractionLength(0)))
-                }
-            }
-            if let stats {
-                line("CPU", "cpu", stats.cpuUsage, .blue,
-                     stats.gpuUsage.map { "GPU \($0.formatted(.percent.precision(.fractionLength(0))))" })
-                line(L10n.tr("内存", "Memory"), "memorychip", stats.memoryPressure, .purple,
-                     "\(FileSizeFormatter.format(stats.memoryUsed)) / \(FileSizeFormatter.format(stats.memoryTotal))")
-                let disk = DiskUsage(total: stats.diskTotal, free: stats.diskFree)
-                line(L10n.tr("磁盘", "Disk"), "internaldrive", disk.usedFraction, .teal,
-                     L10n.tr("\(FileSizeFormatter.format(disk.free)) 可用", "\(FileSizeFormatter.format(disk.free)) free"))
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(.blue)
-                    Text(speed?.formattedIn ?? "—")
-                    Spacer()
-                    Image(systemName: "arrow.up.circle.fill").foregroundStyle(.teal)
-                    Text(speed?.formattedOut ?? "—")
-                }
-            } else {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            Divider()
+        VStack(spacing: 12) {
+            MenuOverview(stats: stats, speed: speed)
             LocalTrashRow(onTrashAction: onTrashAction)
-            if let openModule {
-                MenuShortcutShelf(edit: { editing = true }, open: { openModule($0) })
-                Button { openModule(nil) } label: {
-                    HStack(spacing: 6) {
-                        Text(L10n.tr("打开 Mac Manager", "Open Mac Manager"))
-                        Image(systemName: "arrow.up.right")
-                    }
-                    .fontWeight(.semibold).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 33)
-                    .background(Color.indigo.gradient, in: RoundedRectangle(cornerRadius: 10))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
         }
     }
+}
 
-    private func line(_ label: String, _ symbol: String, _ usage: Double, _ tint: Color, _ detail: String?) -> some View {
-        VStack(spacing: 5) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).foregroundStyle(tint).frame(width: 16)
-                Text(label)
-                Text(usage, format: .percent.precision(.fractionLength(0))).fontWeight(.semibold)
-                Spacer(minLength: 2)
-                if let detail { Text(detail).foregroundStyle(.secondary).font(.caption).lineLimit(1).minimumScaleFactor(0.8) }
+/// One material for the non-activating preview, the click popover and the login helper.
+package struct MenuDashboardGlass: View {
+    @AppStorage(ManagerTheme.materialKey, store: SharedAppState.defaults) private var opacity = ManagerTheme.defaultMaterial
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
+    package init() {}
+
+    package var body: some View {
+        let theme = ManagerTheme.current
+        let solid = opaque || contrast == .increased
+        let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
+        ZStack {
+            if !solid { shape.fill(.regularMaterial) }
+            shape.fill(theme.panel.opacity(solid ? 1 : min(1, max(0.25, opacity))))
+            if !solid {
+                shape.fill(RadialGradient(colors: [theme.highlights[0].opacity(0.32), .clear],
+                                          center: .topLeading, startRadius: 0, endRadius: 225))
+                shape.fill(RadialGradient(colors: [theme.highlights[2].opacity(0.24), .clear],
+                                          center: .bottomTrailing, startRadius: 0, endRadius: 245))
             }
-            ProgressView(value: min(max(usage, 0), 1)).progressViewStyle(.linear).tint(tint)
+            shape.strokeBorder(solid ? Color.primary.opacity(0.25) : .white.opacity(scheme == .dark ? 0.14 : 0.72))
         }
+        .allowsHitTesting(false)
+    }
+}
+
+package struct MenuOpenButton: View {
+    private let action: () -> Void
+
+    package init(action: @escaping () -> Void) { self.action = action }
+
+    package var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "macwindow")
+                Text(L10n.tr("打开 Mac Manager", "Open Mac Manager", "Открыть Mac Manager"))
+                Spacer()
+                Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .bold))
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 37)
+        }.buttonStyle(MenuActionStyle(primary: true))
+    }
+}
+
+package struct MenuOverview: View {
+    @AppStorage(WorkspaceName.key, store: SharedAppState.defaults) private var nickname = ""
+    private let stats: SystemStatsCollector.SystemStats?
+    private let speed: NetworkSpeedMonitor.NetworkSpeed?
+
+    package init(stats: SystemStatsCollector.SystemStats?, speed: NetworkSpeedMonitor.NetworkSpeed?) {
+        self.stats = stats
+        self.speed = speed
+    }
+
+    package var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                ManagerMark(size: 26)
+                let title = WorkspaceName.title(nickname, fallback: MCConstants.appName)
+                Text(verbatim: title).font(.system(size: 16, weight: .bold))
+                    .lineLimit(1).truncationMode(.tail).help(title)
+                Spacer()
+                if let stats, let level = stats.batteryLevel, level.isFinite {
+                    battery(level, charging: stats.batteryIsCharging).fixedSize()
+                }
+            }
+            .frame(height: 28)
+            if let stats {
+                gauges(stats)
+                HStack(spacing: 0) {
+                    reading("arrow.down.circle.fill", L10n.tr("下载", "Download"), speed?.formattedIn ?? "—")
+                    Divider().frame(height: 13)
+                    reading("arrow.up.circle.fill", L10n.tr("上传", "Upload"), speed?.formattedOut ?? "—")
+                    Divider().frame(height: 13)
+                    reading("clock.fill", L10n.tr("运行时间", "Uptime"), uptime(stats.uptime))
+                }
+                .frame(height: 33)
+                .background(MenuInk.accent.opacity(0.07), in: Capsule())
+            } else {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel(L10n.tr("正在读取系统状态", "Reading system status"))
+            }
+        }
+        .frame(height: 202)
+        .foregroundStyle(MenuInk.title)
+        .font(.system(size: 12, weight: .medium)).monospacedDigit()
+    }
+
+    private func battery(_ level: Double, charging: Bool) -> some View {
+        let fraction = min(1, max(0, level))
+        let step = Int((fraction * 4).rounded()) * 25
+        let label = charging ? L10n.tr("充电中", "Charging") : L10n.tr("电量", "Battery")
+        return HStack(spacing: 5) {
+            Image(systemName: charging ? "battery.100.bolt" : "battery.\(step)percent")
+                .foregroundStyle(charging ? Color.green : (fraction < 0.2 ? Color.red : MenuInk.accent))
+            Text(fraction, format: .percent.precision(.fractionLength(0)))
+        }
+        .padding(.horizontal, 9).frame(height: 24)
+        .background(MenuInk.accent.opacity(0.08), in: Capsule())
+        .accessibilityElement(children: .ignore).accessibilityLabel(label)
+        .accessibilityValue(Text(fraction, format: .percent.precision(.fractionLength(0))))
+        .help(label)
+    }
+
+    private func gauges(_ stats: SystemStatsCollector.SystemStats) -> some View {
+        let disk = DiskUsage(total: stats.diskTotal, free: stats.diskFree)
+        let free = FileSizeFormatter.format(disk.free)
+        let colors = ManagerTheme.current.spectrum
+        let graphics = stats.gpuUsage.map { "GPU \($0.formatted(.percent.precision(.fractionLength(0))))" }
+        return HStack(spacing: 3) {
+            MenuUsageDial(title: "CPU", symbol: "cpu", value: stats.cpuUsage,
+                          detail: graphics ?? L10n.tr("处理器", "Processor"), color: colors[0])
+            MenuUsageDial(title: L10n.tr("内存", "Memory", "Память"), symbol: "memorychip",
+                          value: stats.memoryTotal > 0 ? stats.memoryPressure : nil,
+                          detail: "\(FileSizeFormatter.format(stats.memoryUsed)) / \(FileSizeFormatter.format(stats.memoryTotal))",
+                          color: colors[1])
+            MenuUsageDial(title: L10n.tr("磁盘", "Disk", "Диск"), symbol: "internaldrive",
+                          value: stats.diskTotal > 0 ? disk.usedFraction : nil,
+                          detail: L10n.tr("\(free) 可用", "\(free) free", "Свободно \(free)"), color: colors[2])
+        }
+        .frame(height: 117)
+    }
+
+    private func reading(_ symbol: String, _ label: String, _ value: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).foregroundStyle(MenuInk.accent)
+            Text(value).lineLimit(1).minimumScaleFactor(0.78)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityValue(value)
+        .help(label)
+    }
+
+    private func uptime(_ seconds: TimeInterval) -> String {
+        let minutes = Int(seconds) / 60, hours = minutes / 60
+        if hours >= 24 { return L10n.tr("\(hours/24)天 \(hours%24)时", "\(hours/24)d \(hours%24)h", "\(hours/24)д \(hours%24)ч") }
+        return L10n.tr("\(hours)时 \(minutes%60)分", "\(hours)h \(minutes%60)m", "\(hours)ч \(minutes%60)м")
+    }
+}
+
+private struct MenuUsageDial: View {
+    let title: String
+    let symbol: String
+    let value: Double?
+    let detail: String
+    let color: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let fraction = value.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil }
+        let amount = fraction ?? 0
+        let caption = fraction == nil ? L10n.tr("暂无数据", "Unavailable") : detail
+        let percentage = fraction.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "—"
+        VStack(spacing: 4) {
+            ZStack {
+                scale
+                ring(amount)
+                VStack(spacing: 3) {
+                    Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(amount > 0.9 ? Color.red : ManagerTheme.current.muted)
+                    Text(percentage).font(.system(size: 19, weight: .bold, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.72).frame(width: 57)
+                }
+                .offset(y: -3)
+                Text(title).font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .frame(width: 60).offset(y: 37)
+            }
+            .frame(width: 94, height: 94)
+            Text(caption).font(.system(size: 11)).foregroundStyle(ManagerTheme.current.muted)
+                .lineLimit(1).minimumScaleFactor(0.76)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore).accessibilityLabel(title)
+        .accessibilityValue(percentage + ", " + caption)
+        .help(title + "  " + percentage + " · " + caption)
+    }
+
+    private var scale: some View {
+        Canvas { context, area in
+            let radius = area.width / 2
+            context.translateBy(x: radius, y: radius)
+            context.rotate(by: .degrees(135))
+            for index in 0...30 {
+                let major = index.isMultiple(of: 5)
+                var tick = Path()
+                tick.move(to: CGPoint(x: radius - 1, y: 0))
+                tick.addLine(to: CGPoint(x: radius - (major ? 6 : 3.5), y: 0))
+                context.stroke(tick, with: .color(.primary.opacity(major ? 0.48 : 0.23)), lineWidth: major ? 1.4 : 1)
+                context.rotate(by: .degrees(9))
+            }
+        }
+        .frame(width: 94, height: 94)
+    }
+
+    private func ring(_ amount: Double) -> some View {
+        let style = StrokeStyle(lineWidth: 6, lineCap: .round)
+        let colors = amount > 0.90 ? [Color.orange, Color.red] : [color, MenuInk.accent]
+        return ZStack {
+            Circle().trim(from: 0, to: 0.75).stroke(MenuInk.title.opacity(0.10), style: style)
+            Circle().trim(from: 0, to: 0.75 * amount)
+                .stroke(AngularGradient(colors: colors, center: .center, startAngle: .zero, endAngle: .degrees(270)), style: style)
+                .opacity(amount > 0 ? 1 : 0)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.34), value: amount)
+        }
+        .frame(width: 70, height: 70)
+        .rotationEffect(.degrees(135))
     }
 }

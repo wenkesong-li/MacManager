@@ -131,10 +131,10 @@ mkdir -p "${APP_BUNDLE}/Contents/MacOS"
 mkdir -p "${APP_BUNDLE}/Contents/Resources"
 
 cp "${BUILD_DIR}/MacManager" "${APP_BUNDLE}/Contents/MacOS/"
-cp LICENSE "${APP_BUNDLE}/Contents/Resources/LICENSE"
 cp assets/mark.svg "${APP_BUNDLE}/Contents/Resources/mark.svg"
 echo "  → Compiling local PP-OCRv5 models"
 swift scripts/compile-ocr.swift Resources/PaddleOCR "${APP_BUNDLE}/Contents/Resources/PaddleOCR"
+bash scripts/package-licenses.sh "${APP_BUNDLE}/Contents/Resources"
 
 cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -208,6 +208,24 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
     <string>仅在你选择麦克风作为录屏音源时录制声音。</string>
     <key>NSDesktopFolderUsageDescription</key>
     <string>Show screenshots from the screenshot folder you selected.</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Image</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.png</string>
+                <string>public.jpeg</string>
+                <string>public.heic</string>
+                <string>org.webmproject.webp</string>
+                <string>com.compuserve.gif</string>
+                <string>public.tiff</string>
+                <string>com.microsoft.bmp</string>
+            </array>
+        </dict>
+    </array>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

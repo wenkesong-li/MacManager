@@ -23,7 +23,7 @@ enum ShortcutCategory: Hashable, Identifiable, Sendable {
         case .menu, .shelf, .focusMenu: self = .menu
         case .awake: self = .awake
         case .compress, .extract: self = .archives
-        case .main, .theme: self = .general
+        case .main, .theme, .toolFinder: self = .general
         case .scan, .clean: self = .cleanup
         case .page(let page): self = .pages(page.section)
         }

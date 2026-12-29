@@ -12,20 +12,25 @@ package struct LocalTrashRow: View {
         HStack(spacing: 9) {
             Button { onTrashAction(.review) } label: {
                 HStack(spacing: 9) {
-                    Image(systemName: "trash.fill")
-                        .font(.system(size: 15)).foregroundStyle(.orange)
+                    Image(systemName: "trash")
+                        .font(.system(size: 15, weight: .medium)).foregroundStyle(MenuInk.accent)
                         .frame(width: 31, height: 31)
-                        .background(.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 9))
+                        .background(MenuInk.accent.opacity(0.09), in: Circle())
+
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.tr("本机废纸篓", "Local Trash")).fontWeight(.semibold)
-                        Text(trashDetail).font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 5) {
+                            Text(L10n.tr("本机废纸篓", "Local Trash")).fontWeight(.semibold).foregroundStyle(MenuInk.title)
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(ManagerTheme.current.muted).accessibilityHidden(true)
+                        }
+                        Text(trashDetail).font(.system(size: 11)).foregroundStyle(ManagerTheme.current.muted)
                             .lineLimit(1).minimumScaleFactor(0.85)
                     }
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MenuActionStyle(quiet: true))
             .help(L10n.tr("查看废纸篓", "Review Trash"))
             if case .items = trash.summary {
                 Button { onTrashAction(.empty) } label: {
@@ -38,10 +43,18 @@ package struct LocalTrashRow: View {
                 .buttonStyle(.plain)
                 .disabled(trash.busy)
             } else if case .unavailable = trash.summary {
-                Button(L10n.tr("查看并清理", "Review Trash")) { onTrashAction(.review) }
+                Button { onTrashAction(.review) } label: {
+                    Text(L10n.tr("查看并清理", "Review Trash"))
+                        .padding(.horizontal, 10).frame(height: 29)
+                }
+                .buttonStyle(MenuActionStyle())
             }
         }
-        .frame(height: 34)
+        .padding(.horizontal, 7)
+        .frame(height: 44)
+        .background(MenuInk.surface.opacity(0.52), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
+            .strokeBorder(MenuInk.accent.opacity(0.11)).allowsHitTesting(false))
     }
 
     private var trashDetail: String {

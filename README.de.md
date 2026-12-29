@@ -1,45 +1,46 @@
-<p align="center"><img src="assets/app_icon.png" width="96" alt="Mac Manager"></p>
-<h1 align="center">Mac Manager</h1>
+# Mac Manager
 
-[简体中文](README.md) · [English](README.en.md) · [Download](https://github.com/wenkesong-li/MacManager/releases/latest) · [Lizenz](LICENSE)
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Deutsch** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
 
-Mit Mac Manager siehst du die Systemauslastung direkt in der Menüleiste. Im Hauptfenster kannst du den Speicherplatz prüfen, Aufnahmen bearbeiten und lokale Entwicklungsdienste starten.
+[3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Versionen](https://github.com/wenkesong-li/MacManager/releases) · [Anleitung auf Chinesisch](docs/USER_GUIDE.zh-CN.md)
 
-![Startansicht von Mac Manager mit CPU, Arbeitsspeicher, Festplatte und häufig verwendeten Werkzeugen](assets/demo.png)
+Prüfe den freien Speicherplatz oder starte einen Dienst direkt in der Menüleiste. Im Hauptfenster kannst du installierte Versionen vergleichen und alte Builds nach Projekt sortieren.
 
-*Die Abbildungen zeigen die chinesische Oberfläche mit Beispieldaten.*
+![Übersicht mit freiem Speicherplatz, CPU- und RAM-Auslastung](assets/demo.png)
 
-## Installation
+## Erste Schritte
 
-1. Lade die DMG-Datei aus den [GitHub-Releases](https://github.com/wenkesong-li/MacManager/releases/latest) herunter. Die veröffentlichte Version 1.38.22 benötigt einen Mac mit Apple-Chip und macOS 14 oder neuer.
-2. Öffne das Image und ziehe **Mac Manager** in den Ordner **Programme**. Die App ist lokal signiert und wurde nicht von Apple notarisiert. macOS kann deshalb eine Warnung anzeigen.
-3. Öffne die App. Erteile Berechtigungen passend zur Funktion, etwa für die Bildschirmaufnahme, wenn du ein Video aufzeichnen möchtest.
+1. Diese Anleitung beschreibt den Quellstand 3.0.0. Prüfe Version, Prozessorarchitektur und Signaturhinweise. Ziehe **Mac Manager.app** in den Ordner **Programme**.
+2. Ein Klick auf [**M**](assets/menu_bar.png) zeigt Systemwerte und Favoriten, ein Doppelklick öffnet das Hauptfenster und ein Rechtsklick das Werkzeugmenü.
+3. In der Werkzeugübersicht kannst du Einträge verschieben oder ausblenden. Wähle in den Einstellungen ein Design und Tastenkürzel. Erteile nur benötigte Rechte.
 
-## Das M in der Menüleiste
+## Werkzeuge finden
 
-- **Einmal klicken** zeigt CPU, Arbeitsspeicher, freien Speicherplatz und Papierkorb. Über **Bearbeiten** wählst du die Schnellzugriffe aus und ordnest sie per Drag-and-drop an.
-- **Doppelklicken** öffnet das Hauptfenster.
-- **Rechtsklicken** zeigt die Werkzeugliste.
+| Bereich | Funktionen |
+| --- | --- |
+| **Bereinigung** | Caches, Protokolle, Papierkorb und Malware-Funde prüfen. Unter Leistung siehst du Prozesse und Anmeldeobjekte. |
+| **Apps und Datenschutz** | Apps und Erweiterungen vor dem Entfernen prüfen, Updates suchen und Zugriffsrechte einsehen. |
+| **Dateien** | Duplikate und große Dateien suchen, Ordner nebeneinander öffnen, Archive verwalten und Finder-Aktionen einrichten. |
+| **Alltag** | [Einen Bereich auswählen](assets/capture.png), markieren, Text erkennen, übersetzen oder aufnehmen. [Bilder zuschneiden und drehen](assets/viewer.png) und die Zwischenablage durchsuchen. |
+| **Ruhezustand** | [Timer einstellen](assets/awake.png). Für den Betrieb bei geschlossenem Deckel sind Netzstrom und ein genehmigtes Hilfsprogramm erforderlich. |
 
-Wähle für eine Aufnahme zuerst einen Bereich aus. Standardmäßig entsteht ein Bildschirmfoto. Für ein Video wechselst du zur Bildschirmaufnahme und wartest den Countdown ab. Im [Aufnahmefenster](assets/capture.png) kannst du die gespeicherten Dateien ansehen und löschen.
+## Lokale Entwicklungsumgebung
 
-## Lokale Dienste verwalten
+Öffne **Developer → Environments → Quick scan**. Ergänze bei Bedarf den Installationsordner. Prüfe vor dem Start die Version und den Pfad der ausführbaren Datei.
 
-Öffne in den Entwicklerwerkzeugen die Umgebungsverwaltung und starte den Schnellscan. Die Liste zeigt die erkannten Dienste mit Version, Pfad und Status. Prüfe vor dem Start, welche Installation du ausgewählt hast.
+![Erkannte Dienste mit Version und Status](assets/environment.png)
 
-![Lokale Dienste in der Umgebungsverwaltung](assets/environment.png)
+- Kompatible Installationen von MySQL, Redis, Nginx, MinIO und Nacos lassen sich [starten und neu starten](assets/service-start.png). Aktiviere zuerst den Anmeldestart von Mac Manager, dann den der Apps und eigenständigen Dienste.
+- Stoppe den verwalteten Dienst, bevor du [Ports änderst](assets/service-ports.png). Passwortoptionen hängen vom Dienst ab. Prüfe nach Änderungen erneut den Autostart.
+- Vergleiche JDK, Node.js und Python mit den [veröffentlichten Versionen](assets/versions.png) und installiere verfügbare Pakete. Die Standardversion gilt nur für neue Terminals.
+- Installiere Pakete über Homebrew oder richte unterstützte MySQL-, PostgreSQL- und Redis-Container mit lokalem Docker ein.
+- Prüfe vor Sammelupdates die Quellen der Skills. Unter [AI Cache & Builds](assets/ai-builds.png) kannst du ältere Builds nach Projekt und Version im Finder prüfen, bevor du sie in den Papierkorb legst.
 
-Der **Quellstand 1.38.23** unterstützt neben MySQL, Redis und Nginx auch den direkten Start von MinIO und Nacos 3.3.1. Im veröffentlichten DMG 1.38.22 fehlen die Startfunktionen für diese beiden Dienste.
-
-- Für die direkte Steuerung werden passende Installationen unter `~/Developer/Tools` oder `~/Documents/development tools` geprüft. MinIO liest `minio/config/minio.env`. Nacos verwendet Oracle JDK 17 und `nacos/conf/application.properties`.
-- Aktiviere für den automatischen Start zuerst „Beim Anmelden starten“ für Mac Manager und dann den Schalter am Dienst. Bei Konflikten prüfe, ob schon ein anderer Dienst denselben Port belegt.
-- Direkt gestartete Instanzen kannst du stoppen und neu starten. Beim Beenden von Mac Manager werden sie beendet. Für extern gestartete Instanzen verwendest du das jeweilige Startprogramm.
-
-Unter [KI-Cache und Build-Dateien](assets/ai-builds.png) kannst du ältere Installationspakete prüfen und in den Papierkorb verschieben. Die neueste Version jeder Gruppe bleibt erhalten. Prüfe die Auswahl, bevor du den Papierkorb leerst. Die Skill-Verwaltung kann alle installierten Skills auf Updates prüfen und ausgewählte Skills gemeinsam aktualisieren.
+> Beim Beenden stoppt Mac Manager die direkt gestarteten eigenständigen Dienste. Homebrew verwaltet seine Dienste selbst. Stoppe laufende Builds und sichere wichtige Dateien vor dem endgültigen Löschen.
 
 ## Aus dem Quellcode bauen
 
-Für 1.38.23 benötigst du auf einem Mac mit Apple-Chip die Swift-6-Toolchain, Python 3 und Git. Die folgenden Befehle starten die App direkt im Projektordner. Eine installierte Version bleibt unverändert.
+Für Apple Silicon brauchst du Git, Swift 6 und Python 3. Lass `--app-only` weg, um ein DMG zu erstellen. Signierte Updates erfordern [weitere Einstellungen](docs/IN_APP_UPDATES.md).
 
 ```bash
 git clone https://github.com/wenkesong-li/MacManager.git
@@ -48,7 +49,10 @@ BUILD_ARCHS="--arch arm64" bash scripts/build-dmg.sh --app-only
 open ".build/dmg/Mac Manager.app"
 ```
 
-## Telemetriefreiheit selbst überprüfen
+<details>
+<summary>Telemetriefreiheit selbst überprüfen</summary>
+
+Versionsabfragen und Paketinstallationen können Anbieter kontaktieren. Die folgenden Befehle prüfen das installierte App-Paket.
 
 Versionsprüfungen, Skill-Downloads und die optionale Aktualisierung der MalwareBazaar-Datenbank können Netzwerkzugriffe auslösen. Bei einem Treffer für eine signierte Datei kann macOS über Apples OCSP-Dienst prüfen, ob das Signaturzertifikat widerrufen wurde. Für MinIO und Nacos prüft Mac Manager die Betriebsbereitschaft lokal.
 
@@ -72,4 +76,8 @@ Im Stammverzeichnis des Quellcodes kannst du zusätzlich die Netzwerkfunktionen 
 bash scripts/check-network-surface.sh "/Applications/Mac Manager.app"
 ```
 
-[Datenschutz und Sicherheit](SECURITY.md) · [BSD-3-Clause](LICENSE)
+</details>
+
+## Nutzungsbedingungen
+
+Die mit Mac Manager 3.0 neu bereitgestellten eigenen Inhalte dürfen ausschließlich nicht kommerziell genutzt werden. Für Code Dritter und bestehenden Code gelten weiterhin die ursprünglichen Lizenzen. [LICENSE](LICENSE) · [Datenschutz und Sicherheit](SECURITY.md)

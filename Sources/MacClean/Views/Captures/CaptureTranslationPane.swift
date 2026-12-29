@@ -154,6 +154,31 @@ struct CaptureTranslationPane<Original: View>: View {
         return language.minimalIdentifier
     }
 
+    // Menus contain many isolated product names, numbers and units. Use
+    // script evidence before passing that noisy text to the language model.
+    private static func sourceLanguage(_ text: String) -> NLLanguage? {
+        let sample = String(text.prefix(3000))
+        var han = ""
+        var others = 0
+        var hasKanaOrHangul = false
+        for scalar in sample.unicodeScalars where scalar.properties.isAlphabetic {
+            switch scalar.value {
+            case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0x20000...0x2FA1F:
+                han.unicodeScalars.append(scalar)
+            case 0x3040...0x30FF, 0x31F0...0x31FF, 0xAC00...0xD7AF, 0xFF66...0xFF9F:
+                hasKanaOrHangul = true
+            default:
+                others += 1
+            }
+        }
+        if !hasKanaOrHangul, han.count >= 2, han.count * 3 >= others {
+            return NLLanguageRecognizer.dominantLanguage(for: han) == .traditionalChinese
+                ? .traditionalChinese : .simplifiedChinese
+        }
+        let words = sample.split { !$0.isLetter }.joined(separator: " ")
+        return NLLanguageRecognizer.dominantLanguage(for: words)
+    }
+
     private func schedule(_ request: Query) async {
         job = nil
         translation = ""
@@ -169,7 +194,7 @@ struct CaptureTranslationPane<Original: View>: View {
             return
         }
         if request.source.isEmpty {
-            guard let language = NLLanguageRecognizer.dominantLanguage(for: String(request.text.prefix(3000))) else {
+            guard let language = Self.sourceLanguage(request.text) else {
                 problem = L10n.tr("无法判断语言，请在原文上方选择语言。", "Select the language above the original text.")
                 return
             }

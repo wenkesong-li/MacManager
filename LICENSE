@@ -1,3 +1,44 @@
+Mac Manager 3.0 — 非商业使用许可与第三方声明
+Mac Manager 3.0 — Noncommercial Terms and Third-Party Notices
+
+适用范围
+
+以下非商业条款仅适用于 Mac Manager 权利人有权许可、在 3.0 中首次提供的原创
+代码、设计和文档。识别这些增量时可对照 1.38.28 的仓库提交
+e92a7736f21868f188173415cde5052ce9c4598c。新增文件、差异行及资源中可能
+仍含第三方材料。对既有代码、此前按其他条款授权的副本以及第三方材料，
+以各自的原许可为准。本声明不撤销既有权利，也不将第三方材料改为非商业许可。
+
+非商业使用条款
+
+1. 在遵守本条款的前提下，权利人允许免费、非独占地使用、复制、研究、修改
+   和分发适用范围内的材料以及包含这些材料的修改版，仅限非商业目的。
+2. 未经相应权利人事先书面授权，禁止将上述材料用于商业目的，包括销售、
+   收费分发、集成到商业产品或付费服务、为客户提供有偿服务，以及在营利性
+   业务中用于生产经营。免费提供的副本同样受本条款约束。
+3. 再分发源码或二进制文件时，应随附完整的本许可、适用的原始版权和第三方
+   声明，明确标注自行作出的修改，不得暗示原作者对修改版的认可。
+4. 不授予商标或背书权利。在法律允许的范围内，材料按现状提供，不作保证，
+   权利人不对使用材料引起的损失承担责任。法律不可排除的权利不受影响。
+   未明确授予的权利由相应权利人保留。
+
+English summary of the noncommercial terms
+
+These terms cover only original material first provided in Mac Manager 3.0
+that its rights holders are entitled to license. The 1.38.28 commit above is
+a comparison point, not proof of ownership. Earlier grants and third-party
+licenses remain in effect. Noncommercial use, study, copying, modification
+and redistribution are permitted without charge. Commercial use, including
+business operations, sale, paid distribution, commercial integration and
+paid services, requires prior written authorization from the relevant
+rights holders. Retain this license and all applicable notices, mark changes,
+and do not imply endorsement. No trademark rights are granted. The material
+is supplied as is, without warranty or liability to the extent allowed by law.
+The Chinese terms govern the new material. The original terms below govern
+the corresponding pre-existing material.
+
+原有代码的许可证原文 / Original license for pre-existing code
+-----------------------------------------------------------------------
 BSD 3-Clause License
 
 Copyright (c) 2026, Mac Sai Contributors

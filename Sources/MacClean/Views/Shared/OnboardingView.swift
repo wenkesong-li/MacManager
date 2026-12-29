@@ -1,152 +1,68 @@
-import SwiftUI
 import MacCleanKit
+import SwiftUI
 
 struct OnboardingView: View {
     @Binding var isPresented: Bool
-    @State private var currentStep = 0
+    @State private var permissions = false
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header
-            HStack {
-                Spacer()
-                Button { isPresented = false } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(ToolIconStyle())
-            }
-            .padding()
-
-            Spacer()
-
-            // Step content
-            Group {
-                switch currentStep {
-                case 0: welcomeStep
-                case 1: fdaStep
-                case 2: featuresStep
-                default: readyStep
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            // Navigation
-            HStack {
-                if currentStep > 0 {
-                    Button(L10n.tr("返回", "Back", "Назад")) { withAnimation { currentStep -= 1 } }
-                        .buttonStyle(ToolActionStyle(.secondary))
-                }
-
-                Spacer()
-
-                HStack(spacing: 6) {
-                    ForEach(0..<4, id: \.self) { i in
-                        Capsule()
-                            .fill(i == currentStep ? Color.indigo : Color.secondary.opacity(0.3))
-                            .frame(width: i == currentStep ? 22 : 7, height: 7)
+            if permissions {
+                CleanupPermissionsView()
+            } else {
+                ZStack {
+                    AuroraField()
+                    HStack(spacing: 14) {
+                        ManagerMark(size: 44)
+                        Text(MCConstants.appName)
+                            .font(.system(size: 29, weight: .bold, design: .rounded))
                     }
+                        .foregroundStyle(.white)
+                        .padding(.vertical, 10).padding(.horizontal, 22)
+                        .background(.black.opacity(0.64), in: RoundedRectangle(cornerRadius: 19))
+                        .accessibilityAddTraits(.isHeader)
                 }
-
+                .frame(height: 130)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        feature("internaldrive", L10n.tr("先看磁盘占用", "Check storage first"),
+                                L10n.tr("首页显示可用空间、内存和处理器负载。点“分析空间”可查看文件夹占用。",
+                                        "Home shows storage, memory and CPU usage. Choose Analyze storage to inspect folders."))
+                        feature("scope", L10n.tr("先扫描，再确认", "Review before cleaning"),
+                                L10n.tr("智能扫描只列出检查结果。选好项目并确认后才会清理。",
+                                        "Smart Scan finds items for review. Select what to remove and confirm to proceed."))
+                        feature("square.grid.3x3", L10n.tr("找到常用工具", "Find your tools"),
+                                L10n.tr("打开“全部”可调整分组和顺序。隐藏的工具仍可通过顶部搜索打开。",
+                                        "Open All tools to rearrange groups and tools. Search also finds hidden items."))
+                    }
+                    .padding(24).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            Divider()
+            HStack {
+                Button(permissions ? L10n.tr("返回", "Back") : L10n.tr("了解清理权限", "Cleanup permissions")) {
+                    permissions.toggle()
+                }
+                .buttonStyle(ToolActionStyle(.secondary))
                 Spacer()
+                Button(L10n.tr("进入首页", "Open Home")) { isPresented = false }
+                    .buttonStyle(ToolActionStyle(.primary)).keyboardShortcut(.defaultAction)
+            }.padding(.horizontal, 22).padding(.vertical, 16)
+        }
+        .frame(width: 550, height: 464)
+        .background(Color.managerPanel)
+        .onExitCommand { isPresented = false }
+    }
 
-                if currentStep < 3 {
-                    Button(L10n.tr("下一步", "Next", "Далее")) { withAnimation { currentStep += 1 } }
-                        .buttonStyle(ToolActionStyle(.primary))
-                } else {
-                    Button(L10n.tr("开始使用", "Get Started", "Начать")) { isPresented = false }
-                        .buttonStyle(ToolActionStyle(.primary))
-                }
+    private func feature(_ symbol: String, _ title: String, _ explanation: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol).font(.title2).foregroundStyle(Color.managerAccent)
+                .frame(width: 28, height: 23).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                Text(explanation).font(.body).foregroundStyle(Color.managerMuted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(24)
-        }
-        // Keep the navigation visible; the permissions step scrolls inside
-        // the available space for longer translations and smaller displays.
-        .frame(width: 600, height: 600)
-        .background(GradientBackgroundView(theme: .smartScan))
-    }
-
-    private var welcomeStep: some View {
-        VStack(spacing: 20) {
-            ToolGlyph(item: .smartScan, size: 88).rotationEffect(.degrees(-8)).padding(16)
-
-            Text(L10n.tr("欢迎使用 \(MCConstants.appName)", "Welcome to \(MCConstants.appName)", "Добро пожаловать в \(MCConstants.appName)"))
-                .font(.system(size: 28, weight: .bold))
-
-            Text(L10n.tr("以开源方式让你的 Mac 保持干净、快速和安全。", "The open-source way to keep your Mac clean, fast, and secure.", "Инструмент с открытым исходным кодом для чистоты, быстродействия и безопасности вашего Mac."))
-                .font(.system(size: 15))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 400)
-        }
-    }
-
-    private var fdaStep: some View {
-        CleanupPermissionsView()
-    }
-
-    private var featuresStep: some View {
-        VStack(spacing: 20) {
-            Text(L10n.tr("\(MCConstants.appName) 可以做什么", "What \(MCConstants.appName) Can Do", "Возможности \(MCConstants.appName)"))
-                .font(.system(size: 24, weight: .bold))
-
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                featureCard("trash.circle", L10n.tr("系统垃圾", "System Junk", "Системный мусор"), L10n.tr("清理缓存、日志和临时文件", "Clean caches, logs, and temp files", "Очистка кэшей, журналов и временных файлов"))
-                featureCard("shield.lefthalf.filled", L10n.tr("恶意软件扫描", "Malware Scan", "Проверка на вредоносное ПО"), L10n.tr("检测并移除威胁", "Detect and remove threats", "Поиск и удаление угроз"))
-                featureCard("xmark.app", L10n.tr("卸载器", "Uninstaller", "Удаление приложений"), L10n.tr("彻底移除应用", "Completely remove apps", "Полное удаление приложений"))
-                featureCard("chart.pie", L10n.tr("空间透视", "Space Lens", "Карта диска"), L10n.tr("可视化磁盘使用情况", "Visualize disk usage", "Визуализация использования диска"))
-                featureCard("plus.square.on.square", L10n.tr("重复文件", "Duplicates", "Дубликаты"), L10n.tr("查找重复文件", "Find duplicate files", "Поиск дубликатов"))
-                featureCard("gauge.with.dots.needle.67percent", L10n.tr("性能", "Performance", "Производительность"), L10n.tr("优化你的 Mac", "Optimize your Mac", "Оптимизация Mac"))
-            }
-            .frame(maxWidth: 450)
-        }
-    }
-
-    private var readyStep: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 60))
-                .foregroundStyle(.green)
-
-            Text(L10n.tr("一切就绪！", "You're All Set!", "Всё готово!"))
-                .font(.system(size: 28, weight: .bold))
-
-            Text(L10n.tr("点击“智能扫描”即可一键清理 Mac，也可以在侧边栏探索各个模块。", "Click Smart Scan to clean your Mac with one click, or explore individual modules in the sidebar.", "Нажмите «Умное сканирование», чтобы очистить Mac одним действием, или выберите отдельный модуль на боковой панели."))
-                .font(.system(size: 15))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 400)
-        }
-    }
-
-    private func step(_ number: String, _ text: String) -> some View {
-        HStack(spacing: 10) {
-            Text(number)
-                .font(.system(size: 12, weight: .bold))
-                .frame(width: 22, height: 22)
-                .background(Color.accentColor)
-                .foregroundStyle(.primary)
-                .clipShape(Circle())
-            Text(text)
-                .font(.system(size: 13))
-        }
-    }
-
-    private func featureCard(_ icon: String, _ title: String, _ desc: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 20))
-                .foregroundStyle(.blue)
-                .frame(width: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 12, weight: .semibold))
-                Text(desc).font(.system(size: 10)).foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .padding(8)
-        .background(Color.secondary.opacity(0.06))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        }.accessibilityElement(children: .combine)
     }
 }

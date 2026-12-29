@@ -9,40 +9,38 @@ public struct SpaceLensModule: ScanModule {
 
     public init() {}
 
+    // Folder sizes are visualized on demand and never become cleanup targets.
     public func scan() async -> [ScanResult] { [] }
 }
 
-// MARK: - VolumeInfo system probe
-//
-// `VolumeInfo`, `TreemapNode`, `TreemapRect`, and `SquarifiedTreemap`
-// all moved to MacCleanKit for testability. Only the system probe
-// (`FileManager.mountedVolumeURLs(...)`) stays here.
-
 public extension VolumeInfo {
     static func mountedVolumes() -> [VolumeInfo] {
-        guard let urls = FileManager.default.mountedVolumeURLs(
-            includingResourceValuesForKeys: [
-                .volumeNameKey, .volumeTotalCapacityKey,
-                .volumeAvailableCapacityForImportantUsageKey,
-                .volumeLocalizedFormatDescriptionKey,
-            ],
-            options: [.skipHiddenVolumes]
-        ) else { return [] }
-
-        return urls.compactMap { url in
-            guard let values = try? url.resourceValues(forKeys: [
-                .volumeNameKey, .volumeTotalCapacityKey,
-                .volumeAvailableCapacityForImportantUsageKey,
-                .volumeLocalizedFormatDescriptionKey,
-            ]) else { return nil }
-
-            return VolumeInfo(
-                name: values.volumeName ?? url.lastPathComponent,
-                url: url,
-                totalCapacity: UInt64(values.volumeTotalCapacity ?? 0),
-                availableCapacity: UInt64(values.volumeAvailableCapacityForImportantUsage ?? 0),
-                fileSystemType: values.volumeLocalizedFormatDescription
-            )
+        let keys: Set<URLResourceKey> = [
+            .volumeNameKey, .volumeLocalizedFormatDescriptionKey, .volumeTotalCapacityKey,
+            .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey
+        ]
+        let roots = FileManager.default.mountedVolumeURLs(
+            includingResourceValuesForKeys: Array(keys), options: .skipHiddenVolumes
+        ) ?? []
+        var seen = Set<URL>()
+        var volumes = [VolumeInfo]()
+        for root in roots where seen.insert(root.standardizedFileURL).inserted {
+            guard let details = try? root.resourceValues(forKeys: keys) else { continue }
+            // Non-APFS volumes may only provide raw free bytes. Some drivers
+            // return a negative sentinel for a capacity they cannot measure.
+            let total = UInt64(clamping: details.volumeTotalCapacity ?? 0)
+            let available: UInt64
+            if let reclaimable = details.volumeAvailableCapacityForImportantUsage, reclaimable >= 0 {
+                available = UInt64(reclaimable)
+            } else {
+                available = UInt64(clamping: details.volumeAvailableCapacity ?? 0)
+            }
+            volumes.append(VolumeInfo(
+                name: details.volumeName ?? root.lastPathComponent, url: root,
+                totalCapacity: total, availableCapacity: total > 0 ? min(total, available) : available,
+                fileSystemType: details.volumeLocalizedFormatDescription
+            ))
         }
+        return volumes
     }
 }

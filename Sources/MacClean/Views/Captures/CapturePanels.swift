@@ -92,7 +92,7 @@ final class CaptureCountdown: NSObject {
 
 private final class RecordingCountdownPanel: NSPanel {
     var cancelled = false
-    override var canBecomeKey: Bool { true }
+    nonisolated override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { cancelled = true }
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 { cancelled = true; return }
@@ -137,7 +137,7 @@ final class CaptureTextResult: NSObject, NSWindowDelegate {
     static let shared = CaptureTextResult()
     private var results: [NSPanel] = []
 
-    func show(_ image: CGImage, translate: Bool = false) {
+    func show(_ image: CGImage, translate: Bool = false, filename: String? = nil) {
         let translating = translate && DesktopShortcut.textActions.contains(.translate)
         let screen = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.visibleFrame
         let size = NSSize(width: min(translating ? 756 : 548, (screen?.width ?? 800) - 20),
@@ -148,14 +148,17 @@ final class CaptureTextResult: NSObject, NSWindowDelegate {
         panel.isReleasedWhenClosed = false
         panel.isRestorable = false
         panel.identifier = CaptureManager.overlayID
-        panel.title = translating ? L10n.tr("截图翻译", "Screenshot translation") : L10n.tr("识别文字", "Recognized text")
+        let suffix = filename.map { " — " + $0 } ?? ""
+        let translationTitle = filename == nil ? L10n.tr("截图翻译", "Screenshot translation") :
+            L10n.tr("图片翻译", "Image translation") + suffix
+        panel.title = translating ? translationTitle : L10n.tr("提取文字", "Extract text") + suffix
         panel.delegate = self
         panel.hidesOnDeactivate = false
         panel.level = .floating
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         panel.contentView = NSHostingView(rootView: TranscriptEditor(image: image, translating: translating, expand: { [weak panel] in
             guard let panel, let area = panel.screen?.visibleFrame ?? screen else { return }
-            panel.title = L10n.tr("截图翻译", "Screenshot translation")
+            panel.title = translationTitle
             let width = min(max(756, panel.frame.width), area.width - 20)
             var frame = panel.frame
             frame.origin.x = max(area.minX, min(area.maxX - width, frame.midX - width / 2))
@@ -212,14 +215,18 @@ private struct TranscriptEditor: View {
                         .buttonStyle(ToolActionStyle(.secondary, compact: true))
                         .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    Picker(L10n.tr("识别引擎", "OCR engine"), selection: $mode) {
-                        Text(L10n.tr("快速", "Quick")).tag(TextEngine.quick)
-                        Text(L10n.tr("系统", "System")).tag(TextEngine.system)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 152)
+                    ToolFilter(title: L10n.tr("识别引擎", "OCR engine"), selection: $mode, options: [
+                        .init(.quick, L10n.tr("快速", "Quick"), "bolt"),
+                        .init(.system, L10n.tr("系统", "System"), "text.viewfinder")
+                    ]).frame(width: 152)
                     .help(L10n.tr("快速模式优先使用 PaddleOCR。可切换至系统 Vision 复核，保留两份编辑结果。",
                                   "Quick uses PaddleOCR when possible. Switch to Vision to compare. Edits are kept separately."))
                 }
+            }
+            if result?.partial == true {
+                Label(L10n.tr("部分区域未识别，可切换到「系统」复核。", "Some regions were skipped. Choose System to review the full image."),
+                      systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange)
             }
             if #available(macOS 15, *), translating {
                 CaptureTranslationPane(text: text, waiting: busy, translation: $translation, original: original)

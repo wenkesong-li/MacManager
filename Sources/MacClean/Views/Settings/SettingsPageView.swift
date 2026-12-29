@@ -3,10 +3,12 @@ import AppKit
 import ServiceManagement
 import MacCleanKit
 
-/// In-app Settings page rendered in the detail pane. Opened from the
-/// pinned sidebar footer, the Cmd-comma "Settings…" menu item, or
-/// macmanager://module/settings. Replaced the separate Settings window
-/// (spec: docs/superpowers/specs/2026-06-05-settings-page-design.md).
+enum SettingsAnchor: Hashable {
+    case launch, readout, alerts, appearance, language, exclusions, preserved, database
+    case disk, recording, accessibility, microphone, clipboard, automation, login, widget, folder
+    case updates, about, shortcuts(ShortcutCategory)
+}
+
 struct SettingsPageView: View {
     @Environment(AppState.self) private var state
 
@@ -25,7 +27,6 @@ struct SettingsPageView: View {
     @AppStorage("removeBackgroundColors") private var removeBackgroundColors = false
     @AppStorage("automaticUpdateChecks") private var automaticUpdateChecks = true
     @AppStorage("lastUpdateCheckDate") private var lastUpdateCheckTimestamp: Double = 0
-    @AppStorage(AppearanceManager.defaultsKey) private var appearanceRaw = AppearanceMode.dark.rawValue
     @AppStorage(AppLanguage.defaultsKey, store: SharedAppState.defaults) private var appLanguageRaw = AppLanguage.system.rawValue
     @AppStorage(HealthAlertSettings.memoryPressureAlertKey, store: SharedAppState.defaults) private var memoryPressureAlert = true
     @AppStorage(HealthAlertSettings.swapAlertThresholdKey, store: SharedAppState.defaults) private var swapAlertThresholdGB = 0
@@ -65,22 +66,34 @@ struct SettingsPageView: View {
             }
         }
 
+        var heading: String {
+            switch self {
+            case .general: L10n.tr("启动与菜单栏", "Startup & menu bar", "Запуск и строка меню")
+            case .interface: L10n.tr("界面与动效", "Appearance & motion", "Оформление и анимация")
+            case .shortcuts: L10n.tr("键盘操作", "Keyboard shortcuts", "Сочетания клавиш")
+            case .cleanup: L10n.tr("清理规则", "Cleanup rules", "Правила очистки")
+            case .protection: L10n.tr("威胁防护", "Threat protection", "Защита от угроз")
+            case .permissions: L10n.tr("安全授权", "Access & permissions", "Разрешения")
+            case .about: label
+            }
+        }
+
         var symbol: String {
             switch self {
-            case .general: "slider.horizontal.3"
-            case .interface: "paintpalette.fill"
+            case .general: "power"
+            case .interface: "paintpalette"
             case .shortcuts: "keyboard"
-            case .cleanup: "sparkles"
-            case .protection: "shield.fill"
-            case .permissions: "lock.open.fill"
-            case .about: "info.circle.fill"
+            case .cleanup: "tray.full"
+            case .protection: "shield"
+            case .permissions: "lock.shield"
+            case .about: "info.circle"
             }
         }
 
         var subtitle: String {
             switch self {
             case .general: L10n.tr("设置启动方式、菜单栏和系统提醒", "Manage startup, menu bar and health alerts", "Запуск, строка меню и уведомления")
-            case .interface: L10n.tr("选择外观和界面语言", "Choose an appearance and language", "Оформление и язык приложения")
+            case .interface: L10n.tr("设置主题、透明度、动态效果和界面语言", "Adjust the theme, transparency, motion and language", "Оформление, анимация и язык приложения")
             case .shortcuts: L10n.tr("为常用操作和每个工具页面设置快捷键", "Assign shortcuts to actions and tool pages")
             case .cleanup: L10n.tr("指定清理时要保留的文件夹和语言", "Choose folders and languages to keep", "Папки и языки, сохраняемые при очистке")
             case .protection: L10n.tr("查看和更新恶意软件特征库", "Review and update malware signatures", "Просмотр и обновление баз сигнатур")
@@ -90,71 +103,133 @@ struct SettingsPageView: View {
         }
     }
 
+    private enum Chapter: CaseIterable {
+        case workspace, safety, application
+
+        var title: String {
+            switch self {
+            case .workspace: L10n.tr("工作区", "Workspace", "Рабочее пространство")
+            case .safety: L10n.tr("系统管理", "System", "Система")
+            case .application: L10n.tr("应用信息", "Application", "Приложение")
+            }
+        }
+
+        var panes: [Pane] {
+            switch self {
+            case .workspace: [.general, .interface, .shortcuts]
+            case .safety: [.cleanup, .permissions, .protection]
+            case .application: [.about]
+            }
+        }
+    }
+
+    @Namespace private var selectedTrack
+    @Environment(\.reduceWorkspaceMotion) private var reduced
     @State private var pane: Pane = .general
-    private let accent = Color(red: 0.32, green: 0.30, blue: 0.82)
+    private var accent: Color { .managerAccent }
+
+    @State private var search = ""
+    @State private var destination: SettingsAnchor?
+    @State private var focusedGroup: ShortcutCategory?
+
+    private struct Match: Identifiable {
+        let pane: Pane
+        let title: String
+        let id: SettingsAnchor
+        let keywords: String
+
+        init(_ pane: Pane, _ title: String, _ id: SettingsAnchor, _ keywords: String) {
+            self.pane = pane
+            self.title = title
+            self.id = id
+            self.keywords = keywords
+        }
+    }
+
+    private var term: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var matches: [Match] {
+        guard !term.isEmpty else { return [] }
+        var items: [Match] = [
+            Match(.general, L10n.tr("登录与启动", "Login and startup"), .launch, "开机 自启动 后台启动 登录时启动 主窗口 login startup background"),
+            Match(.general, L10n.tr("菜单栏与悬停预览", "Menu bar and hover preview"), .readout, "任务栏 小组件 内存 磁盘 网速 指标 RAM CPU GPU menu widget"),
+            Match(.general, HealthAlertStrings.sectionTitle, .alerts, "内存 交换空间 提醒 通知 pressure swap notifications"),
+            Match(.interface, L10n.tr("外观与主题", "Appearance"), .appearance, "昵称 名字 我的 Mac 名称 nickname rename 动效 动画 动态效果 配色 毛玻璃 不透明度 透明 背景 深色 浅色 白天 黑夜 夜间 自动 跟随系统 主题 极夜 冰川 晨曦 appearance motion animations dark light theme polar night dawn glacier glass"),
+            Match(.interface, L10n.tr("界面语言", "Interface language"), .language, "中文 英文 language"),
+            Match(.cleanup, L10n.tr("排除文件夹", "Excluded folders"), .exclusions, "白名单 忽略目录 排除路径 保护 ignore excluded folders"),
+            Match(.cleanup, L10n.tr("保留语言文件", "Preserved languages"), .preserved, "语言清理 lproj languages"),
+            Match(.protection, L10n.tr("恶意软件特征库", "Malware signatures"), .database, "安全 病毒 更新 密钥 MalwareBazaar XProtect"),
+            Match(.permissions, L10n.tr("完全磁盘访问权限", "Full Disk Access"), .disk, "清理 访达 full disk"),
+            Match(.permissions, L10n.tr("屏幕录制", "Screen recording"), .recording, "截图 截屏 录屏 识字 OCR 翻译 录屏权限 screenshot capture recording"),
+            Match(.permissions, MenuShelf.permissionName, .accessibility, "辅助功能 菜单栏 图标 accessibility"),
+            Match(.permissions, L10n.tr("剪贴板历史", "Clipboard history"), .clipboard, "剪切板 粘贴 paste clipboard"),
+            Match(.permissions, L10n.tr("自动化", "Automation"), .automation, "登录项 系统事件 automation"),
+            Match(.permissions, L10n.tr("登录时启动", "Launch at login"), .login, "开机自启 登录项 login"),
+            Match(.permissions, L10n.tr("菜单栏小组件", "Menu bar widget"), .widget, "监控 status widget"),
+            Match(.permissions, L10n.tr("文件夹读写", "Folder access"), .folder, "保存位置 截图 归档 压缩 解压 folder access"),
+            Match(.about, L10n.tr("软件更新", "Software updates"), .updates, "版本 检查更新 自动更新 升级 version updates"),
+            Match(.about, L10n.tr("项目资料与许可声明", "Project and licenses"), .about, "授权 声明 版权 开源协议 源代码 发行说明 GitHub License OCR")
+        ]
+        if #available(macOS 15, *) {
+            items.append(Match(.permissions, L10n.tr("麦克风", "Microphone"), .microphone, "录屏 录音 声音 audio microphone"))
+        }
+        for group in ShortcutCategory.groups(for: DesktopShortcut.all) {
+            let terms = group.actions.map { $0.title + " " + $0.id }.joined(separator: " ")
+            items.append(Match(.shortcuts, group.category.title, .shortcuts(group.category), terms))
+        }
+        let words = term.split(whereSeparator: { $0.isWhitespace })
+        return items.filter { item in
+            let text = [item.title, item.pane.label, item.pane.heading, item.keywords].joined(separator: " ")
+            return words.allSatisfy { text.localizedCaseInsensitiveContains(String($0)) }
+        }
+    }
+
+    private func open(_ section: Pane, at anchor: SettingsAnchor? = nil) {
+        search = ""
+        destination = anchor
+        if case .shortcuts(let category) = anchor { focusedGroup = category }
+        else { focusedGroup = nil }
+        pane = section
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                ToolHeader(item: .settings, subtitle: pane.subtitle)
-                Button { pane = .about } label: {
-                    HStack(spacing: 6) {
-                        Image(nsImage: NSApplication.shared.applicationIconImage)
-                            .resizable().frame(width: 24, height: 24)
-                        Text("v" + selfUpdater.installedVersion)
-                            .font(.callout.weight(.medium)).monospacedDigit()
-                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 36)
-                    .toolSurface()
-                    .contentShape(Rectangle())
+        GeometryReader { area in
+            let compact = area.size.width < 758
+            let inset: CGFloat = compact ? 14 : 20
+            HStack(alignment: .top, spacing: 20) {
+                if !compact {
+                    directory
+                        .frame(width: area.size.width >= 930 ? 210 : 186)
                 }
-                .fixedSize()
-                .buttonStyle(.plain)
-                .help(Pane.about.label)
-            }
-
-            ViewThatFits(in: .horizontal) {
-                navigation(compact: false)
-                navigation(compact: true)
-            }
-            .padding(5)
-            .toolSurface()
-
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    switch pane {
-                    case .general:
-                        generalSection
-                        alertsSection
-                    case .interface:
-                        appearanceSection
-                        interfaceLanguageSection
-                    case .shortcuts:
-                        ShortcutSettingsView()
-                    case .cleanup:
-                        excludedFoldersSection
-                        languageSection
-                    case .protection:
-                        malwareDatabasesSection
-                    case .permissions:
-                        PermissionCheckView()
-                    case .about:
-                        headerSection
-                        aboutSection
+                // This column stays mounted across width changes so an editor
+                // or shortcut recorder keeps its active selection.
+                VStack(alignment: .leading, spacing: 12) {
+                    if compact { compactHeader }
+                    if term.isEmpty {
+                        paneHeader(compact: compact)
+                        settingsContent
+                    } else {
+                        HStack(spacing: 8) {
+                            Text(L10n.tr("搜索结果", "Search results"))
+                                .font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                            Text("\(matches.count)").font(.callout.monospacedDigit())
+                                .foregroundStyle(Color.managerMuted)
+                            Spacer()
+                            Button(L10n.tr("返回设置", "Back to settings")) { search = "" }
+                                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                        }
+                        searchResults
                     }
                 }
-                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .id(pane)
+            .padding(.horizontal, inset).padding(.top, compact ? 10 : 16).padding(.bottom, 12)
+            .frame(maxWidth: 1120)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 20)
-        .frame(maxWidth: 930)
-        .frame(maxWidth: .infinity)
+        .tint(accent)
         .onChange(of: state.shortcutSource, initial: true) { _, source in
-            if source != nil { pane = .shortcuts }
+            if source != nil { open(.shortcuts) }
         }
         .onAppear {
             launchAtLogin = loginLauncher.refreshStatus()
@@ -172,46 +247,224 @@ struct SettingsPageView: View {
         }
     }
 
-    private func navigation(compact: Bool) -> some View {
-        let layout = compact ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))
-        return HStack(spacing: 3) {
-            ForEach(Pane.allCases, id: \.self) { section in
-                let selected = section == pane
-                Button { pane = section } label: {
-                    layout {
-                        Image(systemName: section.symbol)
-                            .font(.system(size: 14, weight: .medium))
-                            .accessibilityHidden(true)
-                        Text(section.label)
-                            .font(compact ? .callout.weight(.medium) : .body.weight(.medium))
-                            .lineLimit(compact ? 2 : 1)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: !compact, vertical: true)
+    private var settingsContent: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    switch pane {
+                    case .general:
+                        generalSection.id(SettingsAnchor.launch)
+                        menuBarSection.id(SettingsAnchor.readout)
+                        alertsSection.id(SettingsAnchor.alerts)
+                    case .interface:
+                        appearanceSection.id(SettingsAnchor.appearance)
+                        interfaceLanguageSection.id(SettingsAnchor.language)
+                    case .shortcuts:
+                        ShortcutSettingsView(initialCategory: focusedGroup).id(focusedGroup)
+                    case .cleanup:
+                        excludedFoldersSection.id(SettingsAnchor.exclusions)
+                        languageSection.id(SettingsAnchor.preserved)
+                    case .protection:
+                        malwareDatabasesSection.id(SettingsAnchor.database)
+                    case .permissions:
+                        PermissionCheckView()
+                    case .about:
+                        headerSection.id(SettingsAnchor.updates)
+                        aboutSection.id(SettingsAnchor.about)
                     }
-                    .padding(.horizontal, compact ? 2 : 9)
-                    .frame(maxWidth: .infinity, minHeight: compact ? 58 : 36)
-                    .foregroundStyle(selected ? Color.white : Color.primary)
-                    .background {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(accent.gradient)
-                        }
-                    }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                .padding(.bottom, 24)
+            }
+            .id(pane)
+            .task(id: destination) {
+                guard let target = destination else { return }
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                reader.scrollTo(target, anchor: .top)
+                destination = nil
             }
         }
+    }
+
+    private var searchResults: some View {
+        let results = matches
+        return ScrollView {
+            if results.isEmpty {
+                CatalogNoMatches { search = "" }.padding(24)
+            } else {
+                VStack(spacing: 4) {
+                    ForEach(results) { item in
+                        Button { open(item.pane, at: item.id) } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: item.pane.symbol)
+                                    .frame(width: 22).foregroundStyle(accent)
+                                Text(item.title).font(.body.weight(.medium))
+                                Spacer(minLength: 0)
+                                Text(item.pane.heading).foregroundStyle(Color.managerMuted).font(.callout)
+                                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 12).frame(minHeight: 42)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: accent))
+                    }
+                }.padding(6).toolSurface()
+            }
+        }
+        .id(term)
+    }
+
+    private var settingsTitle: some View {
+        Label(SidebarItem.settings.title, systemImage: "gearshape")
+            .font(.system(size: 20, weight: .semibold))
+            .fixedSize()
+            .accessibilityLabel(SidebarItem.settings.title)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var searchField: some View {
+        ToolSearchField(L10n.tr("搜索设置项", "Search settings"), text: $search)
+            .onSubmit {
+                if let match = matches.first { open(match.pane, at: match.id) }
+            }
+    }
+
+    private var versionButton: some View {
+        Button { open(.about, at: .updates) } label: {
+            HStack(spacing: 5) {
+                Text("v" + selfUpdater.installedVersion).monospacedDigit()
+                Image(systemName: "chevron.forward").font(.caption2.bold())
+            }
+        }
+        .buttonStyle(ToolActionStyle(.secondary, compact: true))
+        .fixedSize().help(Pane.about.label)
+        .accessibilityLabel(Pane.about.label + " · " + selfUpdater.installedVersion)
+    }
+
+    private var directory: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            settingsTitle.padding(.leading, 5)
+            searchField
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 15) {
+                        ForEach(Chapter.allCases, id: \.self) { chapter in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(chapter.title)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(Color.managerMuted)
+                                    .padding(.leading, 9).padding(.bottom, 3)
+                                    .accessibilityAddTraits(.isHeader)
+                                ForEach(chapter.panes, id: \.self) { section in
+                                    indexEntry(section).id(section)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 3)
+                    .animation(reduced ? nil : .spring(duration: 0.26, bounce: 0.05), value: pane)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .onChange(of: pane, initial: true) { _, selected in reader.scrollTo(selected) }
+            }
+        }
+        .padding(12)
+        .toolSurface()
+    }
+
+    private func indexEntry(_ section: Pane) -> some View {
+        let selected = section == pane && term.isEmpty
+        return Button { open(section) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: section.symbol)
+                    .font(.system(size: 15, weight: selected ? .semibold : .regular))
+                    .frame(width: 21)
+                    .foregroundStyle(selected ? accent : Color.managerMuted)
+                    .accessibilityHidden(true)
+                Text(section.heading)
+                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            .background {
+                if selected {
+                    let mark = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(accent.opacity(0.12))
+                    if reduced { mark }
+                    else { mark.matchedGeometryEffect(id: "section", in: selectedTrack).transition(.identity) }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 10, tint: accent))
+        .accessibilityLabel(section.label)
+        .accessibilityHint(Text(section.heading + " · " + section.subtitle))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(section.subtitle)
+    }
+
+    private var compactHeader: some View {
+        HStack(spacing: 10) {
+            settingsTitle
+            Spacer(minLength: 0)
+            searchField.frame(maxWidth: 254)
+            versionButton
+        }
+    }
+
+    private func paneHeader(compact: Bool) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                if compact {
+                    Menu {
+                        ForEach(Chapter.allCases, id: \.self) { chapter in
+                            Section(chapter.title) {
+                                ForEach(chapter.panes, id: \.self) { section in
+                                    Button { open(section) } label: {
+                                        Label(section.heading, systemImage: pane == section ? "checkmark" : section.symbol)
+                                    }
+                                    .accessibilityLabel(section.label)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: pane.symbol).foregroundStyle(accent)
+                            Text(pane.heading).font(.headline)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption.bold())
+                        }
+                        .padding(.horizontal, 11).frame(minHeight: 32)
+                        .background(accent.opacity(0.105), in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                    }
+                    .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+                    .accessibilityLabel(L10n.tr("设置分类", "Settings category"))
+                    .accessibilityValue(pane.label)
+                    .help(L10n.tr("切换设置分类", "Switch settings category"))
+                } else {
+                    Text(pane.heading).font(.system(size: 22, weight: .bold))
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Text(pane.subtitle).font(.callout).foregroundStyle(Color.managerMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            if !compact { versionButton }
+        }
+        .padding(.top, compact ? 0 : 4)
     }
 
     private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.title3.bold())
+                .font(.system(size: 14, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             content()
         }
-        .padding(18)
+        .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .toolSurface()
     }
@@ -220,9 +473,9 @@ struct SettingsPageView: View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(accent)
                 .frame(width: 30, height: 30)
-                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(accent.opacity(0.095), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.body.weight(.medium))
@@ -253,6 +506,7 @@ struct SettingsPageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 8, tint: accent))
         .accessibilityRepresentation {
             Toggle(title, isOn: isOn).toggleStyle(.switch).accessibilityHint(Text(detail))
         }
@@ -287,6 +541,7 @@ struct SettingsPageView: View {
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 8, tint: accent))
         .accessibilityLabel(Text(title))
         .accessibilityValue(Text(label(selection.wrappedValue)))
         .accessibilityHint(Text(detail))
@@ -297,8 +552,7 @@ struct SettingsPageView: View {
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                Image(nsImage: NSApplication.shared.applicationIconImage)
-                    .resizable().frame(width: 56, height: 56)
+                ManagerMark(size: 46)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(MCConstants.appName)
                         .font(.title2.weight(.semibold))
@@ -367,7 +621,7 @@ struct SettingsPageView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(18)
+        .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .toolSurface()
     }
@@ -471,7 +725,7 @@ struct SettingsPageView: View {
     }
 
     private var generalSection: some View {
-        card(L10n.tr("启动与菜单栏", "Startup & menu bar", "Запуск и строка меню")) {
+        card(L10n.tr("登录与启动", "Login & startup", "Запуск")) {
             switchRow("power", .blue, L10n.tr("登录时启动", "Launch at login", "Запускать при входе"),
                       L10n.tr("登录 macOS 时自动打开 \(MCConstants.appName)。", "Open \(MCConstants.appName) when you sign in to macOS.", "Открывать \(MCConstants.appName) при входе в macOS."),
                       isOn: launchAtLoginBinding, busy: loginLauncher.isBusy)
@@ -480,12 +734,13 @@ struct SettingsPageView: View {
                          loginPresentation == .background
                          ? L10n.tr("只显示菜单栏图标，点图标可打开主窗口。", "Start in the menu bar. Click the icon to open the window.")
                          : L10n.tr("登录后显示主窗口，同时保留菜单栏图标。", "Show the main window and keep the menu bar icon."))
-                Picker(L10n.tr("登录后的行为", "At login"), selection: $loginPresentation) {
-                    ForEach(LoginPresentation.allCases) { mode in Text(mode.title).tag(mode) }
-                }
-                .labelsHidden().pickerStyle(.segmented).frame(width: 194)
+                ToolFilter(title: L10n.tr("登录后的行为", "At login"), selection: $loginPresentation,
+                           options: LoginPresentation.allCases.map {
+                    .init($0, $0.title, $0 == .background ? "menubar.rectangle" : "macwindow")
+                })
+                .frame(width: 194, alignment: .trailing)
             }
-            .disabled(loginLauncher.isBusy)
+            .disabled(loginLauncher.isBusy || !launchAtLogin)
             if loginLauncher.status == .requiresApproval {
                 Label(L10n.tr("需要在“系统设置 → 通用 → 登录项”中批准", "Needs approval in System Settings → General → Login Items", "Требуется разрешение в разделе «Системные настройки» → «Основные» → «Объекты входа и расширения»"),
                       systemImage: "exclamationmark.triangle.fill")
@@ -495,7 +750,11 @@ struct SettingsPageView: View {
                 Label(err.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
-            Divider().padding(.leading, 42)
+        }
+    }
+
+    private var menuBarSection: some View {
+        card(L10n.tr("菜单栏", "Menu bar", "Строка меню")) {
             MenuReadoutControls()
             Divider().padding(.leading, 42)
             switchRow("cursorarrow.motionlines", .blue, L10n.tr("悬停预览", "Hover preview"),
@@ -504,7 +763,7 @@ struct SettingsPageView: View {
             Divider().padding(.leading, 42)
             switchRow("menubar.rectangle", .indigo, L10n.tr("独立监控小组件", "Standalone monitor"),
                       L10n.tr("单击 M 查看状态，双击打开主窗口，右键查看功能列表。开启小组件后随登录启动，单击显示详细面板。", "Click M for stats, double-click for the main window, right-click for tools. The standalone monitor starts at login and shows a detailed dashboard."),
-                      isOn: $showMenuBarWidget, busy: launcher.isBusy)
+                      isOn: launcher.toggle($showMenuBarWidget), busy: launcher.isBusy)
             if showMenuBarWidget { widgetStatusRow.padding(.leading, 42) }
             if let err = launcher.lastError {
                 Label(err.localizedDescription, systemImage: "exclamationmark.triangle.fill")
@@ -549,72 +808,21 @@ struct SettingsPageView: View {
     }
 
     private var appearanceSection: some View {
-        card(L10n.tr("外观", "Appearance", "Оформление")) {
+        card(L10n.tr("主题与外观", "Theme and appearance", "Тема и оформление")) {
             HStack(spacing: 12) {
-                ForEach(AppearanceMode.allCases) { mode in
-                    appearanceChoice(mode)
-                }
+                Label(L10n.tr("显示昵称", "Display nickname", "Отображаемое имя"), systemImage: "person.crop.circle")
+                    .font(.headline).fixedSize()
+                Spacer(minLength: 4)
+                WorkspaceNameButton(font: .body.weight(.medium), settings: true)
             }
-            .onChange(of: appearanceRaw) { _, newValue in
-                AppearanceManager.apply(AppearanceMode(rawValue: newValue) ?? .system)
-            }
+            Divider()
+            ThemeControls()
             Divider()
             switchRow("paintbrush.fill", .purple,
                       L10n.tr("移除背景颜色", "Remove background colors", "Убрать цветной фон"),
                       L10n.tr("使用中性背景，减少渐变色对阅读的干扰。", "Use neutral backgrounds for better readability.", "Заменяет градиенты нейтральным фоном для удобства чтения."),
                       isOn: $removeBackgroundColors)
         }
-    }
-
-    private func appearanceChoice(_ mode: AppearanceMode) -> some View {
-        let selected = appearanceRaw == mode.rawValue
-        let light = Color(red: 0.87, green: 0.91, blue: 1)
-        let dark = Color(red: 0.15, green: 0.16, blue: 0.27)
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        return Button { appearanceRaw = mode.rawValue } label: {
-            VStack(spacing: 8) {
-                HStack(spacing: 0) {
-                    (mode == .dark ? dark : light)
-                    (mode == .light ? light : dark)
-                }
-                .overlay {
-                    HStack(spacing: 10) {
-                        VStack(spacing: 9) {
-                            HStack(spacing: 4) {
-                                Circle().fill(.red)
-                                Circle().fill(.orange)
-                                Circle().fill(.green)
-                            }.frame(width: 26, height: 6)
-                            Capsule().fill(accent.opacity(0.7)).frame(width: 30, height: 6)
-                        }
-                        .padding(8)
-                        .frame(maxHeight: .infinity)
-                        .background(.white.opacity(0.25))
-                        VStack(alignment: .leading, spacing: 7) {
-                            Capsule().fill(.indigo).frame(width: 32, height: 6)
-                            Capsule().fill(.gray.opacity(0.44)).frame(height: 5)
-                        }
-                        .padding(.trailing, 10)
-                    }
-                }
-                .frame(height: 58)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                HStack(spacing: 6) {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(selected ? Color.indigo : .secondary)
-                    Text(mode.label).font(.body.weight(.medium))
-                }
-                .frame(minHeight: 22)
-            }
-            .padding(8)
-            .frame(maxWidth: .infinity)
-            .background(selected ? accent.opacity(0.10) : .primary.opacity(0.04), in: shape)
-            .overlay { shape.strokeBorder(selected ? Color.indigo : .primary.opacity(0.08), lineWidth: selected ? 2 : 1) }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(mode.label))
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: - Language Cleanup (carried over from the old Settings window)
@@ -634,19 +842,7 @@ struct SettingsPageView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField(L10n.tr("搜索语言", "Search languages", "Поиск языков"), text: $languageSearch)
-                        .textFieldStyle(.plain)
-                    if !languageSearch.isEmpty {
-                        Button { languageSearch = "" } label: { Image(systemName: "xmark") }
-                            .buttonStyle(ToolIconStyle())
-                            .accessibilityLabel(Text(L10n.tr("清除搜索", "Clear search", "Очистить поиск")))
-                    }
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 36)
-                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                ToolSearchField(L10n.tr("搜索语言", "Search languages", "Поиск языков"), text: $languageSearch)
 
                 if filteredLanguages.isEmpty {
                     Text(L10n.tr("没有语言匹配“\(languageSearch)”。", "No languages match “\(languageSearch)”.", "Языки по запросу «\(languageSearch)» не найдены."))
@@ -877,6 +1073,8 @@ struct SettingsPageView: View {
 
     // MARK: - About
 
+    @State private var viewingLicenses = false
+
     private var aboutSection: some View {
         card(L10n.tr("关于", "About", "О программе")) {
             aboutRow(icon: "chevron.left.forwardslash.chevron.right", tint: .orange,
@@ -891,9 +1089,17 @@ struct SettingsPageView: View {
                      title: L10n.tr("发行说明", "Release notes", "Примечания к выпуску"), caption: L10n.tr("更新日志和历史版本", "Changelog and previous versions", "История изменений и предыдущие версии"),
                      url: MCConstants.releasesURL)
             Divider().padding(.leading, 42)
-            aboutRow(icon: "doc.text", tint: .indigo,
-                     title: ProjectStrings.license, caption: "BSD 3-Clause",
-                     url: MCConstants.licenseURL)
+            Button { viewingLicenses = true } label: {
+                HStack(spacing: 12) {
+                    rowLabel("doc.text", .indigo, ProjectStrings.license,
+                             L10n.tr("3.0 新增自有内容仅限非商业使用。查看项目和第三方声明", "New original 3.0 materials are for noncommercial use. View terms and third-party notices."))
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: accent))
+            .sheet(isPresented: $viewingLicenses) { LicenseReader() }
         }
     }
 
@@ -911,7 +1117,7 @@ struct SettingsPageView: View {
             .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: accent))
         .accessibilityAddTraits(.isLink)
     }
 

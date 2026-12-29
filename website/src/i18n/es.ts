@@ -36,6 +36,7 @@ export const es: HomeStrings = {
       'environment': { name: "Entornos", summary: "Inicia servicios y apps al entrar en tu cuenta." },
       'skills': { name: "Skills", summary: "Busca actualizaciones e instala skills desde GitHub." },
       'builds': { name: "Caché de IA y compilaciones", summary: "Revisa paquetes antiguos y conserva la última versión." },
+      'viewer': { name: "Visor de imágenes", summary: "Recorta, anota y extrae texto. Traduce a partir de macOS 15." },
       'capture': { name: "Capturas", summary: "Anota una zona, extrae texto o graba la pantalla." },
       'awake': { name: "Mantener activo", summary: "Configura el temporizador desde la taza de café." },
       'menu': { name: "Barra de menús y Dock", summary: "Elige indicadores y ordena accesos directos." },

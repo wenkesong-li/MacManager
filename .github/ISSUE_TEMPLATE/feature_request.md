@@ -1,21 +1,22 @@
 ---
-name: Feature Request
-about: Suggest a new feature for Mac Manager
+name: 功能建议
+about: 描述希望 Mac Manager 改进的操作和预期结果
 title: '[Feature] '
 labels: enhancement
 ---
 
-## Description
-A clear description of the feature you'd like.
+## 想完成什么
 
-## Use Case
-Why is this feature needed? What problem does it solve?
+<!-- 说明使用场景、当前操作和遇到的困难。可写明所在页面或快捷入口。 -->
 
-## Proposed Solution
-How should this work? Include mockups or references if possible.
+## 期望的操作和结果
 
-## Alternatives Considered
-Any alternative approaches you've thought about.
+<!-- 描述从哪里开始、想看到哪些结果，以及怎样确认已经完成。 -->
 
-## Additional Context
-Reference to how other tools (CleanMyMac, etc.) handle this, if applicable.
+## 数据和权限影响
+
+<!-- 如涉及文件清理、安装、服务中断、系统权限或联网，说明希望何时预览、确认、取消或恢复。 -->
+
+## 可选示例
+
+<!-- 仅附可公开分享的示意图或资料链接。使用虚构文件名、测试项目和示例数据，不要附真实配置、个人路径或账号信息。安全问题请按 SECURITY.md 私下报告。 -->

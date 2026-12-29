@@ -36,6 +36,7 @@ export const ja: HomeStrings = {
       'environment': { name: "環境管理", summary: "サービスやアプリの起動とログイン時の自動起動を設定。" },
       'skills': { name: "スキル管理", summary: "更新を確認し、GitHub からスキルをインストール。" },
       'builds': { name: "AI キャッシュとビルド", summary: "旧パッケージを確認し、最新版を保持。" },
+      'viewer': { name: "画像ビューア", summary: "画像の切り抜き、注釈、文字認識に対応。macOS 15 以降では翻訳も可能です。" },
       'capture': { name: "スクリーンショット", summary: "範囲指定して注釈の追加、文字の抽出、画面収録。" },
       'awake': { name: "スリープ防止", summary: "コーヒーカップから時間を設定。" },
       'menu': { name: "メニューバーと Dock", summary: "表示項目とショートカットを設定。" },

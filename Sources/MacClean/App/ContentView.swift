@@ -2,267 +2,285 @@ import SwiftUI
 import MacCleanKit
 
 struct ContentView: View {
-    @Environment(AppState.self) private var appState
+    @Environment(AppState.self) private var state
 
-    /// Module views the user has visited at least once. Once a view is here it
-    /// stays in the hierarchy (hidden via opacity, NOT destroyed) when the user
-    /// switches tabs — so in-flight scans keep running and large result lists
-    /// don't re-render on every switch (fixes the switch-back lag and the
-    /// mid-scan "cancel"). Views are created lazily on first visit so we don't
-    /// front-load every module's `.task` (app discovery, login items, …) at
-    /// launch.
-    @State private var visited: Set<SidebarItem> = []
-    @State private var updateCoordinator = UpdateCoordinator()
-    @State private var selfUpdater = SelfUpdateController.shared
-    @Environment(\.scenePhase) private var scenePhase
-
-    /// Right-to-left applies inside the sidebar and the module panes, not to
-    /// the NavigationSplitView itself: its AppKit split view always lays out
-    /// left to right, and a mirrored SwiftUI frame on top of it pushed the
-    /// sidebar out of the window once the window was resized.
-    private var contentDirection: LayoutDirection {
+    private var direction: LayoutDirection {
         AppLanguage.current.isRightToLeft ? .rightToLeft : .leftToRight
     }
 
+    @AppStorage(ManagerTheme.key) private var theme: ManagerTheme = .polar
+    @AppStorage("sidebar.layout.v1") private var layout = SidebarLayout()
+    @Environment(\.accessibilityReduceMotion) private var systemReduced
+    @AppStorage(ManagerTheme.materialKey) private var glass = ManagerTheme.defaultMaterial
+    @AppStorage("workspaceEffects") private var motion = true
+    private var reduceMotion: Bool { systemReduced || !motion }
+
     var body: some View {
-        @Bindable var state = appState
-
-        NavigationSplitView {
-            SidebarView(selection: $state.selectedSidebarItem)
-                // The sidebar is the app's primary navigation and is always
-                // shown, so the toolbar's collapse-sidebar button is just
-                // dead weight (#21.4). Remove it.
-                .toolbar(removing: .sidebarToggle)
-                .environment(\.layoutDirection, contentDirection)
-        } detail: {
-            ZStack {
-                if let item = appState.selectedSidebarItem {
-                    GradientBackgroundView(theme: item.sidebarParent.theme)
-                        .ignoresSafeArea()
+        @Bindable var state = state
+        // Keep the same ToolDeck mounted while navigation moves to a new edge.
+        // Recreating it would discard selections, drafts and in-flight scans.
+        let stack = theme == .dawn ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        stack {
+            WorkspaceDock(layout: layout, drawer: $state.toolDrawerPresented)
+                .frame(width: theme == .dawn ? nil : (theme == .glacier ? 185 : 90),
+                       height: theme == .dawn ? 58 : nil)
+                .background(WindowHandle())
+            ZStack(alignment: .leading) {
+                VStack(spacing: 0) {
+                    commandBar
+                    ToolDeck(workspace: state.workspace, layout: layout)
                 }
+                .disabled(state.toolDrawerPresented)
+                .allowsHitTesting(!state.toolDrawerPresented)
+                .accessibilityHidden(state.toolDrawerPresented)
+                if state.toolDrawerPresented {
+                    Color.black.opacity(0.19)
+                        .onTapGesture { state.toolDrawerPresented = false }
+                        .accessibilityHidden(true)
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text(L10n.tr("全部工具", "All tools")).font(.headline)
+                            Spacer()
+                            Button { state.toolDrawerPresented = false } label: { Image(systemName: "xmark") }
+                                .buttonStyle(ToolIconStyle(compact: true))
+                                .keyboardShortcut(.cancelAction)
+                                .accessibilityLabel(L10n.tr("关闭", "Close"))
+                        }.padding(.horizontal, 16).frame(height: 44)
+                        SidebarView(selection: Binding(get: { state.selectedSidebarItem }, set: {
+                            state.selectedSidebarItem = $0
+                            state.toolDrawerPresented = false
+                        }))
+                    }
+                    .frame(width: 280)
+                    .background(Color.managerPanel)
+                    .clipShape(RoundedRectangle(cornerRadius: 17))
+                    .shadow(color: .black.opacity(0.19), radius: 20, x: 3, y: 9)
+                    .padding(8)
+                    .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
+                }
+            }.clipped()
+        }
+        .background { GradientBackgroundView(theme: state.workspace.selected.theme) }
+        .onChange(of: glass) { _, _ in AppearanceManager.publish(theme: theme) }
+        .onChange(of: theme, initial: true) { _, value in
+            AppearanceManager.publish(theme: value)
+        }
+        .ignoresSafeArea(.container, edges: .top)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.23), value: state.toolDrawerPresented)
+        .onChange(of: state.findingTool) { _, showing in if showing { state.toolDrawerPresented = false } }
+        .onChange(of: state.workspace.selected) { _, page in
+            state.toolDrawerPresented = false
+            HomeToolSuggestions.shared.record(page)
+        }
+        .onDisappear { state.toolDrawerPresented = false }
+        .environment(\.layoutDirection, direction)
+        .navigationTitle(MCConstants.appName)
+        .tint(theme.accent)
+        .sheet(isPresented: $state.findingTool) {
+            ToolFinder().environment(state).environment(\.layoutDirection, direction)
+        }
+        .background(MainWindowRegistration())
+        .modifier(UpgradePresentation(direction: direction))
+        .environment(\.workspaceEffects, motion)
+    }
 
-                // Keep every visited module view alive across tab switches:
-                // show the selected one, hide (don't tear down) the rest.
-                ForEach(SidebarItem.allCases, id: \.self) { item in
-                    // Render if currently selected (so the first frame is never
-                    // blank) or previously visited (kept alive in the background).
-                    if visited.contains(item) || item == appState.selectedSidebarItem {
-                        let isSelected = item == appState.selectedSidebarItem
-                        // A retained module must never enlarge the window's
-                        // minimum layout as more tools are opened.
-                        GeometryReader { bounds in
-                            moduleView(for: item)
-                                .frame(width: bounds.size.width, height: bounds.size.height)
-                                .environment(\.moduleIsSelected, isSelected)
-                        }
-                        .clipped()
-                        .opacity(isSelected ? 1 : 0)
-                        .allowsHitTesting(isSelected)
-                        .accessibilityHidden(!isSelected)
+    private var commandBar: some View {
+        let entry = state.workspace.selected
+        let directory = WorkspaceDirectory(entry, layout: layout)
+        return HStack(spacing: 6) {
+            HStack(spacing: 2) {
+                historyButton(-1)
+                historyButton(1)
+            }
+            .labelStyle(.iconOnly).buttonStyle(ToolIconStyle(compact: true))
+            if !directory.available {
+                if theme != .dawn {
+                    Text(theme == .glacier ? entry.sidebarParent.sidebarTitle : MCConstants.appName)
+                        .font(.system(size: 15, weight: .bold, design: .rounded)).lineLimit(1)
+                        .padding(.leading, 6)
+                }
+                Spacer(minLength: 8)
+                if theme != .glacier {
+                    finderButton(compact: false)
+                    Spacer(minLength: 8)
+                }
+            } else {
+                Divider().frame(height: 19).padding(.horizontal, 5)
+                ChapterButton(directory: directory)
+                Spacer(minLength: 5)
+                if theme != .glacier {
+                    ViewThatFits(in: .horizontal) {
+                        finderButton(compact: false).frame(width: 262)
+                        finderButton(compact: true)
+                    }
+                    Spacer(minLength: 5)
+                }
+            }
+            if entry != .smartScan && entry != .settings {
+                Button { ManagerStatus.shared.openTool(entry) } label: {
+                    Image(systemName: "arrow.up.right.square")
+                }
+                .buttonStyle(ToolIconStyle(compact: true))
+                .accessibilityLabel(L10n.tr("在独立窗口打开", "Open in separate window"))
+                .help(L10n.tr("在独立窗口打开", "Open in separate window"))
+            }
+            ThemeSwitcher()
+            recentMenu
+                .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden)
+                .fixedSize().frame(width: 30, height: 30)
+            CleanupPermissionsButton()
+                .labelStyle(.iconOnly).buttonStyle(ToolIconStyle(compact: true))
+                .help(L10n.tr("检查权限", "Check permissions"))
+        }
+        .padding(.horizontal, 22)
+        .frame(height: theme == .dawn ? 37 : 54)
+        .background(WindowHandle())
+    }
+
+    private func finderButton(compact: Bool) -> some View {
+        Button { state.findingTool = true } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass").fontWeight(.medium)
+                if !compact {
+                    Text(L10n.tr("搜索工具与功能", "Find tools and actions")).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let key = ShortcutCenter.shared.active(.toolFinder) {
+                        Text(key.display).font(.system(size: 11, weight: .medium))
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
                     }
                 }
-
-                if appState.selectedSidebarItem == nil {
-                    Text(L10n.tr("请从侧边栏选择一个模块", "Select a module from the sidebar", "Выберите модуль на боковой панели"))
-                        .foregroundStyle(.secondary)
-                }
-
-                // Centered title, drawn as plain content in the title bar
-                // region. Not a ToolbarItem: macOS 26 wraps toolbar items in
-                // a Liquid Glass capsule we don't want, and the unified
-                // toolbar pins its own title to the leading edge (system
-                // title hidden via TitleBarConfigurator; the window keeps
-                // its real title for Mission Control/VoiceOver).
-                VStack {
-                    Text(MCConstants.appName)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.primary.opacity(0.92))
-                        .padding(.top, 16)
-                    Spacer()
-                }
-                .ignoresSafeArea(edges: .top)
-                .allowsHitTesting(false)
             }
-            // On every module, not only Smart Scan and System Junk. Where no
-            // module added an item the window dropped its toolbar, the title
-            // bar shrank on each switch, and the sidebar list ran up under
-            // the window buttons (#280). One fixed item keeps the bar stable.
-            .toolbar {
-                ToolbarItem { CleanupPermissionsButton() }
-            }
-            .toolbarBackground(.hidden, for: .windowToolbar)
-            .environment(\.layoutDirection, contentDirection)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: compact ? 32 : 308, minHeight: 32)
+            .foregroundStyle(Color.managerMuted)
+            .background(Color.managerPanel, in: Capsule())
+            .overlay { Capsule().strokeBorder(.primary.opacity(0.09)) }
+            .contentShape(Rectangle())
         }
-        .disabled(selfUpdater.isPreparingInstallation)
-        .overlay {
-            if selfUpdater.isPreparingInstallation {
-                SelfUpdatePreparationOverlay(
-                    canCancel: selfUpdater.canCancelPreparation,
-                    onCancel: { selfUpdater.cancelPreparation() })
-                .environment(\.layoutDirection, contentDirection)
-            }
-        }
-        .background(TitleBarConfigurator())
-        // Empty: the system-drawn title pins to the leading edge and on
-        // macOS 26 ignores titleVisibility re-asserts while SwiftUI owns a
-        // non-empty title. The visible (centered) title is drawn by the
-        // detail-pane overlay; the real NSWindow.title is set by
-        // TitleBarConfigurator so Mission Control/VoiceOver keep the name.
-        .navigationTitle("")
-        // Mark the current selection visited (runs initially too) so its view
-        // is created on first visit and then retained.
-        .onChange(of: appState.selectedSidebarItem, initial: true) { _, newValue in
-            if let newValue { visited.insert(newValue) }
-        }
-        // Automatic update check: ~3s after launch (never blocks startup) and
-        // again whenever the app becomes active. UpdateCoordinator throttles to
-        // once per day and one popup per session.
-        .task {
-            try? await Task.sleep(for: .seconds(3))
-            if !selfUpdater.usesInAppUpdates { await updateCoordinator.runCheckIfDue() }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                Task { if !selfUpdater.usesInAppUpdates { await updateCoordinator.runCheckIfDue() } }
-            }
-        }
-        .alert(
-            L10n.tr("发现新版本", "Update available", "Доступно обновление"),
-            isPresented: Binding(
-                get: { updateCoordinator.pendingUpdate != nil },
-                set: { if !$0 { updateCoordinator.dismiss() } }
-            ),
-            presenting: updateCoordinator.pendingUpdate
-        ) { pending in
-            switch pending.action {
-            case .brewCommand:
-                Button(L10n.tr("复制升级命令", "Copy Upgrade Command", "Скопировать команду обновления")) {
-                    updateCoordinator.performPrimaryAction()
-                }
-            case .openRelease:
-                Button(L10n.tr("下载", "Download", "Загрузить")) {
-                    updateCoordinator.performPrimaryAction()
-                }
-            }
-            Button(L10n.tr("跳过此版本", "Skip This Version", "Пропустить эту версию")) {
-                updateCoordinator.skip(pending.version)
-            }
-            Button(L10n.tr("稍后", "Later", "Позже"), role: .cancel) {
-                updateCoordinator.dismiss()
-            }
-        } message: { pending in
-            switch pending.action {
-            case .brewCommand(let cmd):
-                Text(L10n.tr(
-                    "Mac Manager \(pending.version) 已发布。使用 Homebrew 升级：\n\(cmd)",
-                    "Mac Manager \(pending.version) is available. Upgrade with Homebrew:\n\(cmd)",
-                    "Доступна версия Mac Manager \(pending.version). Обновите через Homebrew:\n\(cmd)"))
-            case .openRelease:
-                Text(L10n.tr(
-                    "Mac Manager \(pending.version) 已发布。",
-                    "Mac Manager \(pending.version) is available.",
-                    "Доступна версия Mac Manager \(pending.version)."))
-            }
-        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(DesktopShortcut.toolFinder.title)
+        .help(DesktopShortcut.toolFinder.title)
     }
 
-    /// Hides the system-drawn window title once the view lands in a window.
-    /// The title string itself stays set (Mission Control, App Exposé, and
-    /// VoiceOver still read it); only the toolbar's leading-edge rendering
-    /// is suppressed, replaced by the centered principal toolbar item above.
-    private struct TitleBarConfigurator: NSViewRepresentable {
-        func makeNSView(context: Context) -> NSView { ConfiguringView() }
+    private func historyButton(_ step: Int) -> some View {
+        let back = step < 0
+        let name = back ? L10n.tr("后退", "Back") : L10n.tr("前进", "Forward")
+        let destination = back ? state.workspace.previous : state.workspace.next
+        return Button { state.workspace.step(step) } label: {
+            Label(name, systemImage: back ? "chevron.backward" : "chevron.forward")
+        }
+        .help(destination?.title ?? name)
+        .disabled(destination == nil)
+    }
 
-        // Re-assert on every SwiftUI update. SwiftUI's navigationTitle is
-        // empty (it kept drawing a leading-edge title on macOS 26), so the
-        // real window title lives here: Mission Control, App Exposé, the
-        // Window menu, and VoiceOver read NSWindow.title; titleVisibility
-        // keeps it out of the toolbar where the overlay draws instead.
-        static func apply(to window: NSWindow?) {
+    private var recentMenu: some View {
+        let label = L10n.tr("最近使用的工具", "Recent tools")
+        return Menu {
+            ForEach(state.workspace.recent) { page in
+                Button { state.workspace.show(page) } label: {
+                    Label(page.title, systemImage: page.icon)
+                }
+            }
+            if state.workspace.recent.isEmpty {
+                Text(L10n.tr("暂无其他工具", "No other tools yet"))
+            }
+            Divider()
+            Button(L10n.tr("清除导航历史", "Clear navigation history")) {
+                state.workspace.clearHistory()
+            }
+            .disabled(state.workspace.previous == nil && state.workspace.next == nil)
+        } label: { Label(label, systemImage: "clock.arrow.circlepath") }
+        .help(label)
+    }
+}
+
+private struct MainWindowRegistration: NSViewRepresentable {
+    final class Anchor: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            register()
+        }
+
+        func register() {
             guard let window else { return }
             ManagerStatus.shared.track(window)
-            window.title = MCConstants.appName
+            if window.title != MCConstants.appName { window.title = MCConstants.appName }
             window.titleVisibility = .hidden
         }
+    }
 
-        func updateNSView(_ nsView: NSView, context: Context) {
-            DispatchQueue.main.async { [weak nsView] in
-                Self.apply(to: nsView?.window)
-            }
-        }
+    func makeNSView(context: Context) -> Anchor { Anchor() }
 
-        private final class ConfiguringView: NSView {
-            override func viewDidMoveToWindow() {
-                super.viewDidMoveToWindow()
-                DispatchQueue.main.async { [weak self] in
-                    TitleBarConfigurator.apply(to: self?.window)
+    func updateNSView(_ view: Anchor, context: Context) {
+        DispatchQueue.main.async { [weak view] in view?.register() }
+    }
+}
+
+private struct UpgradePresentation: ViewModifier {
+    let direction: LayoutDirection
+    @Environment(\.scenePhase) private var phase
+    @State private var updates = UpdateCoordinator()
+    @State private var installer = SelfUpdateController.shared
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(installer.isPreparingInstallation)
+            .overlay {
+                if installer.isPreparingInstallation {
+                    SelfUpdatePreparationOverlay(
+                        canCancel: installer.canCancelPreparation,
+                        onCancel: installer.cancelPreparation
+                    )
+                    .environment(\.layoutDirection, direction)
                 }
             }
+            .task(id: phase) {
+                guard phase == .active, !installer.usesInAppUpdates else { return }
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                await updates.runCheckIfDue()
+            }
+            .alert(
+                L10n.tr("发现新版本", "Update available", "Доступно обновление"),
+                isPresented: Binding(get: { updates.pendingUpdate != nil },
+                                     set: { if !$0 { updates.dismiss() } }),
+                presenting: updates.pendingUpdate
+            ) { update in
+                Button(actionLabel(update.action)) { updates.performPrimaryAction() }
+                Button(L10n.tr("跳过此版本", "Skip This Version", "Пропустить эту версию")) {
+                    updates.skip(update.version)
+                }
+                Button(L10n.tr("稍后", "Later", "Позже"), role: .cancel) { updates.dismiss() }
+            } message: { update in
+                Text(message(update))
+            }
+    }
+
+    private func actionLabel(_ action: UpdateAction) -> String {
+        switch action {
+        case .brewCommand: L10n.tr("复制升级命令", "Copy Upgrade Command", "Скопировать команду обновления")
+        case .openRelease: L10n.tr("下载", "Download", "Загрузить")
         }
     }
 
-    @ViewBuilder
-    private func moduleView(for item: SidebarItem) -> some View {
-        switch item {
-        case .menuBar: MenuBarManagementView()
-        case .awake: KeepAwakeView()
-        case .captures: CapturesView()
-        case .clips: ClipsView()
-        case .archives: ArchivesView()
-        case .fileBrowser: EmptyView() // Presented separately by ManagerStatus.
-        case .finderActions: FinderActionsView()
-        case .skills:
-            SkillsView()
-        case .aiBuilds:
-            AIBuildsView()
-        case .devControl:
-            DeveloperControlView()
-        case .smartScan:
-            SmartScanView()
-        case .systemJunk:
-            SystemJunkView()
-        case .mailAttachments:
-            MailAttachmentsView()
-        case .trashBins:
-            TrashBinsView()
-        case .diskHogs:
-            DeveloperDataView()
-        case .projectJunk:
-            ProjectJunkView()
-        case .cleanHistory:
-            CleanHistoryView()
-        case .malwareRemoval:
-            MalwareView()
-        case .privacy:
-            PrivacyView()
-        case .browserExtensions:
-            BrowserExtensionsView()
-        case .wifiNetworks:
-            WiFiNetworksView()
-        case .appPermissions:
-            AppPermissionsView()
-        case .optimization:
-            OptimizationView()
-        case .maintenance:
-            MaintenanceView()
-        case .uninstaller:
-            UninstallerView()
-        case .unusedApps:
-            UnusedAppsView()
-        case .extensions:
-            ExtensionsView()
-        case .updater:
-            UpdaterView()
-        case .spaceLens:
-            SpaceLensView()
-        case .largeOldFiles:
-            LargeOldFilesView()
-        case .duplicates:
-            DuplicatesView()
-        case .shredder:
-            ShredderView()
-        case .settings:
-            SettingsPageView()
+    private func message(_ update: UpdateCoordinator.PendingUpdate) -> String {
+        let version = update.version
+        let title = L10n.tr("Mac Manager \(version) 已发布。", "Mac Manager \(version) is available.",
+                            "Доступна версия Mac Manager \(version).")
+        guard case let .brewCommand(command) = update.action else { return title }
+        return [title, L10n.tr("使用 Homebrew 升级", "Upgrade with Homebrew", "Обновить через Homebrew"), command]
+            .joined(separator: "\n")
+    }
+}
+
+private struct WindowHandle: NSViewRepresentable {
+    final class Handle: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 { window?.performZoom(nil) }
+            else { window?.performDrag(with: event) }
         }
     }
+    func makeNSView(context: Context) -> NSView { Handle() }
+    func updateNSView(_ view: NSView, context: Context) {}
 }

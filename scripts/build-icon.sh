@@ -1,5 +1,5 @@
 #!/bin/bash
-# Rebuild Resources/AppIcon.icns from the 1024x1024 master icon.
+# Rebuild Resources/AppIcon.icns and assets/mark.svg from assets/app_icon.svg.
 #
 # Usage: ./scripts/build-icon.sh
 #
@@ -10,6 +10,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+swift scripts/render-icon.swift
 MASTER="assets/app_icon.png"
 ICONSET="$(mktemp -d)/AppIcon.iconset"
 mkdir -p "$ICONSET"

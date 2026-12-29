@@ -6,6 +6,7 @@ struct MailAttachmentsView: View {
     @State private var results: [ScanResult] = []
     @State private var selectedItems: Set<URL> = []
     @State private var isScanning = false
+    @State private var permissionDenied = false
     @State private var scanTask: Task<Void, Never>?
     @State private var scanComplete = false
     @State private var completion: CleanSummary?
@@ -30,11 +31,13 @@ struct MailAttachmentsView: View {
             scanComplete: scanComplete,
             completion: completion,
             cleaning: cleaning,
+            permissionDenied: permissionDenied,
             onScan: scan,
             onCancelScan: reset,
             onClean: clean,
             onCancelClean: { cleanTask?.cancel() },
-            onReset: reset
+            onReset: reset,
+            onGrantAccess: { PermissionManager.shared.openFullDiskAccessSettings() }
         )
         .onAppear {
             if let e = appState.scanResultsStore.entry(for: .mailAttachments) {
@@ -44,7 +47,7 @@ struct MailAttachmentsView: View {
             }
         }
         .onDisappear {
-            guard scanComplete, completion == nil, cleaning == nil else {
+            guard scanComplete, completion == nil, cleaning == nil, !permissionDenied else {
                 if isScanning { reset() }
                 appState.scanResultsStore.clear(.mailAttachments)
                 return
@@ -63,10 +66,11 @@ struct MailAttachmentsView: View {
         reset()
         isScanning = true
         scanTask = Task {
-            let found = await module.scan()
+            let outcome = await module.scanReportingPermissions()
             guard !Task.isCancelled else { return }
-            results = found
-            selectedItems = found.preselectedURLs
+            permissionDenied = outcome.permissionDenied
+            results = outcome.results
+            selectedItems = outcome.results.preselectedURLs
             scanTask = nil
             isScanning = false
             scanComplete = true
@@ -92,6 +96,7 @@ struct MailAttachmentsView: View {
                 }
             )
             cleaning = nil
+            if result.removedCount > 0 { appState.localTrashRevision &+= 1 }
             completion = CleanSummary(
                 selectedCount: preCleanSelectedCount,
                 removedCount: result.removedCount,
@@ -103,6 +108,7 @@ struct MailAttachmentsView: View {
     }
 
     private func reset() {
+        permissionDenied = false
         scanTask?.cancel()
         scanTask = nil
         isScanning = false

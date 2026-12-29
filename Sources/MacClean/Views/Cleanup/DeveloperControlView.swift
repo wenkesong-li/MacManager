@@ -11,17 +11,32 @@ struct DeveloperControlView: View {
     @State private var menu = DeveloperStatusItem.shared
     @State private var query = ""
     @State private var section: Section = .services
+    @State private var versions: RuntimeVersionRequest?
+    @State private var editingService: DeveloperRuntime?
+    @State private var showingDeployment = false
     @State private var pinned = UserDefaults.standard.stringArray(forKey: "developerPinnedApps") ?? []
     @State private var removing: DeveloperLaunchers.App?
     @State private var pendingLogin: DeveloperLaunchers.App?
     private enum Section { case services, apps, tools }
+    private enum Activity { case all, running, stopped, login }
+    @State private var activity = Activity.all
+
+    private func accepts(running: Bool, login: Bool) -> Bool {
+        switch activity {
+        case .all: true
+        case .running: running
+        case .stopped: !running
+        case .login: login
+        }
+    }
 
     private var searching: Bool { control.scanning || launchers.scanning }
     private var busy: Bool { searching || control.busy || ManagedUpgradeCenter.shared.busy }
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var apps: [DeveloperLaunchers.App] {
         launchers.apps.filter { app in
-            term.isEmpty || [app.name, app.id, app.bundleID, app.version ?? ""].contains { $0.localizedCaseInsensitiveContains(term) }
+            guard accepts(running: app.running, login: app.atLogin) else { return false }
+            return term.isEmpty || [app.name, app.id, app.bundleID, app.version ?? ""].contains { $0.localizedCaseInsensitiveContains(term) }
         }.sorted { a, b in
             let l = pinned.firstIndex(of: a.id) ?? Int.max
             let r = pinned.firstIndex(of: b.id) ?? Int.max
@@ -30,49 +45,38 @@ struct DeveloperControlView: View {
     }
     private var rows: [DeveloperRuntime] {
         (section == .tools ? control.tools : control.runtimes).filter { item in
-            term.isEmpty || [item.name, item.root.path, item.version ?? "", item.source]
+            if section == .services && activity != .all {
+                let state = control.control(for: item)
+                guard accepts(running: state.running, login: state.autoStart) else { return false }
+            }
+            return term.isEmpty || [item.name, ToolchainTool(runtimeName: item.name)?.title ?? "", item.root.path, item.version ?? "", item.source]
                 .contains { $0.localizedCaseInsensitiveContains(term) }
         }
     }
 
     var body: some View {
-        VStack(spacing: 13) {
+        VStack(spacing: 10) {
             HStack {
-                ToolHeader(item: .diskHogs, subtitle: L10n.tr("快速识别本机环境，管理服务和应用启动。", "Find local environments and manage services and apps."))
-                Toggle(L10n.tr("菜单栏入口", "Menu bar icon"), isOn: $menu.enabled)
-                    .toggleStyle(.switch).fixedSize()
-                    .help(L10n.tr("在屏幕顶部显示独立的环境控制图标。", "Show a dedicated menu bar icon for developer controls."))
-                Button(action: control.refresh) {
-                    Label(L10n.tr("快速扫描", "Quick scan"), systemImage: "arrow.clockwise")
-                }.buttonStyle(ToolActionStyle(.primary)).disabled(busy).fixedSize()
+                ToolHeader(item: .devControl, subtitle: L10n.tr("管理进程、启动项与开发工具", "Manage services, startup and tools"))
+                    .frame(minWidth: 164)
+                ViewThatFits(in: .horizontal) {
+                    headerActions(compact: false)
+                    headerActions(compact: true)
+                }
+                Button { showingDeployment = true } label: {
+                    Label(L10n.tr("部署软件", "Deploy software"), systemImage: "shippingbox")
+                }
+                .buttonStyle(ToolActionStyle(.primary)).fixedSize()
+                .accessibilityIdentifier("developer.control.deploy")
+                .help(L10n.tr("通过 Homebrew 安装工具或使用 Docker 部署容器", "Install tools with Homebrew or deploy Docker containers"))
             }
-            DeveloperNavigation(page: .devControl)
-            HStack(spacing: 10) {
-                Picker(L10n.tr("环境控制", "Environment Control"), selection: $section) {
-                    Text(L10n.tr("本地服务", "Services") + " \(control.runtimes.count)").tag(Section.services)
-                    Text(L10n.tr("应用启动", "Apps") + " \(launchers.apps.count)").tag(Section.apps)
-                    Text(L10n.tr("语言与工具", "Tools") + " \(control.tools.count)").tag(Section.tools)
-                }
-                .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 405)
-                Spacer(minLength: 0)
-                if section == .apps {
-                    Button(action: addApps) {
-                        Label(L10n.tr("添加应用", "Add apps"), systemImage: "plus")
-                    }.buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(busy)
-                } else {
-                    Menu {
-                        Button(L10n.tr("添加安装目录…", "Add installation folder…"), action: addFolder)
-                        if !folders.isEmpty {
-                            Divider()
-                            Text(L10n.tr("从扫描范围移除", "Remove from scan"))
-                            ForEach(folders, id: \.self) { path in
-                                Button(path) { updateFolders(folders.filter { $0 != path }) }
-                            }
-                        }
-                    } label: {
-                        Label(L10n.tr("安装目录", "Locations"), systemImage: "folder.badge.plus")
-                    }.fixedSize().disabled(busy)
-                }
+            DeveloperDeck {
+                instrument(.services, L10n.tr("本地服务", "Services"), "server.rack", .managerAccent,
+                           control.runtimes.filter { control.control(for: $0).running }.count, control.runtimes.count)
+                instrument(.apps, L10n.tr("应用启动", "Applications"), "square.grid.2x2", DeveloperPalette.violet,
+                           launchers.apps.filter(\.running).count, launchers.apps.count)
+                instrument(.tools, L10n.tr("语言与工具", "Languages & tools"), "terminal", DeveloperPalette.aqua,
+                           control.tools.filter { ToolchainCenter.shared.isDefault($0) }.count, control.tools.count)
             }
             if let message = launchers.message ?? control.message {
                 HStack {
@@ -91,33 +95,61 @@ struct DeveloperControlView: View {
             }
             VStack(spacing: 0) {
                 HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField(L10n.tr("搜索名称、版本或路径", "Name, version or path"), text: $query)
-                        .textFieldStyle(.plain)
-                    if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).accessibilityLabel(L10n.tr("清空", "Clear"))
-                    }
+                    ToolSearchField(L10n.tr("搜索名称、版本或路径", "Name, version or path"), text: $query)
                     if searching || control.busy { ProgressView().controlSize(.small) }
-                    Text(summary).font(.callout).foregroundStyle(.secondary)
-                }.padding(13)
+                    if section != .tools {
+                        Picker(L10n.tr("运行状态", "Activity"), selection: $activity) {
+                            Text(L10n.tr("全部状态", "All states")).tag(Activity.all)
+                            Text(L10n.tr("运行中", "Running")).tag(Activity.running)
+                            Text(L10n.tr("未运行", "Stopped")).tag(Activity.stopped)
+                            Text(L10n.tr("登录自启", "At login")).tag(Activity.login)
+                        }
+                        .labelsHidden().frame(width: 103)
+                    }
+                    locations
+                    if section != .apps {
+                        RuntimeVersionButton(request: $versions, scope: "developer.control")
+                            .disabled(control.busy || ManagedUpgradeCenter.shared.busy)
+                    }
+                }.padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(Color.managerAccent.opacity(0.025))
                 Divider()
                 list
                 Divider()
-                Text(footnote).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                HStack(spacing: 12) {
+                    Text(footnote).font(.caption).foregroundStyle(Color.managerMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if section == .services && !control.approvedStarts.isEmpty {
+                        Menu(L10n.tr("恢复启动确认", "Reset start prompts")) {
+                            ForEach(control.runtimes.filter { control.approvedStarts[$0.id] != nil }) { item in
+                                Button([item.name, item.version, item.root.lastPathComponent]
+                                    .compactMap { $0 }.joined(separator: " · ")) { control.forgetStart(item) }
+                            }
+                            Divider()
+                            Button(L10n.tr("全部恢复", "Reset all")) { control.forgetAllStarts() }
+                        }.fixedSize().disabled(control.busy || control.scanning)
+                    }
+                }.padding(12)
             }.toolSurface()
         }
         .padding(.horizontal, 22).padding(.vertical, 17)
-        .onChange(of: selected, initial: true) { _, active in if active { control.refresh() } }
-        .onChange(of: section) { query = "" }
+        .onChange(of: selected, initial: true) { _, active in
+            if active {
+                ToolchainCenter.shared.loadIfNeeded()
+                control.refresh()
+            }
+        }
+        .sheet(item: $editingService) { ServiceSettingsSheet(service: $0) }
+        .sheet(item: $versions) { request in ToolchainPicker(tool: request.tool) }
+        .sheet(isPresented: $showingDeployment) { DeploymentPicker() }
+        .onChange(of: section) { query = ""; activity = .all }
         .onChange(of: menu.showApps, initial: true) { _, requested in
             if requested { section = .apps; menu.showApps = false }
         }
         .onChange(of: local.revision) { if !control.busy { control.message = local.lastMessage; control.refresh() } }
         .onChange(of: ManagedUpgradeCenter.shared.revision) { if selected { control.refresh() } }
-        .respondsToModuleShortcuts(onScan: control.refresh, canScan: !busy && removing == nil && pendingLogin == nil)
+        .respondsToModuleShortcuts(onScan: control.refresh, canScan: !busy && removing == nil && pendingLogin == nil && versions == nil && editingService == nil && !showingDeployment)
         .alert(L10n.tr("移出启动列表？", "Remove from the launcher?"),
                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                presenting: removing) { app in
@@ -140,11 +172,57 @@ struct DeveloperControlView: View {
         }
     }
 
-    private var summary: String {
-        if section == .tools { return L10n.tr("共 \(control.tools.count) 项", "\(control.tools.count) tools") }
-        let count = section == .apps ? launchers.apps.filter(\.running).count
-            : control.runtimes.filter { control.control(for: $0).running }.count
-        return L10n.tr("\(count) 项运行中", "\(count) running")
+    private func instrument(_ page: Section, _ label: String, _ symbol: String, _ tint: Color,
+                            _ active: Int, _ total: Int) -> some View {
+        let caption = page == .tools
+            ? L10n.tr("默认 \(active) / \(total)", "\(active) / \(total) default")
+            : L10n.tr("运行 \(active) / \(total)", "\(active) / \(total) running")
+        return DeveloperMetric(title: label, icon: symbol, tint: tint,
+                               value: searching && total == 0 ? "—" : caption,
+                               share: Double(active) / Double(max(1, total)), selected: page == section,
+                               hint: page == .tools ? L10n.tr("默认版本 / 全部工具", "Default / detected tools")
+                                                    : L10n.tr("运行中 / 检测总数", "Running / detected")) {
+            section = page
+        }
+    }
+
+    private func headerActions(compact: Bool) -> some View {
+        let title = L10n.tr("菜单栏入口", "Menu bar icon")
+        let scan = L10n.tr("快速扫描", "Quick scan")
+        return HStack(spacing: 10) {
+            Toggle(isOn: $menu.enabled) {
+                if compact { Image(systemName: "menubar.rectangle") } else { Text(title) }
+            }
+            .toggleStyle(.switch).accessibilityLabel(title)
+            .help(L10n.tr("在屏幕顶部显示独立的环境控制图标。", "Show a dedicated menu bar icon for developer controls."))
+            Button(action: control.refresh) {
+                if compact { Image(systemName: "arrow.clockwise") }
+                else { Label(scan, systemImage: "arrow.clockwise") }
+            }
+            .buttonStyle(ToolActionStyle(.secondary)).disabled(busy)
+            .accessibilityLabel(scan).help(scan)
+        }.fixedSize()
+    }
+
+    @ViewBuilder private var locations: some View {
+        if section == .apps {
+            Button(action: addApps) {
+                Label(L10n.tr("添加应用", "Add apps"), systemImage: "plus")
+            }.buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(busy)
+        } else {
+            Menu {
+                Button(L10n.tr("添加安装目录…", "Add installation folder…"), action: addFolder)
+                if !folders.isEmpty {
+                    Divider()
+                    Text(L10n.tr("从扫描范围移除", "Remove from scan"))
+                    ForEach(folders, id: \.self) { path in
+                        Button(path) { updateFolders(folders.filter { $0 != path }) }
+                    }
+                }
+            } label: {
+                Label(L10n.tr("安装目录", "Locations"), systemImage: "folder.badge.plus")
+            }.fixedSize().disabled(busy)
+        }
     }
 
     private var footnote: String {
@@ -156,8 +234,8 @@ struct DeveloperControlView: View {
             L10n.tr("图钉将应用置顶到菜单栏。登录自启由 Mac Manager 托管，需先开启它的「登录时启动」。",
                     "Pin apps to the menu. Login startup requires Mac Manager to launch at login.")
         case .tools:
-            L10n.tr("仅识别路径和版本，不执行发现的程序。可在「开发工具 → 运行环境」查看详细信息。",
-                    "Discovery reads paths and versions without running tools. See Developer tools → Runtimes for details.")
+            L10n.tr("版本切换对新终端生效。推断默认来自环境路径或版本管理器，可能与实际终端不同。",
+                    "Changes apply to new terminals. Defaults inferred from paths or version managers may differ from your shell.")
         }
     }
 
@@ -166,7 +244,16 @@ struct DeveloperControlView: View {
             if searching {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ContentUnavailableView(L10n.tr("没有匹配的项目", "No matching items"), systemImage: "magnifyingglass")
+                ContentUnavailableView {
+                    Label(L10n.tr("没有匹配的项目", "No matching items"), systemImage: "magnifyingglass")
+                } actions: {
+                    if !query.isEmpty || activity != .all {
+                        Button(L10n.tr("清除筛选", "Clear filters")) { query = ""; activity = .all }
+                            .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    } else {
+                        locations
+                    }
+                }
             }
         } else {
             ScrollView {
@@ -178,7 +265,7 @@ struct DeveloperControlView: View {
                         }
                     } else {
                         ForEach(rows) { item in
-                            DeveloperServiceLine(item: item, tool: section == .tools)
+                            DeveloperServiceLine(item: item, tool: section == .tools, versions: $versions, editingService: $editingService)
                             Divider().padding(.leading, 45)
                         }
                     }
@@ -193,14 +280,14 @@ struct DeveloperControlView: View {
             Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable().frame(width: 33, height: 33)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(app.name).fontWeight(.semibold)
+                    Text(app.name).fontWeight(.semibold).layoutPriority(1)
                     if let version = app.version { Text(version).font(.caption).foregroundStyle(.secondary) }
-                    if app.running { Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(.green) }
+                    if app.running { Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(DeveloperPalette.aqua).accessibilityLabel(L10n.tr("运行中", "Running")) }
                 }
                 Text(app.id).font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Button { pin(app) } label: {
-                Image(systemName: fixed ? "pin.fill" : "pin").foregroundStyle(fixed ? Color.indigo : .secondary)
+                Image(systemName: fixed ? "pin.fill" : "pin").foregroundStyle(fixed ? Color.managerAccent : .secondary)
             }.buttonStyle(ToolIconStyle()).help(L10n.tr("菜单栏置顶", "Pin in menu"))
                 .accessibilityLabel(L10n.tr("菜单栏置顶", "Pin in menu"))
             Toggle(L10n.tr("登录自启", "At login"), isOn: Binding(get: { app.atLogin }, set: { enabled in
@@ -218,7 +305,8 @@ struct DeveloperControlView: View {
             .menuStyle(.borderlessButton).fixedSize()
         }
         .disabled(launchers.busy.contains(app.id))
-        .padding(.vertical, 11)
+        .padding(.vertical, 10)
+        .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
     }
 
     private func pin(_ app: DeveloperLaunchers.App) {
@@ -253,6 +341,8 @@ struct DeveloperControlView: View {
 private struct DeveloperServiceLine: View {
     let item: DeveloperRuntime
     let tool: Bool
+    @Binding var versions: RuntimeVersionRequest?
+    @Binding var editingService: DeveloperRuntime?
     @State private var control = DeveloperControl.shared
     @State private var details = false
 
@@ -262,7 +352,7 @@ private struct DeveloperServiceLine: View {
             Button { details.toggle() } label: {
                 HStack(spacing: 11) {
                     if tool {
-                        Image(systemName: "terminal").foregroundStyle(.indigo)
+                        Image(systemName: "terminal").foregroundStyle(Color.managerAccent)
                             .frame(width: 32, height: 32)
                             .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
                     } else {
@@ -270,14 +360,27 @@ private struct DeveloperServiceLine: View {
                     }
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 7) {
-                            Text(item.name).fontWeight(.semibold)
-                            if let version = item.version { Text(version).font(.caption).foregroundStyle(.indigo) }
+                            Text(item.name).fontWeight(.semibold).layoutPriority(2)
+                            if let version = item.version {
+                                Text(version).font(.caption.monospacedDigit()).foregroundStyle(Color.managerMuted)
+                                    .truncationMode(.middle)
+                            }
                             if !tool {
-                                Text(state.status).font(.caption.weight(.medium))
-                                    .foregroundStyle(state.running ? Color.green : .secondary)
+                                let statusTint = state.running ? DeveloperPalette.aqua : Color.managerMuted
+                                HStack(spacing: 4) {
+                                    Circle().fill(statusTint).frame(width: 6, height: 6)
+                                    Text(state.status).font(.caption.weight(.medium))
+                                }
+                                .foregroundStyle(statusTint)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(statusTint.opacity(0.09), in: Capsule())
+                                .layoutPriority(1)
                             }
                         }
-                        Text(item.root.path).font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
+                        HStack(spacing: 6) {
+                            RuntimeDefaultBadge(item: item)
+                            Text(item.root.path).font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
+                        }
                     }.lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -285,6 +388,9 @@ private struct DeveloperServiceLine: View {
             .popover(isPresented: $details) {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(item.name + " · " + item.source).font(.headline)
+                    if let version = item.version { Text(version).monospacedDigit().textSelection(.enabled) }
+                    RuntimeDefaultBadge(item: item)
+                    if !tool { Text(state.status).foregroundStyle(state.running ? DeveloperPalette.aqua : Color.managerMuted) }
                     Text(item.executable?.path ?? item.root.path).textSelection(.enabled)
                     if let version = item.distributionVersion {
                         Text(L10n.tr("发行包版本 ", "Package version ") + version)
@@ -293,6 +399,12 @@ private struct DeveloperServiceLine: View {
                 }.fixedSize(horizontal: false, vertical: true).frame(width: 330, alignment: .leading).padding()
             }
             if !tool {
+                if control.services[item.id] == nil, LocalDeveloperServices.shared.supportsPorts(for: item) {
+                    Button { editingService = item } label: { Image(systemName: "slider.horizontal.3") }
+                        .buttonStyle(ToolIconStyle())
+                        .help(L10n.tr("端口与密码", "Ports and password"))
+                        .accessibilityLabel(item.name + " · " + L10n.tr("端口与密码", "Ports and password"))
+                }
                 if let console = LocalDeveloperServices.shared.consoleURL(for: item) {
                     Button { NSWorkspace.shared.open(console) } label: {
                         Image(systemName: "globe")
@@ -312,6 +424,7 @@ private struct DeveloperServiceLine: View {
                     Button(state.running ? L10n.tr("停止", "Stop") : L10n.tr("启动", "Start")) {
                         control.request(state.running ? .stop : .start, for: item)
                     }.buttonStyle(ToolActionStyle(state.running ? .secondary : .primary, compact: true))
+                        .accessibilityLabel(item.name + " · " + (state.running ? L10n.tr("停止", "Stop") : L10n.tr("启动", "Start")))
                         .disabled(state.running ? !state.canStop : !state.canStart)
                 } else {
                     Button(L10n.tr("查看限制", "Details")) { details.toggle() }
@@ -320,10 +433,12 @@ private struct DeveloperServiceLine: View {
             } else {
                 Text(item.source).foregroundStyle(.secondary).font(.callout).lineLimit(1)
             }
+            RuntimeVersionButton(request: $versions, scope: "developer.control", item: item)
             Button { NSWorkspace.shared.activateFileViewerSelecting([item.root]) } label: {
                 Image(systemName: "folder")
             }.buttonStyle(ToolIconStyle()).help(L10n.tr("在访达中显示", "Reveal in Finder"))
-        }.padding(.vertical, 11)
+        }.padding(.vertical, 10)
+        .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
         .disabled(control.busy || control.scanning || ManagedUpgradeCenter.shared.busy)
     }
 }

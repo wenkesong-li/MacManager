@@ -1,55 +1,76 @@
 import Foundation
+import Darwin
 
-/// Filesystem-backed façade over `~/Library/Logs/MacClean/operations.log`.
-/// Used by the UI's log-viewer and by app startup for 30-day retention.
-///
-/// Pure logic (parsing, pruning) lives in `LogPruner`. This type wraps
-/// it with file I/O.
+/// Keep startup maintenance and cleanup records in one process-wide queue.
+/// Logging is best-effort and must never abort the cleanup itself.
 public enum CleanLogManager {
+    public static let retention: TimeInterval = 30 * 86_400
 
-    /// How long a log entry survives before retention drops it.
-    public static let retention: TimeInterval = 30 * 24 * 3600 // 30 days
+    private static let lock = NSLock()
+    private static var file: URL { MCConstants.operationLogFile }
 
-    /// Read the full log file. Returns empty string when missing —
-    /// the file isn't created until the first clean operation logs to it.
-    public static func readLogFile() -> String {
-        let path = MCConstants.operationLogFile.path(percentEncoded: false)
-        guard FileManager.default.fileExists(atPath: path),
-              let data = try? Data(contentsOf: MCConstants.operationLogFile),
-              let text = String(data: data, encoding: .utf8)
-        else { return "" }
-        return text
+    public static func append(_ body: String, now: Date = Date()) {
+        let timestamp = now.ISO8601Format()
+        let record = Data("\(timestamp) \(body)\n".utf8)
+        lock.withLock {
+            do {
+                try FileManager.default.createDirectory(
+                    at: MCConstants.operationLogDir, withIntermediateDirectories: true
+                )
+                guard let handle = openLog(flags: O_WRONLY | O_APPEND | O_CREAT) else { return }
+                defer { try? handle.close() }
+                try handle.write(contentsOf: record)
+            } catch {
+                return
+            }
+        }
     }
 
-    /// Drop entries older than `retention` (default 30 days). Atomic
-    /// via temp-write + rename. No-op (and no write) when nothing
-    /// would change — keeps disk untouched on quiet launches.
-    ///
-    /// Safe to call repeatedly; safe to call on app startup.
+    public static func readLogFile() -> String {
+        lock.withLock { read() ?? "" }
+    }
+
     public static func pruneOldEntries(now: Date = Date()) {
-        let url = MCConstants.operationLogFile
-        let path = url.path(percentEncoded: false)
-        guard FileManager.default.fileExists(atPath: path) else { return }
-
-        guard let data = try? Data(contentsOf: url),
-              let text = String(data: data, encoding: .utf8) else { return }
-
         let cutoff = now.addingTimeInterval(-retention)
-        let pruned = LogPruner.pruning(text, olderThan: cutoff)
-        if pruned == text { return }
+        lock.withLock {
+            guard let original = read(),
+                  let updated = LogPruner.replacement(for: original, before: cutoff) else { return }
 
-        // Atomic write via temp + replace so we never leave the log in
-        // a partial state if the process gets killed mid-write.
-        let tempURL = url.deletingLastPathComponent()
-            .appending(path: ".operations.log.pruning-\(UUID().uuidString)")
-        do {
-            try pruned.write(to: tempURL, atomically: false, encoding: .utf8)
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: tempURL)
-        } catch {
-            // Best-effort: failed pruning shouldn't crash the app. The
-            // unpruned log on disk is still useful; we'll try again on
-            // the next launch.
-            try? FileManager.default.removeItem(at: tempURL)
+            // Only replace after a complete owner-only write in the same
+            // directory. A failed write or failed rename leaves the log intact.
+            let scratch = file.deletingLastPathComponent().appending(path: ".log-\(UUID().uuidString)")
+            let descriptor = Darwin.open(scratch.path(percentEncoded: false),
+                                         O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0o600)
+            guard descriptor >= 0 else { return }
+            let writer = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            do {
+                try writer.write(contentsOf: Data(updated.utf8))
+                try writer.close()
+                _ = try FileManager.default.replaceItemAt(file, withItemAt: scratch)
+            } catch {
+                try? FileManager.default.removeItem(at: scratch)
+            }
         }
+    }
+
+    private static func read() -> String? {
+        guard let handle = openLog(flags: O_RDONLY) else { return nil }
+        defer { try? handle.close() }
+        guard let contents = try? handle.readToEnd() else { return nil }
+        return String(data: contents, encoding: .utf8)
+    }
+
+    private static func openLog(flags: Int32) -> FileHandle? {
+        let descriptor = Darwin.open(file.path(percentEncoded: false),
+                                     flags | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { return nil }
+        var metadata = stat()
+        guard fstat(descriptor, &metadata) == 0,
+              metadata.st_mode & S_IFMT == S_IFREG,
+              metadata.st_uid == getuid(), metadata.st_nlink == 1 else {
+            Darwin.close(descriptor)
+            return nil
+        }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 }

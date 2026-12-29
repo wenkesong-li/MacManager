@@ -48,7 +48,23 @@ struct ManagedExtensionsClient: Sendable {
         )
     }
 
-    func load() async -> [ManagedExtension] {
+    enum Scope { case all, standalone, safariApps }
+
+    /// The malware scanner needs both catalogs. Interactive tabs request only
+    /// their own items so a Safari app extension is never listed twice.
+    func load(_ scope: Scope = .all) async -> [ManagedExtension] {
+        var items = scope == .safariApps ? [] : standaloneItems()
+        if scope != .standalone { items.append(contentsOf: scanSafariAppex()) }
+        var seen = Set<String>()
+        items = items.filter { seen.insert($0.id).inserted }
+        if !items.isEmpty {
+            let overlay = PluginKitParser.records(from: await pluginKitOutput())
+            items = ManagedExtensionCatalog.mergeElections(items, pluginkit: overlay)
+        }
+        return items.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private func standaloneItems() -> [ManagedExtension] {
         var items: [ManagedExtension] = []
         items.append(contentsOf: scan(
             kind: .preferencePane,
@@ -73,14 +89,7 @@ struct ManagedExtensionsClient: Sendable {
             ],
             extensions: ["safariextz", "safariextension"]
         ))
-        items.append(contentsOf: scanSafariAppex())
-
-        var seen = Set<String>()
-        items = items.filter { seen.insert($0.id).inserted }
-
-        let overlay = PluginKitParser.records(from: await pluginKitOutput())
-        items = ManagedExtensionCatalog.mergeElections(items, pluginkit: overlay)
-        return items.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return items
     }
 
     func removal(for item: ManagedExtension) -> ManagedExtensionRemoval {

@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import Darwin
 import MacCleanKit
 
 public struct DuplicatesModule: ScanModule {
@@ -9,120 +10,144 @@ public struct DuplicatesModule: ScanModule {
     public let includedInSmartScan = false
 
     private let scanner = TargetedScanner()
+    private static let sampleBytes = 4096
 
     public init() {}
 
-    /// Scan targets for the duplicate finder: the home folder, minus hidden
-    /// (dot-prefixed) subtrees — those hold app/developer state (caches,
-    /// extensions, configs) rather than user documents, and surfacing them as
-    /// "duplicates" both buries real finds in noise and risks breaking apps
-    /// that need their copy at that exact path.
-    private var scanTargets: [ScanTarget] {
-        [
-            ScanTarget(
-                path: MCConstants.home,
-                recursive: true,
-                maxDepth: 5,
-                minSize: 1024,
-                excludePatterns: ["Library", "node_modules"],
-                skipHiddenDirectories: true
-            ),
-        ]
-    }
-
     public func scan() async -> [ScanResult] {
-        let items = await scanner.scan(targets: scanTargets)
-        let files = items.filter { !$0.isDirectory }
-        let duplicateGroups = await findDuplicates(files)
-        let duplicates = DuplicateDetection.extractDeletableDuplicates(duplicateGroups)
-
-        guard !duplicates.isEmpty else { return [] }
-        return [ScanResult(category: .duplicates, items: duplicates, autoSelect: false)]
-            .filteringUncleanable()
+        let groups = await scanDisplayGroups()
+        guard !groups.isEmpty, !Task.isCancelled else { return [] }
+        return [ScanResult(category: .duplicates, items: groups.flatMap(\.duplicates), autoSelect: false)]
     }
 
-    /// Like `scan()`, but returns the full grouped structure the Duplicates UI
-    /// shows: each set's kept original plus its removable copies. Only the
-    /// removable copies are filtered for cleanability — the original is never
-    /// deleted, so it doesn't matter whether the current process could trash
-    /// it. Sets with no cleanable extras left are dropped by `displayGroups`.
     public func scanDisplayGroups() async -> [DuplicateDisplayGroup] {
-        let items = await scanner.scan(targets: scanTargets)
-        let files = items.filter { !$0.isDirectory }
-        let duplicateGroups = await findDuplicates(files)
-        let cleanableGroups = duplicateGroups.map { group in
-            group.filter { CleanFilter.isActionable($0.url) }
+        let home = ScanTarget(path: MCConstants.home, recursive: true, maxDepth: 5, minSize: 1024,
+                              excludePatterns: ["Library", "node_modules"], skipHiddenDirectories: true)
+        let items = await scanner.scan(targets: [home])
+        guard !Task.isCancelled else { return [] }
+        let excluded = FolderExclusionPreferences.paths
+        let candidates = items.filter { !$0.isDirectory && !$0.isSymlink && !PathExclusion.isExcluded($0.url, by: excluded) }
+        let matches = await findDuplicates(candidates)
+        let current = FolderExclusionPreferences.paths
+
+        // Check writability after choosing the keeper. A read-only original
+        // is valid, but should never be offered as a removable copy.
+        var visible: [DuplicateDisplayGroup] = []
+        for group in DuplicateDetection.displayGroups(matches) {
+            guard !Task.isCancelled else { return [] }
+            guard !PathExclusion.isExcluded(group.original.url, by: current) else { continue }
+            let extras = group.duplicates.filter { CleanFilter.isActionable($0.url, excludedFolders: current) }
+            if !extras.isEmpty {
+                visible.append(DuplicateDisplayGroup(original: group.original, duplicates: extras))
+            }
         }
-        return DuplicateDetection.displayGroups(cleanableGroups)
+        return visible.sorted { $0.wastedSpace > $1.wastedSpace }
     }
 
-    /// Run the full pipeline. Pure decisions come from `DuplicateDetection`
-    /// in MacCleanKit; the hashing itself uses CryptoKit + FileHandle and
-    /// lives here.
     public func findDuplicates(_ files: [FileItem]) async -> [[FileItem]] {
-        // Stage 1: size grouping (pure)
-        let candidates = DuplicateDetection.sizeGroups(files)
-
-        // Stage 2: partial hash (parallel)
-        let partialResults = await withTaskGroup(of: (key: String, item: FileItem)?.self) {
-            group -> [(key: String, item: FileItem)] in
-            for sizeGroup in candidates {
-                for item in sizeGroup {
-                    guard !Task.isCancelled else { return [] }
-                    _ = group.addTaskUnlessCancelled {
-                        guard !Task.isCancelled, let hash = Self.partialHash(item.url) else { return nil }
-                        return (key: "\(item.size)-\(hash)", item: item)
-                    }
-                }
-            }
-            var out: [(key: String, item: FileItem)] = []
-            for await r in group { if let r { out.append(r) } }
-            return out
-        }
         guard !Task.isCancelled else { return [] }
-        let partialCandidates = DuplicateDetection.partialGroups(partialResults)
-
-        // Stage 3: full hash (parallel)
-        let fullResults = await withTaskGroup(of: (key: String, item: FileItem)?.self) {
-            group -> [(key: String, item: FileItem)] in
-            for partialGroup in partialCandidates {
-                for item in partialGroup {
-                    guard !Task.isCancelled else { return [] }
-                    _ = group.addTaskUnlessCancelled {
-                        guard !Task.isCancelled, let hash = Self.fullHash(item.url) else { return nil }
-                        return (key: hash, item: item)
-                    }
-                }
-            }
-            var out: [(key: String, item: FileItem)] = []
-            for await r in group { if let r { out.append(r) } }
-            return out
+        let regular = files.filter { !$0.isDirectory && !$0.isSymlink }
+        let groups = DuplicateDetection.sizeGroups(regular)
+        var candidates: [FileItem] = []
+        for group in groups {
+            guard !Task.isCancelled else { return [] }
+            let unique = DuplicateDetection.dedupHardLinks(group)
+            if unique.count > 1 { candidates.append(contentsOf: unique) }
         }
 
+        let sampled = await Self.fingerprints(candidates, limit: Self.sampleBytes)
         guard !Task.isCancelled else { return [] }
-        // Stage 4: dedup hard links (pure)
-        return DuplicateDetection.fullGroupsAndDedupHardLinks(fullResults)
+        var complete: [[FileItem]] = []
+        var larger: [FileItem] = []
+        for collision in DuplicateDetection.partialGroups(sampled) {
+            // The prefix is the complete content for a small file.
+            if collision[0].size <= UInt64(Self.sampleBytes) {
+                complete.append(collision)
+            } else {
+                larger.append(contentsOf: collision)
+            }
+        }
+        let checked = await Self.fingerprints(larger, limit: nil)
+        guard !Task.isCancelled else { return [] }
+        return complete + DuplicateDetection.fullGroupsAndDedupHardLinks(checked)
+    }
+
+    private typealias Match = (key: String, item: FileItem)
+
+    // Bound the number of simultaneous reads regardless of the number of files.
+    private static func fingerprints(_ files: [FileItem], limit: Int?) async -> [Match] {
+        guard !files.isEmpty, !Task.isCancelled else { return [] }
+        let lanes = min(4, files.count)
+        return await withTaskGroup(of: [(Int, String)].self) { tasks in
+            for lane in 0..<lanes {
+                tasks.addTask {
+                    var found: [(Int, String)] = []
+                    for index in stride(from: lane, to: files.count, by: lanes) {
+                        guard !Task.isCancelled else { return [] }
+                        let item = files[index]
+                        if let value = digest(item.url, limit: limit, expected: item) {
+                            found.append((index, value))
+                        }
+                    }
+                    return found
+                }
+            }
+            var hashes = [String?](repeating: nil, count: files.count)
+            for await batch in tasks {
+                if Task.isCancelled { return [] }
+                for (index, value) in batch { hashes[index] = value }
+            }
+            return hashes.indices.compactMap { index in
+                guard let value = hashes[index] else { return nil }
+                let item = files[index]
+                return ("\(item.size):\(value)", item)
+            }
+        }
     }
 
     static func partialHash(_ url: URL, bytes: Int = 4096) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: bytes), !data.isEmpty else { return nil }
-        let digest = SHA256.hash(data: data)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        digest(url, limit: bytes, expected: nil)
     }
 
     static func fullHash(_ url: URL) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        do {
-            while let chunk = try handle.read(upToCount: 65536), !chunk.isEmpty {
-                guard !Task.isCancelled else { return nil }
-                hasher.update(data: chunk)
-            }
-        } catch { return nil }
-        let digest = hasher.finalize()
-        return digest.map { String(format: "%02x", $0) }.joined()
+        digest(url, limit: nil, expected: nil)
+    }
+
+    private static func digest(_ url: URL, limit: Int?, expected: FileItem?) -> String? {
+        guard url.isFileURL, !Task.isCancelled else { return nil }
+        let fd = Darwin.open(url.path(percentEncoded: false), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        let reader = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? reader.close() }
+        var start = stat()
+        guard fstat(fd, &start) == 0, start.st_mode & S_IFMT == S_IFREG, start.st_size >= 0 else { return nil }
+        if let expected {
+            guard UInt64(start.st_size) == expected.size,
+                  expected.inode == 0 || (expected.inode == start.st_ino && expected.deviceID == start.st_dev)
+            else { return nil }
+        }
+        var remaining = min(Int(start.st_size), limit ?? Int.max)
+        if limit != nil && remaining <= 0 { return nil }
+        var sha = SHA256()
+        while remaining > 0 {
+            guard !Task.isCancelled,
+                  let chunk = try? reader.read(upToCount: min(remaining, 128 * 1024)),
+                  !chunk.isEmpty else { return nil }
+            sha.update(data: chunk)
+            remaining -= chunk.count
+        }
+
+        var end = stat()
+        guard fstat(fd, &end) == 0, end.st_size == start.st_size,
+              end.st_mtimespec.tv_sec == start.st_mtimespec.tv_sec,
+              end.st_mtimespec.tv_nsec == start.st_mtimespec.tv_nsec else { return nil }
+        let hex = Array("0123456789abcdef".utf8)
+        var result = [UInt8]()
+        result.reserveCapacity(64)
+        for byte in sha.finalize() {
+            result.append(hex[Int(byte >> 4)])
+            result.append(hex[Int(byte & 15)])
+        }
+        return String(decoding: result, as: UTF8.self)
     }
 }

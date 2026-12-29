@@ -43,6 +43,7 @@ private extension SidebarItem {
         case .archives: L10n.tr("压缩解压", "Archives")
         case .menuBar: L10n.tr("菜单栏", "Menu bar")
         case .fileBrowser: L10n.tr("访达增强", "Files")
+        case .imageViewer: L10n.tr("图片预览", "Images")
         case .finderActions: L10n.tr("右键管理", "Actions")
         case .diskHogs: L10n.tr("开发者管理", "Dev tools")
         case .aiBuilds: L10n.tr("AI 构建", "AI builds")
@@ -55,26 +56,82 @@ private extension SidebarItem {
         default: title
         }
     }
+}
 
-    var tint: Color {
-        switch self {
-        case .captures: .indigo
-        case .clips: .blue
-        case .fileBrowser: .teal
-        case .awake: .orange
-        case .archives: .pink
-        case .finderActions: .purple
-        case .settings: .secondary
-        default:
-            switch section {
-            case .main, .utilities: .indigo
-            case .cleanup: .green
-            case .protection: .red
-            case .applications: .purple
-            case .performance: .orange
-            case .files: .teal
+// Shared by the app and the independently launched monitor.
+package enum MenuInk {
+    package static var accent: Color { ManagerTheme.current.accent }
+    package static var surface: Color { ManagerTheme.current.panel }
+    package static let title = adaptive(light: (0.055, 0.11, 0.21), dark: (0.94, 0.96, 1))
+
+    private static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+        })
+    }
+}
+
+package struct MenuActionStyle: ButtonStyle {
+    let primary: Bool
+    let quiet: Bool
+    @State private var hover = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    package init(primary: Bool = false, quiet: Bool = false) {
+        self.primary = primary
+        self.quiet = quiet
+    }
+
+    package func makeBody(configuration: Configuration) -> some View {
+        let pressed = enabled && configuration.isPressed
+        let intensity = pressed ? 0.20 : (hover && enabled ? 0.12 : (quiet ? 0 : 0.068))
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        return configuration.label
+            .foregroundStyle(primary ? Color.white : MenuInk.accent)
+            .background {
+                if primary {
+                    shape.fill(ManagerTheme.current.actionGradient)
+                    shape.strokeBorder(.white.opacity(0.2))
+                } else {
+                    shape.fill(MenuInk.accent.opacity(intensity))
+                }
             }
+            .brightness(primary ? (pressed ? -0.10 : (hover && enabled ? 0.06 : 0)) : 0)
+            .opacity(enabled ? 1 : 0.48)
+            .contentShape(Rectangle())
+            .scaleEffect(pressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hover)
+            .onHover { hover = $0 }
+    }
+}
+
+/// Tool families share a tint while retaining the same symbols as navigation.
+private struct QuickToolIcon: View {
+    let item: SidebarItem
+    var compact = false
+
+    private var color: Color {
+        let palette = ManagerTheme.current.highlights
+        switch item.section {
+        case .utilities, .files: return palette[0]
+        case .main, .cleanup, .performance: return palette[1]
+        case .applications, .protection: return palette[2]
         }
+    }
+
+    var body: some View {
+        let side: CGFloat = compact ? 23 : 31
+        let shape = RoundedRectangle(cornerRadius: compact ? 7 : 10, style: .continuous)
+        Image(systemName: item.icon)
+            .font(.system(size: compact ? 12 : 16, weight: .semibold))
+            .foregroundStyle(MenuInk.accent)
+            .frame(width: side, height: side)
+            .background(shape.fill(LinearGradient(colors: [color.opacity(0.42), MenuInk.accent.opacity(0.09)],
+                                                  startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .overlay(shape.strokeBorder(MenuInk.accent.opacity(0.09)))
+            .accessibilityHidden(true)
     }
 }
 
@@ -91,22 +148,22 @@ package struct MenuShortcutShelf: View {
     package var body: some View {
         VStack(spacing: 7) {
             HStack {
-                Text(L10n.tr("快捷功能", "Quick tools")).font(.system(size: 12, weight: .semibold))
+                Label(L10n.tr("快捷功能", "Quick tools"), systemImage: "square.grid.2x2.fill")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(MenuInk.title)
                 Spacer()
                 Button(action: edit) {
                     Label(L10n.tr("编辑", "Edit"), systemImage: "slider.horizontal.3")
-                        .font(.system(size: 11, weight: .medium)).padding(.horizontal, 6)
-                        .frame(height: 22).contentShape(Rectangle())
+                        .font(.system(size: 12, weight: .medium)).padding(.horizontal, 8)
+                        .frame(height: 26).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MenuActionStyle())
                 .help(L10n.tr("添加、移除或拖动排列快捷功能", "Add, remove or reorder tools"))
             }
             if MenuQuickTools.items(saved).isEmpty {
                 Button(action: edit) {
                     Label(L10n.tr("添加快捷功能", "Add tools"), systemImage: "plus.circle")
                         .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
-                }.buttonStyle(.plain)
+                }.buttonStyle(MenuActionStyle())
             } else {
                 QuickToolGrid(saved: $saved, open: open)
             }
@@ -119,21 +176,21 @@ private struct QuickToolGrid: View {
     var open: ((String) -> Void)?
     @State private var scope = UUID()
     @State private var target: SidebarItem?
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var tools: [SidebarItem] { MenuQuickTools.items(saved) }
 
     var body: some View {
         let pages = tools
         ScrollView {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 4), spacing: 6) {
                 ForEach(pages) { item in
                     tile(item)
                 }
             }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(height: pages.count > 4 ? 117 : 55)
-        .animation(.easeInOut(duration: 0.17), value: saved)
+        .frame(height: pages.count > 4 ? 122 : 58)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.17), value: saved)
     }
 
     private func tile(_ item: SidebarItem) -> some View {
@@ -144,25 +201,22 @@ private struct QuickToolGrid: View {
             else { saved = MenuQuickTools.toggling(item, in: saved) }
         } label: {
             VStack(spacing: 5) {
-                Image(systemName: item.icon).font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(item.tint).frame(height: 18)
-                Text(item.shortLabel).font(.system(size: 11, weight: .medium))
+                QuickToolIcon(item: item)
+                Text(item.shortLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(MenuInk.title)
                     .lineLimit(1).minimumScaleFactor(0.78)
             }
             .padding(.horizontal, 3)
-            .frame(maxWidth: .infinity, minHeight: 55, maxHeight: 55)
-            .background(shape.fill(highlight ? Color.accentColor.opacity(0.18) :
-                Color.primary.opacity(scheme == .dark ? 0.10 : 0.055)))
-            .overlay(shape.strokeBorder(highlight ? Color.accentColor : .clear, lineWidth: 2))
+            .frame(maxWidth: .infinity, minHeight: 58, maxHeight: 58)
+            .overlay(shape.strokeBorder(highlight ? MenuInk.accent : .clear, lineWidth: 2))
             .overlay(alignment: .topTrailing) {
                 if open == nil {
                     Image(systemName: "minus.circle.fill").symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, .red).font(.system(size: 12)).padding(3)
+                        .foregroundStyle(.white, .red).font(.system(size: 14)).padding(3)
                 }
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MenuActionStyle(quiet: open != nil))
         .accessibilityLabel(open == nil ? L10n.tr("移除", "Remove") + " " + item.title : item.title)
         .help(item.title + " · " + L10n.tr("拖动排序", "Drag to reorder"))
         .draggable(ToolDrag(scope: scope, slug: item.deepLinkID)) {
@@ -211,6 +265,7 @@ private struct QuickToolGrid: View {
 package struct MenuToolEditor: View {
     @AppStorage(MenuQuickTools.key, store: SharedAppState.defaults) private var saved = MenuQuickTools.defaults
     @State private var query = ""
+    @FocusState private var searching: Bool
     private let done: () -> Void
 
     package init(done: @escaping () -> Void) { self.done = done }
@@ -218,28 +273,48 @@ package struct MenuToolEditor: View {
     package var body: some View {
         let items = MenuQuickTools.items(saved)
         VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Text(L10n.tr("快捷功能", "Quick tools")).font(.headline)
+            HStack(spacing: 8) {
+                Text(L10n.tr("快捷功能", "Quick tools")).font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(MenuInk.title)
+                Text("\(items.count)").foregroundStyle(MenuInk.accent).monospacedDigit()
+                    .padding(.horizontal, 7).frame(height: 21)
+                    .background(MenuInk.accent.opacity(0.09), in: Capsule())
                 Spacer()
-                Button(L10n.tr("恢复默认", "Reset")) { saved = MenuQuickTools.defaults }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).disabled(saved == MenuQuickTools.defaults)
-                Button(L10n.tr("完成", "Done"), action: done).buttonStyle(.borderedProminent)
+                Button { saved = MenuQuickTools.defaults } label: {
+                    Text(L10n.tr("恢复默认", "Reset")).padding(.horizontal, 8).frame(height: 28)
+                }
+                .buttonStyle(MenuActionStyle(quiet: true)).disabled(saved == MenuQuickTools.defaults)
+                Button(action: done) {
+                    Text(L10n.tr("完成", "Done")).fontWeight(.semibold)
+                        .padding(.horizontal, 14).frame(height: 28)
+                }.buttonStyle(MenuActionStyle(primary: true))
             }
             if !items.isEmpty {
-                Text(L10n.tr("拖动排序，点按移除", "Drag to reorder, click to remove"))
-                    .font(.caption).foregroundStyle(.secondary)
+                Label(L10n.tr("拖动排序，点按移除", "Drag to reorder, click to remove"),
+                      systemImage: "arrow.up.and.down.and.arrow.left.and.right")
+                    .font(.system(size: 11)).foregroundStyle(ManagerTheme.current.muted)
                 QuickToolGrid(saved: $saved)
+            } else {
+                Text(L10n.tr("从下方添加常用工具", "Choose tools below to get started"))
+                    .foregroundStyle(.secondary).padding(.vertical, 6)
             }
-            HStack(spacing: 6) {
+            Divider()
+            HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField(L10n.tr("搜索可添加的功能", "Find tools to add"), text: $query)
-                    .textFieldStyle(.plain)
+                    .textFieldStyle(.plain).focused($searching)
                 if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel(L10n.tr("清除搜索", "Clear search"))
+                    Button {
+                        query = ""
+                        searching = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").frame(width: 22, height: 22)
+                    }.buttonStyle(.plain).accessibilityLabel(L10n.tr("清除搜索", "Clear search"))
                 }
             }
-            .padding(8).background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+            .padding(.horizontal, 10).frame(height: 34)
+            .background(MenuInk.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 11))
+            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(searching ? MenuInk.accent : MenuInk.accent.opacity(0.18)))
             catalog(excluding: items)
         }
         .font(.system(size: 12, weight: .medium))
@@ -247,44 +322,52 @@ package struct MenuToolEditor: View {
 
     private func catalog(excluding pinned: [SidebarItem]) -> some View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let available = SidebarItem.allCases.filter { item in
-            !pinned.contains(item) && (term.isEmpty ||
-                [item.title, item.searchAliases, item.deepLinkID, item.section.title].contains {
-                    $0.localizedCaseInsensitiveContains(term)
-                })
-        }
+        let selected = Set(pinned)
+        let available = SidebarItem.allCases.filter { !selected.contains($0) && $0.matchesTool(term) }
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 3) {
                 if available.isEmpty {
-                    Text(term.isEmpty ? L10n.tr("已添加全部功能", "All tools added") :
-                        L10n.tr("未找到可添加的功能", "No matching tools"))
-                        .foregroundStyle(.secondary).padding(.vertical, 12)
+                    VStack(spacing: 10) {
+                        Text(term.isEmpty ? L10n.tr("已添加全部功能", "All tools added") :
+                            L10n.tr("未找到可添加的功能", "No matching tools")).foregroundStyle(.secondary)
+                        if !term.isEmpty {
+                            Button(L10n.tr("清除搜索", "Clear search")) { query = "" }.buttonStyle(.link)
+                        }
+                    }.frame(maxWidth: .infinity).padding(.vertical, 18)
                 }
                 ForEach(SidebarSection.allCases) { section in
                     let pages = available.filter { $0.section == section }
                     if !pages.isEmpty {
                         Text(section == .main ? L10n.tr("常用", "General") : section.title)
-                            .font(.caption.bold()).foregroundStyle(.secondary).padding(.top, 5)
-                        ForEach(pages) { item in
-                            Button {
-                                saved = MenuQuickTools.toggling(item, in: saved)
-                            } label: {
-                                HStack(spacing: 9) {
-                                    Image(systemName: item.icon).foregroundStyle(item.tint).frame(width: 18)
-                                    Text(item.title).lineLimit(1)
-                                    Spacer()
-                                    Image(systemName: "plus.circle.fill").foregroundStyle(.secondary)
-                                }
-                                .frame(minHeight: 29)
-                                .padding(.horizontal, 6).contentShape(Rectangle())
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(ManagerTheme.current.muted).padding(.top, 7)
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 2) {
+                            ForEach(pages) { item in
+                                addButton(item)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L10n.tr("添加", "Add") + " " + item.title)
                         }
                     }
                 }
             }
             .padding(.trailing, 6)
         }.id(term)
+    }
+
+    private func addButton(_ item: SidebarItem) -> some View {
+        Button {
+            saved = MenuQuickTools.toggling(item, in: saved)
+        } label: {
+            HStack(spacing: 6) {
+                QuickToolIcon(item: item, compact: true)
+                Text(item.title).foregroundStyle(MenuInk.title).lineLimit(1).minimumScaleFactor(0.80)
+                Spacer(minLength: 1)
+                Image(systemName: "plus").font(.system(size: 11, weight: .bold))
+            }
+            .frame(minHeight: 35)
+            .padding(.horizontal, 6).contentShape(Rectangle())
+        }
+        .buttonStyle(MenuActionStyle(quiet: true))
+        .accessibilityLabel(L10n.tr("添加", "Add") + " " + item.title)
+        .help(item.title)
     }
 }

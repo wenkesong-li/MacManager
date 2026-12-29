@@ -113,13 +113,11 @@ struct ShredderView: View {
 
     private var modePicker: some View {
         VStack(spacing: 8) {
-            Picker(L10n.tr("模式", "Mode", "Режим"), selection: $eraseMode) {
-                Text(L10n.tr("移到废纸篓", "Move to Trash", "В Корзину")).tag(SecureEraser.EraseMode.standard)
-                Text(L10n.tr("永久删除", "Permanent Delete", "Безвозвратно")).tag(SecureEraser.EraseMode.permanent)
-                Text(L10n.tr("安全擦除", "Secure Erase", "С перезаписью")).tag(SecureEraser.EraseMode.secure)
-            }
-            .pickerStyle(.segmented).labelsHidden()
-            .frame(maxWidth: 420)
+            ToolFilter(title: L10n.tr("模式", "Mode", "Режим"), selection: $eraseMode, options: [
+                .init(.standard, L10n.tr("移到废纸篓", "Move to Trash", "В Корзину"), "trash"),
+                .init(.permanent, L10n.tr("永久删除", "Permanent Delete", "Безвозвратно"), "trash.slash"),
+                .init(.secure, L10n.tr("安全擦除", "Secure Erase", "С перезаписью"), "lock.shield")
+            ])
             Label(modeNote, systemImage: eraseMode == .standard ? "info.circle" : "exclamationmark.triangle.fill")
                 .font(.callout)
                 .foregroundStyle(eraseMode == .standard ? Color.secondary : Color.orange)

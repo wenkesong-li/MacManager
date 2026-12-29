@@ -3,7 +3,12 @@ import SwiftUI
 import MacCleanKit
 
 struct BrowserExtensionsView: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.moduleIsSelected) private var visible
+    @State private var loadedRevision: UInt64?
+    @State private var loadGeneration = 0
     @State private var query = ""
+    @State private var browser: BrowserKind?
     @State private var scan = BrowserExtensionScan(records: [], safariListed: true)
     @State private var isLoading = true
     @State private var isWorking = false
@@ -12,10 +17,12 @@ struct BrowserExtensionsView: View {
     private let client = BrowserExtensionsClient()
 
     private var filtered: [BrowserExtensionRecord] {
-        guard !query.isEmpty else { return scan.records }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return scan.records.filter { record in
-            [record.name, record.browser.label, record.profile, record.identifier]
-                .contains { $0.localizedCaseInsensitiveContains(query) }
+            guard browser == nil || browser == record.browser else { return false }
+            return term.isEmpty || [record.name, record.browser.label, record.profile, record.identifier,
+             record.safariExtension?.hostAppPath?.lastPathComponent ?? ""]
+                .contains { $0.localizedCaseInsensitiveContains(term) }
         }
     }
 
@@ -51,14 +58,24 @@ struct BrowserExtensionsView: View {
                     ProtectionMessage(symbol: "puzzlepiece.extension", text: BrowserExtensionsStrings.empty)
                 } else {
                     let records = filtered
-                    ProtectionSearch(
+                    CatalogSearch(
                         query: $query,
                         placeholder: L10n.tr("搜索扩展、浏览器或配置文件", "Search extensions, browsers or profiles", "Поиск расширений, браузеров и профилей"),
                         visible: records.count, total: scan.records.count
-                    )
+                    ) {
+                        Picker(L10n.tr("浏览器", "Browser"), selection: $browser) {
+                            Text(L10n.tr("全部浏览器", "All browsers")).tag(BrowserKind?.none)
+                            ForEach(BrowserKind.allCases) { kind in
+                                let count = scan.records.filter { $0.browser == kind }.count
+                                if count > 0 || kind == browser {
+                                    Text("\(kind.label)  \(count)").tag(Optional(kind))
+                                }
+                            }
+                        }.labelsHidden().frame(width: 135)
+                    }
                     if isWorking { ProgressView().progressViewStyle(.linear) }
                     if records.isEmpty {
-                        ProtectionMessage.noMatches
+                        CatalogNoMatches { query = ""; browser = nil }
                     } else {
                         List(records) { ext in row(ext) }
                             .listStyle(.inset)
@@ -71,7 +88,11 @@ struct BrowserExtensionsView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 20)
         }
-        .task { await reload() }
+        // A retained tab may still list a Safari extension whose host was uninstalled.
+        .onChange(of: visible ? appState.localTrashRevision : nil, initial: true) { _, revision in
+            guard let revision, revision != loadedRevision else { return }
+            Task { await reload() }
+        }
         .respondsToModuleShortcuts(onScan: { Task { await reload() } }, canScan: !isLoading && !isWorking)
         .alert(
             BrowserExtensionsStrings.confirmTitle(for: pending),
@@ -107,9 +128,9 @@ struct BrowserExtensionsView: View {
         HStack(spacing: 12) {
             Image(systemName: ext.isSuspicious ? "exclamationmark.shield.fill" : "puzzlepiece.extension.fill")
                 .font(.title3)
-                .foregroundStyle(ext.isSuspicious ? Color.orange : Color.accentColor)
+                .foregroundStyle(ext.isSuspicious ? Color.orange : Color.managerAccent)
                 .frame(width: 34, height: 34)
-                .background((ext.isSuspicious ? Color.orange : Color.accentColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .background((ext.isSuspicious ? Color.orange : Color.managerAccent).opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
@@ -124,16 +145,36 @@ struct BrowserExtensionsView: View {
                     switch ext.origin {
                     case .policy: tag(BrowserExtensionsStrings.policyTag, color: .orange)
                     case .component: tag(BrowserExtensionsStrings.builtInTag, color: .gray)
-                    case .user, .safariApp: EmptyView()
+                    case .safariApp:
+                        if ext.safariExtension?.election == .enabled {
+                            tag(L10n.tr("已启用", "On", "Вкл."), color: .green)
+                        } else if ext.safariExtension?.election == .disabled {
+                            tag(L10n.tr("已停用", "Off", "Выкл."), color: .gray)
+                        }
+                    case .user: EmptyView()
                     }
                 }
                 Text(detail(for: ext))
-                    .font(.system(size: 11))
+                    .font(.callout).lineLimit(2).truncationMode(.middle)
+                    .help(detail(for: ext))
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            if let host = ext.safariExtension?.hostAppPath {
+                let hint = L10n.tr("显示宿主应用", "Show Host App", "Показать приложение")
+                Button { NSWorkspace.shared.activateFileViewerSelecting([host]) } label: {
+                    Image(systemName: "folder")
+                }
+                .buttonStyle(ToolIconStyle())
+                .help(hint + " · " + host.lastPathComponent)
+                .accessibilityLabel(hint)
+            }
             Button(actionLabel(for: ext)) {
-                pending = ext
+                if ext.origin == .safariApp {
+                    ManagedExtensionsClient.live().openSafariSettings()
+                } else {
+                    pending = ext
+                }
             }
             .buttonStyle(ToolActionStyle(ext.origin == .user ? .destructive : .secondary, compact: true))
             .disabled(isWorking)
@@ -155,6 +196,9 @@ struct BrowserExtensionsView: View {
             ?? BrowserExtensionsStrings.unknownDate
         var parts = [ext.browser.label]
         if !ext.profile.isEmpty { parts.append(ext.profile) }
+        if let host = ext.safariExtension?.hostAppPath {
+            parts.append(host.deletingPathExtension().lastPathComponent)
+        }
         parts.append(date)
         return parts.joined(separator: " · ")
     }
@@ -168,8 +212,13 @@ struct BrowserExtensionsView: View {
     }
 
     private func reload() async {
+        loadedRevision = appState.localTrashRevision
+        loadGeneration &+= 1
+        let generation = loadGeneration
         isLoading = true
-        scan = await client.list()
+        let updated = await client.list()
+        guard generation == loadGeneration else { return }
+        scan = updated
         isLoading = false
     }
 
@@ -177,7 +226,10 @@ struct BrowserExtensionsView: View {
         isWorking = true
         let outcome = await client.applyRemoval(record)
         message = BrowserExtensionsStrings.message(for: outcome)
-        if outcome == .trashed { scan = await client.list() }
+        if outcome == .trashed {
+            appState.localTrashRevision &+= 1
+            await reload()
+        }
         isWorking = false
     }
 }
@@ -208,9 +260,9 @@ enum BrowserExtensionsStrings {
 
     static var safariUnavailable: String {
         L10n.tr(
-            "无法读取 Safari 扩展列表。请在 Safari 设置 > 扩展中查看。",
-            "Couldn't read the list of Safari extensions. Check Safari Settings > Extensions instead.",
-            "Не удалось прочитать список расширений Safari. Проверьте их в Safari: Настройки > Расширения."
+            "无法确认 Safari 扩展的启用状态，请在 Safari 设置 > 扩展中查看。",
+            "Couldn't determine which Safari extensions are enabled. Check Safari Settings > Extensions.",
+            "Не удалось определить, какие расширения Safari включены. Проверьте их в Safari: Настройки > Расширения."
         )
     }
 

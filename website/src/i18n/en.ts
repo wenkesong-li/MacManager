@@ -8,7 +8,7 @@ export const en: HomeStrings = {
   },
   nav: { features: 'Features', guide: 'Guide', privacy: 'Privacy', download: 'Download', github: 'GitHub', menu: 'Menu', skip: 'Skip to content' },
   footer: {
-    tagline: 'Open-source utilities for macOS.',
+    tagline: 'Desktop and developer tools for macOS.',
     noTracking: 'This site serves its own fonts, code and images, with no analytics or cookies.',
     languages: 'Languages',
   },
@@ -29,7 +29,7 @@ export const en: HomeStrings = {
     items: [
       { q: 'Which Mac do I need?', a: 'The current DMG targets Apple silicon and macOS 14 or later. Review the notes for the exact release before installing.' },
       { q: 'How do I get updates?', a: 'Open Settings → About & Updates. Mac Manager checks its GitHub release feed for a signed update and uses a compatible delta when available.' },
-      { q: 'Why might a service be unavailable?', a: 'Check its path and configuration in Environment Control. If another tool started it, stop it there first. Service support depends on your installed version.' },
+      { q: 'Why might a service be unavailable?', a: 'Check its path and configuration in Environments. If another tool started it, stop it there first. Service support depends on your installed version.' },
       { q: 'Can I recover removed files?', a: 'Review the confirmation first. Files moved to the Trash can be restored until it is emptied. Permanent actions such as shredding cannot be undone.' },
     ],
   },

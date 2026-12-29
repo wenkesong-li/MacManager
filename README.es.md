@@ -1,33 +1,58 @@
-<p align="center"><img src="assets/app_icon.png" alt="" width="100"></p>
-<h1 align="center">Mac Manager</h1>
+# Mac Manager
 
-<p align="center"><a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="https://github.com/wenkesong-li/MacManager/releases/latest">GitHub Releases</a></p>
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · **Español** · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
 
-Mac Manager reúne herramientas de mantenimiento y desarrollo en la barra de menús de macOS. Haz clic en **M** para consultar la CPU, la memoria y el espacio disponible. Haz doble clic para abrir la ventana principal o clic derecho para acceder a la lista de herramientas.
+[3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Versiones](https://github.com/wenkesong-li/MacManager/releases) · [Guía en chino](docs/USER_GUIDE.zh-CN.md)
 
-![Panel principal de Mac Manager con datos de ejemplo](assets/demo.png)
+Consulta el espacio libre o inicia un servicio desde la barra de menús. En la ventana principal puedes comparar versiones instaladas y organizar compilaciones por proyecto.
 
-## Instalación
+![Espacio libre y uso de CPU y memoria](assets/demo.png)
 
-En un Mac con chip de Apple y macOS 14 o posterior, abre el [DMG](https://github.com/wenkesong-li/MacManager/releases/latest) y arrastra **Mac Manager** a **Aplicaciones**. Concede los permisos cuando uses cada función, por ejemplo, el de grabación de pantalla para hacer capturas.
+## Primeros pasos
 
-El paquete 1.38.22 tiene una firma local y carece de notarización de Apple. macOS puede bloquear su apertura. Consulta las notas de la versión antes de instalarlo.
+1. Esta guía corresponde al código 3.0.0. Revisa la versión, la arquitectura y las notas de firma antes de arrastrar **Mac Manager.app** a **Aplicaciones**.
+2. Haz clic en [**M**](assets/menu_bar.png) para ver el estado del sistema y los accesos favoritos. El doble clic abre la ventana principal y el clic derecho muestra las herramientas.
+3. En la biblioteca puedes reordenar u ocultar herramientas. En Ajustes, elige uno de los tres temas, configura atajos y concede solo los permisos necesarios.
 
-## Uso diario
+## Dónde encontrar cada función
 
-- **Limpieza.** Inicia un análisis y comprueba las rutas y los tamaños antes de mover a la Papelera los elementos seleccionados.
-- **Capturas.** Selecciona un área para añadir anotaciones, extraer texto o grabar un vídeo. Si solo quieres copiar una imagen al portapapeles, activa la copia y desactiva el guardado en disco.
-- **Escritorio.** Fija tus accesos rápidos, activa el historial del portapapeles cuando lo necesites o evita el reposo mientras termina una tarea. También puedes explorar carpetas en varios paneles y comprimir archivos.
+| Sección | Acciones |
+| --- | --- |
+| **Limpieza** | Revisa cachés, registros, la papelera y los resultados del análisis de malware. Consulta procesos e ítems de inicio en Rendimiento. |
+| **Apps y privacidad** | Comprueba las apps y extensiones antes de eliminarlas, busca actualizaciones y revisa los permisos. |
+| **Archivos** | Encuentra duplicados y archivos grandes, compara carpetas en paralelo, descomprime archivos y añade acciones al Finder. |
+| **Herramientas diarias** | [Selecciona una zona](assets/capture.png) para anotar, reconocer texto, traducir o grabar. [Recorta o gira imágenes](assets/viewer.png) y busca en el historial del portapapeles. |
+| **Evitar el reposo** | [Programa un temporizador](assets/awake.png). Para trabajar con la tapa cerrada se necesita alimentación externa y autorizar el asistente. |
 
-## Servicios locales
+## Entorno de desarrollo local
 
-En **Developer Tools → Environment Control**, inicia una búsqueda rápida y revisa las rutas de instalación. Puedes gestionar MySQL, Redis y Nginx. El código fuente **1.38.23** añade el inicio directo de MinIO y Nacos 3.3.1. Para Nacos se usa Oracle JDK 17. Estas dos opciones aún no están disponibles en el DMG 1.38.22.
+Abre **Developer → Environments → Quick scan**. Añade la carpeta de instalación si falta alguna herramienta. Verifica la versión y la ruta del ejecutable antes de iniciar un servicio.
 
-![Servicios locales y opciones de inicio de sesión en un entorno de ejemplo](assets/environment.png)
+![Servicios detectados con su versión y estado](assets/environment.png)
 
-Para iniciar un servicio al entrar en tu cuenta, configura también Mac Manager para que se abra al iniciar sesión. La aplicación solo puede detener y reiniciar las instancias independientes que ella misma haya iniciado. En las pestañas contiguas puedes actualizar varios Skills y revisar paquetes de compilaciones anteriores conservando la versión más reciente de cada grupo.
+- [Inicia o reinicia](assets/service-start.png) instalaciones compatibles de MySQL, Redis, Nginx, MinIO y Nacos. Activa el inicio de Mac Manager al iniciar sesión antes de automatizar el de apps o servicios independientes.
+- Detén el servicio gestionado antes de [cambiar puertos](assets/service-ports.png). Las opciones de contraseña dependen del servicio. Revisa de nuevo el inicio automático tras cambiar la configuración.
+- Compara las versiones instaladas de JDK, Node.js y Python con las [publicadas](assets/versions.png) e instala las compatibles. Cambiar la versión predeterminada solo afecta a terminales nuevos.
+- Instala paquetes con Homebrew o despliega contenedores compatibles de MySQL, PostgreSQL y Redis con Docker local.
+- Revisa el origen de los Skills antes de actualizarlos en lote. En [AI Cache & Builds](assets/ai-builds.png), comprueba en el Finder las compilaciones por proyecto y versión antes de enviarlas a la papelera.
 
-## Verifica tú mismo que no hay telemetría
+> Al salir, Mac Manager detiene los servicios independientes que inició directamente. Homebrew gestiona los suyos. Detén las compilaciones y haz una copia de los datos importantes antes de borrar de forma permanente.
+
+## Compilar desde el código fuente
+
+En un Mac con chip de Apple, prepara Git, Swift 6 y Python 3. Omite `--app-only` para crear un DMG. Las actualizaciones firmadas requieren [configuración adicional](docs/IN_APP_UPDATES.md).
+
+```bash
+git clone https://github.com/wenkesong-li/MacManager.git
+cd MacManager
+BUILD_ARCHS="--arch arm64" bash scripts/build-dmg.sh --app-only
+open ".build/dmg/Mac Manager.app"
+```
+
+<details>
+<summary>Verifica tú mismo que no hay telemetría</summary>
+
+Las consultas de versiones y la instalación de paquetes pueden contactar con los proveedores. Los comandos siguientes examinan el paquete instalado.
 
 Las consultas de actualizaciones y de Skills pueden acceder a sus fuentes en Internet. Después de iniciar MinIO o Nacos, la aplicación comprueba su disponibilidad mediante la interfaz de red local.
 
@@ -56,6 +81,8 @@ Desde la raíz del repositorio, comprueba también las API de red y las URL incl
 bash scripts/check-network-surface.sh "/Applications/Mac Manager.app"
 ```
 
----
+</details>
 
-[Seguridad y privacidad](SECURITY.md) · [BSD-3-Clause](LICENSE)
+## Condiciones de uso
+
+Los contenidos originales nuevos de Mac Manager 3.0 son exclusivamente para uso no comercial. El código de terceros y el código preexistente conservan sus licencias originales. [LICENSE](LICENSE) · [Seguridad y privacidad](SECURITY.md)

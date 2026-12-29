@@ -83,7 +83,10 @@ public enum BrowserExtensionOrigin: String, Equatable, Hashable, Sendable {
 public struct BrowserExtensionRecord: Equatable, Hashable, Sendable, Identifiable {
     /// Browser + profile + extension, so the same extension in two Chrome
     /// profiles is two distinct rows.
-    public var id: String { "\(browser.rawValue)|\(profile)|\(identifier)" }
+    public var id: String {
+        if let safariExtension { return "safari|\(safariExtension.id)" }
+        return "\(browser.rawValue)|\(profile)|\(identifier)"
+    }
 
     public let browser: BrowserKind
     /// Profile folder name ("Default", "Profile 1", "abcd.default-release").
@@ -97,6 +100,8 @@ public struct BrowserExtensionRecord: Equatable, Hashable, Sendable, Identifiabl
     public let origin: BrowserExtensionOrigin
     /// Name matches a known adware family pattern. A hint, not a verdict.
     public let isSuspicious: Bool
+    /// Keeps the host and enabled state from the same Safari catalog snapshot.
+    public let safariExtension: ManagedExtension?
 
     public init(
         browser: BrowserKind,
@@ -106,7 +111,8 @@ public struct BrowserExtensionRecord: Equatable, Hashable, Sendable, Identifiabl
         updatedAt: Date?,
         path: String,
         origin: BrowserExtensionOrigin,
-        isSuspicious: Bool
+        isSuspicious: Bool,
+        safariExtension: ManagedExtension? = nil
     ) {
         self.browser = browser
         self.profile = profile
@@ -116,6 +122,7 @@ public struct BrowserExtensionRecord: Equatable, Hashable, Sendable, Identifiabl
         self.path = path
         self.origin = origin
         self.isSuspicious = isSuspicious
+        self.safariExtension = safariExtension
     }
 }
 
@@ -388,7 +395,8 @@ public enum BrowserExtensionManifest {
                     updatedAt: updatedAt(item.path),
                     path: item.path.path(percentEncoded: false),
                     origin: .safariApp,
-                    isSuspicious: MalwareSignatures.nameMatchesKnownPattern(item.name)
+                    isSuspicious: MalwareSignatures.nameMatchesKnownPattern(item.name),
+                    safariExtension: item
                 )
             }
     }

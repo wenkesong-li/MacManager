@@ -36,6 +36,7 @@ export const ptBR: HomeStrings = {
       'environment': { name: "Ambientes", summary: "Inicie serviços e apps ao iniciar a sessão." },
       'skills': { name: "Skills", summary: "Confira atualizações e instale skills do GitHub." },
       'builds': { name: "Cache de IA e compilações", summary: "Revise os pacotes antigos e mantenha a versão mais recente." },
+      'viewer': { name: "Visualizador de imagens", summary: "Recorte, anote e extraia texto. Traduza a partir do macOS 15." },
       'capture': { name: "Captura", summary: "Anote uma área, extraia texto ou grave a tela." },
       'awake': { name: "Manter ativo", summary: "Ajuste um temporizador na xícara de café." },
       'menu': { name: "Barra de menus e Dock", summary: "Escolha indicadores e reordene atalhos." },

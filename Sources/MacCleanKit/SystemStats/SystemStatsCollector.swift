@@ -2,269 +2,148 @@ import Foundation
 import IOKit
 import IOKit.ps
 
+/// Serializes CPU sampling while leaving slow disk-space estimation to the
+/// independent PurgeableSpaceProbe. Only aggregate statistics leave this actor.
 public actor SystemStatsCollector {
     public struct SystemStats: Sendable {
         public let cpuUsage: Double
-        public let cpuTemperature: Double?
-        public let gpuUsage: Double?
-        public let memoryTotal: UInt64
-        public let memoryUsed: UInt64
+        public let cpuTemperature, gpuUsage: Double?
+        public let memoryTotal, memoryUsed: UInt64
         public let memoryPressure: Double
-        public let swapUsed: UInt64
-        public let diskTotal: UInt64
-        /// Free space on the startup disk. The collector fills it from
-        /// `statfs`; MenuStatsModel adds purgeable space so it matches
-        /// System Settings (#281).
+        public let swapUsed, diskTotal: UInt64
         public package(set) var diskFree: UInt64
-        public let batteryLevel: Double?
-        public let batteryHealth: Double?
+        public let batteryLevel, batteryHealth: Double?
         public let batteryIsCharging: Bool
         public let batteryCycleCount: Int?
         public let batteryTemperature: Double?
         public let uptime: TimeInterval
     }
 
-    private var previousCPUTicks = CPUTicks(user: 0, system: 0, idle: 0, nice: 0)
+    private var baseline = CPUTicks(user: 0, system: 0, idle: 0, nice: 0)
 
     public init() {}
 
     public func collect() -> SystemStats {
-        let cpu = getCPUUsage()
-        let gpu = getGPUUsage()
-        let memory = getMemoryInfo()
-        let disk = getDiskInfo()
-        let battery = getBatteryInfo()
-
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
+        let cpu = processorLoad(host: host)
+        let ram = Self.memory(host: host)
+        let disk = DiskUsage.startup()
+        let power = Self.powerSource()
+        let battery = Self.batteryReadings()
         return SystemStats(
-            cpuUsage: cpu,
-            cpuTemperature: nil, // Requires SMC access
-            gpuUsage: gpu,
-            memoryTotal: memory.total,
-            memoryUsed: memory.used,
-            memoryPressure: memory.pressure,
-            swapUsed: memory.swapUsed,
-            diskTotal: disk.total,
-            diskFree: disk.free,
-            batteryLevel: battery.level,
-            batteryHealth: battery.health,
-            batteryIsCharging: battery.isCharging,
-            batteryCycleCount: battery.cycleCount,
-            batteryTemperature: battery.temperature,
+            cpuUsage: cpu, cpuTemperature: nil, gpuUsage: Self.graphics(),
+            memoryTotal: ram.total, memoryUsed: ram.used, memoryPressure: ram.pressure,
+            swapUsed: ram.swapUsed, diskTotal: disk?.total ?? 0, diskFree: disk?.free ?? 0,
+            batteryLevel: power.fraction, batteryHealth: nil, batteryIsCharging: power.charging,
+            batteryCycleCount: battery.cycles, batteryTemperature: battery.temperature,
             uptime: ProcessInfo.processInfo.systemUptime
         )
     }
 
-    // MARK: - GPU
-
-    /// Reads public IOAccelerator utilization counters. These fields are not
-    /// available on every GPU or macOS version, so the absence of a supported
-    /// counter is represented as `nil`.
-    private func getGPUUsage() -> Double? {
-        guard let matching = IOServiceMatching("IOAccelerator") else { return nil }
-        var iterator: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS
-        else { return nil }
-        defer { IOObjectRelease(iterator) }
-
-        var samples: [[String: NSNumber]] = []
-        var service = IOIteratorNext(iterator)
-        while service != 0 {
-            if let statistics = IORegistryEntryCreateCFProperty(
-                service,
-                "PerformanceStatistics" as CFString,
-                kCFAllocatorDefault,
-                0
-            )?.takeRetainedValue() as? [String: Any] {
-                samples.append(statistics.compactMapValues { $0 as? NSNumber })
-            }
-            IOObjectRelease(service)
-            service = IOIteratorNext(iterator)
+    private func processorLoad(host: host_t) -> Double {
+        var processors: natural_t = 0
+        var length: mach_msg_type_number_t = 0
+        var storage: processor_info_array_t?
+        guard host_processor_info(host, PROCESSOR_CPU_LOAD_INFO, &processors, &storage, &length) == KERN_SUCCESS,
+              let storage else { return 0 }
+        defer {
+            let bytes = Int(length) * MemoryLayout<integer_t>.stride
+            vm_deallocate(mach_task_self_, vm_address_t(bitPattern: storage), vm_size_t(bytes))
         }
+        guard processors > 0, Int(length) / CPUTicks.statesPerCPU >= Int(processors) else { return 0 }
+        let words = UnsafeBufferPointer(start: storage, count: Int(length))
+        let snapshot = CPUTicks.read(words, processors: Int(processors))
+        defer { baseline = snapshot }
+        return CPUUsage(previous: baseline, current: snapshot)?.totalActiveFraction ?? 0
+    }
 
+    private static func memory(host: host_t) -> MemoryUsage {
+        let capacity = ProcessInfo.processInfo.physicalMemory
+        var statistics = vm_statistics64()
+        let status = withUnsafeMutableBytes(of: &statistics) { bytes in
+            let values = bytes.bindMemory(to: integer_t.self)
+            var length = mach_msg_type_number_t(values.count)
+            return host_statistics64(host, HOST_VM_INFO64, values.baseAddress!, &length)
+        }
+        guard status == KERN_SUCCESS else { return MemoryUsage(total: capacity, used: 0) }
+        let pages = VMStatistics(
+            activeCount: UInt64(statistics.active_count), inactiveCount: UInt64(statistics.inactive_count),
+            wireCount: UInt64(statistics.wire_count), freeCount: UInt64(statistics.free_count),
+            compressorPageCount: UInt64(statistics.compressor_page_count)
+        )
+        var swap = xsw_usage()
+        var size = MemoryLayout<xsw_usage>.size
+        let available = sysctlbyname("vm.swapusage", &swap, &size, nil, 0) == 0
+        return MemoryUsage(physicalTotal: capacity, vmStats: pages, pageSize: UInt64(getpagesize()),
+                           swapUsed: available ? swap.xsu_used : 0)
+    }
+
+    /// Read only fields needed by the current sensor. Never retain the
+    /// registry service or a complete IORegistry property dictionary.
+    private static func records(_ service: String, keys: [String]) -> [[String: Any]] {
+        var iterator: io_iterator_t = 0
+        guard let filter = IOServiceMatching(service),
+              IOServiceGetMatchingServices(kIOMainPortDefault, filter, &iterator) == KERN_SUCCESS else { return [] }
+        defer { IOObjectRelease(iterator) }
+        var result = [[String: Any]]()
+        while true {
+            let entry = IOIteratorNext(iterator)
+            guard entry != 0 else { return result }
+            defer { IOObjectRelease(entry) }
+            var fields: [String: Any] = [:]
+            for key in keys {
+                if let object = IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault, 0) {
+                    fields[key] = object.takeRetainedValue()
+                }
+            }
+            if !fields.isEmpty { result.append(fields) }
+        }
+    }
+
+    private static func graphics() -> Double? {
+        let records = records("IOAccelerator", keys: ["PerformanceStatistics"])
+        let samples = records.compactMap { entry -> [String: NSNumber]? in
+            guard let counters = entry["PerformanceStatistics"] as? [String: Any] else { return nil }
+            return HardwareSensorNormalizer.gpuUtilizationKeys.reduce(into: [:]) { result, key in
+                result[key] = counters[key] as? NSNumber
+            }
+        }
         return HardwareSensorNormalizer.gpuUsageFraction(from: samples)
     }
 
-    // MARK: - CPU
-
-    private func getCPUUsage() -> Double {
-        var numCPUs: natural_t = 0
-        var cpuInfo: processor_info_array_t?
-        var numCPUInfo: mach_msg_type_number_t = 0
-
-        let result = host_processor_info(
-            mach_host_self(),
-            PROCESSOR_CPU_LOAD_INFO,
-            &numCPUs,
-            &cpuInfo,
-            &numCPUInfo
-        )
-
-        guard result == KERN_SUCCESS, let info = cpuInfo else { return 0 }
-        defer {
-            vm_deallocate(
-                mach_task_self_,
-                vm_address_t(bitPattern: info),
-                vm_size_t(numCPUInfo) * vm_size_t(MemoryLayout<Int32>.size)
-            )
-        }
-
-        // Hand off the raw mach data to the MacCleanKit parser — same
-        // tests run against synthetic fixtures cover this code path now.
-        let raw = Array(UnsafeBufferPointer(start: info, count: Int(numCPUInfo)))
-        let current = CPUTicks.summed(rawLoadInfo: raw, cpuCount: Int(numCPUs))
-        let usage = CPUUsage(previous: previousCPUTicks, current: current)
-        previousCPUTicks = current
-        return usage?.totalActiveFraction ?? 0
-    }
-
-    // MARK: - Memory
-
-    private struct MemoryInfo {
-        let total: UInt64
-        let used: UInt64
-        let pressure: Double
-        let swapUsed: UInt64
-    }
-
-    private func getMemoryInfo() -> MemoryInfo {
-        let total = UInt64(ProcessInfo.processInfo.physicalMemory)
-
-        var stats = vm_statistics64()
-        var count = mach_msg_type_number_t(
-            MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size
-        )
-        let result = withUnsafeMutablePointer(to: &stats) { ptr in
-            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { intPtr in
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, intPtr, &count)
-            }
-        }
-        guard result == KERN_SUCCESS else {
-            return MemoryInfo(total: total, used: 0, pressure: 0, swapUsed: 0)
-        }
-
-        var swapStats = xsw_usage()
-        var swapSize = MemoryLayout<xsw_usage>.size
-        sysctlbyname("vm.swapusage", &swapStats, &swapSize, nil, 0)
-
-        // Hand off to MacCleanKit pure types — same code paths tested in
-        // MemoryStatsTests against fixture VMStatistics.
-        let vm = VMStatistics(
-            activeCount: UInt64(stats.active_count),
-            inactiveCount: UInt64(stats.inactive_count),
-            wireCount: UInt64(stats.wire_count),
-            freeCount: UInt64(stats.free_count),
-            compressorPageCount: UInt64(stats.compressor_page_count)
-        )
-        let usage = MemoryUsage(
-            physicalTotal: total,
-            vmStats: vm,
-            pageSize: UInt64(getpagesize()),
-            swapUsed: UInt64(swapStats.xsu_used)
-        )
-        return MemoryInfo(
-            total: usage.total,
-            used: usage.used,
-            pressure: usage.pressure,
-            swapUsed: usage.swapUsed
-        )
-    }
-
-    // MARK: - Disk
-
-    private struct DiskInfo {
-        let total: UInt64
-        let free: UInt64
-    }
-
-    private func getDiskInfo() -> DiskInfo {
-        // statfs, not URLResourceValues' .volumeAvailableCapacityForImportant-
-        // UsageKey: statfs is a fast in-kernel call, and this actor runs every
-        // step serially, so one slow storage-services call here would stall
-        // the CPU, memory and battery numbers with it. statfs leaves out
-        // purgeable space; MenuStatsModel adds it back from
-        // PurgeableSpaceProbe, which reads the slower key on its own (#281).
-        var fs = statfs()
-        guard statfs("/", &fs) == 0 else {
-            return DiskInfo(total: 0, free: 0)
-        }
-        // Route through MacCleanKit's DiskUsage so the free-clamping +
-        // used/usedFraction math is exercised by DiskStatsTests fixtures.
-        let usage = DiskUsage.fromStatfs(
-            blocks: UInt64(fs.f_blocks),
-            availableBlocks: UInt64(fs.f_bavail),
-            blockSize: UInt64(fs.f_bsize)
-        )
-        return DiskInfo(total: usage.total, free: usage.free)
-    }
-
-    // MARK: - Battery
-
-    private struct BatteryInfo {
-        let level: Double?
-        let health: Double?
-        let isCharging: Bool
-        let cycleCount: Int?
-        let temperature: Double?
-    }
-
-    private func getBatteryInfo() -> BatteryInfo {
-        let sensorTemperature = getBatterySensorTemperature()
-        guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [Any],
-              let source = sources.first,
-              let desc = IOPSGetPowerSourceDescription(snapshot, source as CFTypeRef)?.takeUnretainedValue() as? [String: Any]
-        else {
-            return BatteryInfo(
-                level: nil,
-                health: nil,
-                isCharging: false,
-                cycleCount: nil,
-                temperature: sensorTemperature
-            )
-        }
-
-        let currentCapacity = desc[kIOPSCurrentCapacityKey] as? Int ?? 0
-        let maxCapacity = desc[kIOPSMaxCapacityKey] as? Int ?? 100
-        let isCharging = desc[kIOPSIsChargingKey] as? Bool ?? false
-
-        let level = maxCapacity > 0 ? Double(currentCapacity) / Double(maxCapacity) : nil
-
-        // Design capacity and cycle count require IOKit SMC access
-        // For now, use the basic power source info
-        return BatteryInfo(
-            level: level,
-            health: nil,
-            isCharging: isCharging,
-            cycleCount: nil,
-            temperature: sensorTemperature
-        )
-    }
-
-    private func getBatterySensorTemperature() -> Double? {
-        HardwareSensorNormalizer.readBatteryTemperature { serviceClass in
-            guard let matching = IOServiceMatching(serviceClass) else { return [] }
-            var iterator: io_iterator_t = 0
-            guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator)
-                    == KERN_SUCCESS else { return [] }
-            defer { IOObjectRelease(iterator) }
-
-            var entries: [[String: Any]] = []
-            while case let service = IOIteratorNext(iterator), service != 0 {
-                defer { IOObjectRelease(service) }
-                var properties: [String: Any] = [:]
-                for key in HardwareSensorNormalizer.batteryTemperatureKeys + ["BatteryData"] {
-                    if let value = IORegistryEntryCreateCFProperty(
-                        service,
-                        key as CFString,
-                        kCFAllocatorDefault,
-                        0
-                    )?.takeRetainedValue() {
-                        properties[key] = value
-                    }
-                }
-                entries.append(properties)
+    private static func batteryReadings() -> (temperature: Double?, cycles: Int?) {
+        var count: Int?
+        let temperature = HardwareSensorNormalizer.readBatteryTemperature { service in
+            let keys = HardwareSensorNormalizer.batteryTemperatureKeys + ["BatteryData", "CycleCount"]
+            let entries = records(service, keys: keys)
+            if count == nil {
+                count = entries.compactMap { $0["CycleCount"] as? Int }.first { $0 >= 0 }
             }
             return entries
         }
+        return (temperature, count)
+    }
+
+    private static func powerSource() -> (fraction: Double?, charging: Bool) {
+        guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [Any] else {
+            return (nil, false)
+        }
+        var fallback: (Double?, Bool)?
+        for source in sources {
+            guard let raw = IOPSGetPowerSourceDescription(snapshot, source as CFTypeRef),
+                  let record = raw.takeUnretainedValue() as? [String: Any] else { continue }
+            let charging = record[kIOPSIsChargingKey] as? Bool ?? false
+            let maximum = record[kIOPSMaxCapacityKey] as? Int ?? 100
+            let current = record[kIOPSCurrentCapacityKey] as? Int
+            let fraction = current.flatMap { value -> Double? in
+                guard maximum > 0, value >= 0 else { return nil }
+                return Double(min(maximum, value)) / Double(maximum)
+            }
+            if record[kIOPSTypeKey] as? String == kIOPSInternalBatteryType { return (fraction, charging) }
+            if fallback == nil { fallback = (fraction, charging) }
+        }
+        return fallback ?? (nil, false)
     }
 }

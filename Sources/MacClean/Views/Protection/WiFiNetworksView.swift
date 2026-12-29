@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import MacCleanKit
 
@@ -7,6 +8,8 @@ struct WiFiNetworksView: View {
     @State private var selected: Set<PreferredWiFiNetwork.ID> = []
     @State private var isLoading = true
     @State private var isForgetting = false
+    @State private var openingPasswords = false
+    @State private var passwordLaunchFailed = false
     @State private var errorMessage: String?
     @State private var pendingForget: [PreferredWiFiNetwork]?
     private let client = PreferredWiFiClient.live()
@@ -39,6 +42,10 @@ struct WiFiNetworksView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
 
+            passwordAccess
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+
             VStack(spacing: 0) {
                 if isLoading {
                     ProtectionMessage(symbol: "wifi", text: L10n.tr("正在读取已保存的网络…", "Reading saved networks…", "Чтение сохранённых сетей…"), loading: true)
@@ -54,7 +61,7 @@ struct WiFiNetworksView: View {
                         visible: visibleNetworks.count, total: networks.count
                     )
                     if visibleNetworks.isEmpty {
-                        ProtectionMessage.noMatches
+                        CatalogNoMatches { query = "" }
                     } else {
                         List(visibleNetworks) { net in
                             networkRow(net)
@@ -121,6 +128,67 @@ struct WiFiNetworksView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+    }
+
+    private var passwordGuide: String {
+        if #available(macOS 15, *) {
+            return L10n.tr("解锁系统「密码」App，选择「Wi-Fi」后点开网络。",
+                           "Unlock Passwords, choose Wi-Fi, then select a network.",
+                           "Разблокируйте «Пароли», выберите Wi-Fi и откройте сеть.")
+        }
+        return L10n.tr("在「钥匙串访问」中搜索网络名称，打开对应项目并勾选「显示密码」。",
+                       "Search for the network in Keychain Access, open the item and select Show password.",
+                       "Найдите сеть в «Связке ключей», откройте запись и нажмите «Показать пароль».")
+    }
+
+    private var passwordAccess: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "key.fill")
+                .foregroundStyle(Color.managerAccent)
+                .accessibilityHidden(true)
+            Text(passwordGuide)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                Task { await openPasswords() }
+            } label: {
+                Label(L10n.tr("查看密码", "View passwords", "Открыть пароли"), systemImage: "arrow.up.forward")
+            }
+            .buttonStyle(ToolActionStyle(.primary, compact: true))
+            .fixedSize()
+            .disabled(openingPasswords || isForgetting)
+            .help(passwordGuide)
+            .alert(L10n.tr("无法打开系统应用", "Could not open the system app", "Не удалось открыть приложение"),
+                   isPresented: $passwordLaunchFailed) {
+                Button(L10n.tr("好", "OK"), role: .cancel) {}
+            } message: { Text(passwordGuide) }
+        }
+        .padding(14)
+        .toolSurface()
+    }
+
+    // Launch only Apple's system copy, without passing an SSID or requesting credentials.
+    private func openPasswords() async {
+        guard !openingPasswords else { return }
+        openingPasswords = true
+        defer { openingPasswords = false }
+        let paths: [String]
+        let identifier: String
+        if #available(macOS 15, *) {
+            paths = ["/System/Applications/Passwords.app"]
+            identifier = "com.apple.Passwords"
+        } else {
+            paths = ["/System/Applications/Utilities/Keychain Access.app",
+                     "/System/Library/CoreServices/Applications/Keychain Access.app"]
+            identifier = "com.apple.keychainaccess"
+        }
+        for path in paths {
+            let url = URL(fileURLWithPath: path, isDirectory: true)
+            guard Bundle(url: url)?.bundleIdentifier == identifier else { continue }
+            if (try? await NSWorkspace.shared.openApplication(at: url, configuration: .init())) != nil { return }
+        }
+        passwordLaunchFailed = true
     }
 
     private func networkRow(_ net: PreferredWiFiNetwork) -> some View {

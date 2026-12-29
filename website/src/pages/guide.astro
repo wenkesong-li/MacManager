@@ -12,8 +12,8 @@ const crumbs = [{ name: 'Home', path: '/' }, { name: 'Guide', path: '/guide/' }]
 const steps = [
   {
     shot: 'environment', title: 'Check installed services',
-    text: 'Open Developer → Environment Control and run Quick Scan. Check the path and version before starting a service. To run it when signing in, enable Mac Manager at login first, then turn on the service’s login switch.',
-    alt: 'Environment Control showing service status and per-service login switches',
+    text: 'Open Developer → Environments and run Quick Scan. Check the path and version before starting a service. To run it when signing in, enable Mac Manager at login first, then turn on the service’s login switch.',
+    alt: 'Environments showing service status and per-service login switches',
   },
   {
     shot: 'builds', title: 'Review older builds',
@@ -26,6 +26,21 @@ const steps = [
     alt: 'Mac Manager screenshot and screen recording tools',
   },
   {
+    shot: 'viewer', title: 'Edit a picture',
+    text: 'Click Edit or press ⌘E in Image Viewer. Mark up the picture and choose Done, then save a copy. Use Extract text or, on macOS 15 and later, Translate directly from the preview toolbar.',
+    alt: 'Image Viewer with the shared screenshot markup tools',
+  },
+  {
+    shot: 'finder', title: 'Browse folders side by side',
+    text: 'Open File Browser in its own window. Choose one, two or four panes. Check the destination before copying or moving files.',
+    alt: 'Two folders open side by side in File Browser',
+  },
+  {
+    shot: 'actions', title: 'Preview Finder actions',
+    text: 'Choose which actions to show for files and folders. Review the preview and enable the Finder extension in System Settings.',
+    alt: 'Finder Actions with a folder context menu preview',
+  },
+  {
     shot: 'awake', title: 'Stay awake for a task',
     text: 'Open Keep Awake, choose a duration and start the timer. Use the coffee cup in the menu bar to check the remaining time or end the session early. Closed-lid operation has a separate permission and power helper.',
     alt: 'Keep Awake timer and power settings in Mac Manager',
@@ -35,7 +50,7 @@ const steps = [
 <Base title={title} description={description} path="/guide/" jsonld={[breadcrumbs(crumbs)]}>
   <PageHero title={title} lede="Start with the M in the menu bar. Click it for system usage, double-click for the main window or right-click to open a tool." crumbs={crumbs} />
   <article class="wrap">
-    <p>These examples show the development build. Check the <a href={RELEASES_URL}>release notes</a> before downloading. The MinIO and Nacos controls shown here require version 1.38.23 or newer.</p>
+    <p>These examples show Mac Manager 3.0.0 with sample files and services. See the <a href={RELEASES_URL}>release notes</a> for compatibility and installation details.</p>
     {steps.map(({ shot, title, text, alt }, i) => (
       <section>
         <h2>{i + 1}. {title}</h2>

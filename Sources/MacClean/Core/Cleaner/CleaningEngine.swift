@@ -481,26 +481,6 @@ public actor CleaningEngine {
     /// any I/O failure here is silent because we never want logging to
     /// abort the cleanup it's narrating.
     private nonisolated func appendLogLine(_ body: String) {
-        let fm = FileManager.default
-        let logDir = MCConstants.operationLogDir
-        let logFile = MCConstants.operationLogFile
-
-        if !fm.fileExists(atPath: logDir.path(percentEncoded: false)) {
-            try? fm.createDirectory(at: logDir, withIntermediateDirectories: true)
-        }
-
-        let timestamp = ISO8601DateFormatter().string(from: Date())
-        let line = "\(timestamp) \(body)\n"
-
-        guard let data = line.data(using: .utf8) else { return }
-        if fm.fileExists(atPath: logFile.path(percentEncoded: false)) {
-            if let handle = try? FileHandle(forWritingTo: logFile) {
-                handle.seekToEndOfFile()
-                handle.write(data)
-                handle.closeFile()
-            }
-        } else {
-            try? data.write(to: logFile)
-        }
+        CleanLogManager.append(body)
     }
 }

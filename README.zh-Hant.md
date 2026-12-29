@@ -1,33 +1,58 @@
-<p align="center"><img src="assets/app_icon.png" alt="" width="100"></p>
-<h1 align="center">Mac Manager</h1>
+# Mac Manager
 
-<p align="center"><a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="https://github.com/wenkesong-li/MacManager/releases/latest">GitHub Releases</a></p>
+[简体中文](README.md) · [English](README.en.md) · **繁體中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
 
-Mac Manager 將系統維護與開發環境管理工具整合到 macOS 選單列。按一下 **M** 即可查看 CPU、記憶體用量和磁碟可用空間。按兩下開啟主視窗，按右鍵則會顯示工具選單。
+[3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [版本下載](https://github.com/wenkesong-li/MacManager/releases) · [簡體中文圖解指南](docs/USER_GUIDE.zh-CN.md)
 
-![顯示範例資料的 Mac Manager 首頁](assets/demo.png)
+從選單列就能查看剩餘空間、啟動本機服務。開啟主視窗後，可比較已安裝的工具版本、按專案整理建置檔案，或替螢幕截圖加上標註。
 
-## 安裝
+![總覽中的可用空間、CPU 和記憶體用量](assets/demo.png)
 
-請在搭載 Apple 晶片、執行 macOS 14 或以上版本的 Mac 上開啟 [DMG](https://github.com/wenkesong-li/MacManager/releases/latest)，將 **Mac Manager** 拖到「應用程式」資料夾。使用各項功能時再授予所需權限，例如擷取螢幕畫面時允許螢幕錄製。
+## 首次使用
 
-1.38.22 安裝包採用本機簽章，尚未通過 Apple 公證。macOS 可能會阻擋應用程式啟動，安裝前請先閱讀發行說明。
+1. 本指南對應 3.0.0 原始碼。請先核對版本、處理器架構和簽署說明，再將 **Mac Manager.app** 拖到「應用程式」。
+2. 按一下選單列的 [**M**](assets/menu_bar.png) 查看系統狀態與常用捷徑。按兩下可開啟主視窗，按右鍵則會顯示工具選單。
+3. 在「工具目錄」拖移或隱藏項目。「設定」提供三種主題和自訂快速鍵，請依實際需求授予權限。
 
-## 常用功能
+## 常用功能在哪裡
 
-- **清理磁碟**　掃描後逐項核對檔案路徑和大小，勾選要移到垃圾桶的項目。
-- **截圖與錄影**　框選範圍後即可加入標註、辨識文字，或切換為錄影。若只想將截圖放到剪貼板，請開啟複製功能並關閉檔案儲存。
-- **桌面工具**　自訂常用捷徑、啟用剪貼板記錄，或在長時間執行工作時讓 Mac 保持喚醒。檔案管理器支援多欄並排瀏覽、壓縮與解壓縮。
+| 區域 | 可執行的操作 |
+| --- | --- |
+| **清理與維護** | 檢視快取、記錄檔、垃圾桶和惡意軟體檢查結果。在「效能與維護」查看程序和登入項目。 |
+| **應用程式與隱私權** | 移除前先核對應用程式和擴充功能，也可檢查更新及授權。 |
+| **檔案空間** | 找出重複檔案與大型檔案，並排瀏覽資料夾、解壓縮，或新增 Finder 右鍵操作。 |
+| **日常工具** | [框選範圍](assets/capture.png)後即可標註、辨識文字、翻譯或錄影。也可[裁切、旋轉圖片](assets/viewer.png)與搜尋剪貼簿記錄。 |
+| **保持喚醒** | [設定計時器](assets/awake.png)。闔蓋時要讓 Mac 繼續執行工作，須接上電源並核准背景輔助程式。 |
 
-## 管理本機服務
+## 管理本機開發環境
 
-前往「**開發者管理 → 環境控制**」執行快速掃描，確認軟體安裝路徑後，即可管理 MySQL、Redis 和 Nginx。**1.38.23** 原始碼新增直接啟動 MinIO 和 Nacos 3.3.1 的功能，其中 Nacos 使用 Oracle JDK 17。已發行的 1.38.22 DMG 尚未包含這兩項啟動功能。
+開啟「**開發空間 → 環境與部署 → 快速掃描**」。若找不到工具，請加入安裝目錄。啟動前先確認版本與執行檔路徑。
 
-![示範環境中的本機服務清單與登入時自動啟動設定](assets/environment.png)
+![掃描到的本機服務、版本與執行狀態](assets/environment.png)
 
-若要在登入時自動啟動服務，請一併開啟 Mac Manager 的登入時啟動選項。對於獨立安裝的服務，只有由 Mac Manager 啟動的程序才能在此停止或重新啟動。其他分頁支援批次更新 Skill，也能按群組保留最新版本，整理舊版建置檔案。
+- [啟動或重新啟動](assets/service-start.png)相容的 MySQL、Redis、Nginx、MinIO 與 Nacos。若要在登入時自動啟動應用程式或獨立服務，請先讓 Mac Manager 在登入時啟動。
+- 先停止受管理的服務再[修改連接埠](assets/service-ports.png)。密碼選項依服務而異，變更設定後請重新確認登入時啟動的選項。
+- 從[所有版本](assets/versions.png)比對本機與官方的 JDK、Node.js 或 Python，安裝支援的版本。切換預設版本只對新開啟的終端機生效。
+- 使用 Homebrew 安裝套件，或以本機 Docker 部署支援的 MySQL、PostgreSQL 和 Redis 容器。
+- 批次更新 Skill 前請先核對來源。在 [AI 快取與建置](assets/ai-builds.png) 按專案和版本整理舊檔，移到垃圾桶前可先在 Finder 檢視。
 
-## 自行驗證無遙測
+> 結束 Mac Manager 時，由它直接啟動的獨立服務也會停止。Homebrew 服務依各自的設定執行。永久刪除前請先停止建置並備份重要檔案。
+
+## 從原始碼建置
+
+在 Apple 晶片的 Mac 上準備 Git、Swift 6 和 Python 3。移除 `--app-only` 即可製作 DMG。簽署更新需[另行設定](docs/IN_APP_UPDATES.md)。
+
+```bash
+git clone https://github.com/wenkesong-li/MacManager.git
+cd MacManager
+BUILD_ARCHS="--arch arm64" bash scripts/build-dmg.sh --app-only
+open ".build/dmg/Mac Manager.app"
+```
+
+<details>
+<summary>自行驗證無遙測</summary>
+
+查詢版本和安裝套件時可能會連線至供應商。下列指令僅檢查已安裝的應用程式套件。
 
 檢查更新或搜尋 Skill 時，應用程式可能會連線至發佈來源。啟動 MinIO 或 Nacos 後，應用程式會透過本機回送位址確認服務是否有回應。
 
@@ -56,6 +81,8 @@ Mac Manager 將系統維護與開發環境管理工具整合到 macOS 選單列�
 bash scripts/check-network-surface.sh "/Applications/Mac Manager.app"
 ```
 
----
+</details>
 
-[隱私權與安全性](SECURITY.md) · [BSD-3-Clause](LICENSE)
+## 使用條款
+
+Mac Manager 3.0 新增的原創內容僅限非商業用途。第三方與既有程式碼保留各自的原授權。 [LICENSE](LICENSE) · [隱私權與安全性](SECURITY.md)

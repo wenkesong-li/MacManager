@@ -112,6 +112,7 @@ struct PrivacyView: View {
                 }
             )
             cleaning = nil
+            if result.removedCount > 0 { appState.localTrashRevision &+= 1 }
             completion = CleanSummary(
                 selectedCount: preCleanSelectedCount,
                 removedCount: result.removedCount,

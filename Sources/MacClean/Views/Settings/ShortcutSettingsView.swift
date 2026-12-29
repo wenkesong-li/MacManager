@@ -10,7 +10,7 @@ struct ShortcutSettingsLink: View {
         let title = L10n.tr("快捷键设置", "Shortcut settings")
         Button {
             state.shortcutSource = source ?? state.selectedSidebarItem
-            if source != nil { ManagerStatus.shared.open(.settings) }
+            if source != nil && state.launchRelatedTool == nil { ManagerStatus.shared.open(.settings) }
             else { state.selectedSidebarItem = .settings }
         } label: {
             HStack(spacing: 5) {
@@ -35,10 +35,14 @@ struct ShortcutSettingsView: View {
     @State private var category: ShortcutCategory?
     @State private var collapsed: Set<ShortcutCategory> = []
 
+    init(initialCategory: ShortcutCategory? = nil) {
+        _category = State(initialValue: initialCategory)
+    }
+
     private var categories: [ShortcutGroup] {
         guard let source else { return ShortcutCategory.groups(for: DesktopShortcut.all) }
         let actions = DesktopShortcut.actions.filter { ShortcutCategory($0).applies(to: source) }
-        let pages = SidebarItem.allCases.filter { $0.sidebarParent == source.sidebarParent }
+        let pages = source.sidebarPages
         return ShortcutCategory.groups(for: actions + pages.map(DesktopShortcut.page))
     }
 
@@ -50,7 +54,7 @@ struct ShortcutSettingsView: View {
                 let preference = center.preference(action)
                 if configuredOnly && !preference.enabled { return false }
                 if term.isEmpty || group.category.title.localizedCaseInsensitiveContains(term) { return true }
-                if case .page(let page) = action, page.searchAliases.localizedCaseInsensitiveContains(term) { return true }
+                if case .page(let page) = action, page.matchesTool(term) { return true }
                 return action.title.localizedCaseInsensitiveContains(term)
                     || action.id.localizedCaseInsensitiveContains(term)
                     || preference.binding?.display.localizedCaseInsensitiveContains(term) == true
@@ -70,32 +74,38 @@ struct ShortcutSettingsView: View {
         let options = categories
         let list = filtered(options)
         let allCollapsed = list.allSatisfy { collapsed.contains($0.category) }
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 9) {
-                if source != nil {
-                    Button { source = nil; resetFilters() } label: {
-                        Label(L10n.tr("全部快捷键", "All shortcuts"), systemImage: "chevron.left")
+        VStack(alignment: .leading, spacing: 10) {
+            if let source {
+                HStack {
+                    Button { self.source = nil; resetFilters() } label: {
+                        Label(L10n.tr("全部快捷键", "All shortcuts"), systemImage: "chevron.backward")
                     }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    Text(source.title).font(.callout.weight(.semibold)).foregroundStyle(Color.managerAccent)
                 }
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(L10n.tr("搜索功能或快捷键", "Search actions or shortcuts"), text: $query)
-                    .textFieldStyle(.plain)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel(L10n.tr("清除搜索", "Clear search"))
-                }
+            }
+            HStack(spacing: 10) {
+                ToolSearchField(L10n.tr("搜索功能或快捷键", "Search actions or shortcuts"), text: $query)
                 Toggle(L10n.tr("仅看已启用", "Enabled only"), isOn: $configuredOnly)
                     .toggleStyle(.switch).controlSize(.small).fixedSize()
             }
-            HStack {
+            HStack(spacing: 8) {
                 Picker(L10n.tr("功能分类", "Category"), selection: $category) {
                     Text(L10n.tr("全部分类", "All categories")).tag(ShortcutCategory?.none)
                     ForEach(options) { group in
                         Label(group.category.title, systemImage: group.category.icon).tag(Optional(group.category))
                     }
                 }
-                .frame(maxWidth: 245)
-                Spacer()
+                .labelsHidden().frame(maxWidth: 196).help(L10n.tr("功能分类", "Category"))
+                let count = list.reduce(0) { $0 + $1.actions.count }
+                Text(L10n.tr("\(count) 项", "\(count) actions")).font(.caption).monospacedDigit()
+                    .foregroundStyle(Color.managerMuted)
+                Spacer(minLength: 0)
+                if !query.isEmpty || configuredOnly || category != nil {
+                    Button { resetFilters() } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
+                        .buttonStyle(ToolIconStyle(compact: true))
+                        .help(L10n.tr("清除筛选", "Clear filters"))
+                        .accessibilityLabel(L10n.tr("清除筛选", "Clear filters"))
+                }
                 if list.count > 1 {
                     Button(allCollapsed ? L10n.tr("全部展开", "Expand all") : L10n.tr("全部折叠", "Collapse all")) {
                         if allCollapsed { collapsed.subtract(list.map(\.id)) }
@@ -104,10 +114,10 @@ struct ShortcutSettingsView: View {
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 }
             }
-            Text(L10n.tr("点击键位后按组合键，Esc 取消，删除键清空。全局快捷键在后台也有效。", "Click a key field and press a combination. Esc cancels, Delete clears. Global shortcuts also work in the background."))
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(L10n.tr("点按键位后输入组合键。Esc 取消，Delete 清空。全局快捷键在后台也有效。", "Click a key field and press a combination. Esc cancels, Delete clears. Global shortcuts also work in the background."))
+                .font(.caption).foregroundStyle(Color.managerMuted).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16).toolSurface()
+        .padding(14).toolSurface()
         .onChange(of: query) { collapsed.removeAll() }
         .onChange(of: category) { collapsed.removeAll() }
         .onChange(of: configuredOnly) { collapsed.removeAll() }
@@ -120,8 +130,7 @@ struct ShortcutSettingsView: View {
         }
         if visible {
             if list.isEmpty {
-                Text(L10n.tr("未找到匹配的快捷键", "No matching shortcuts"))
-                    .frame(maxWidth: .infinity).padding(32).foregroundStyle(.secondary)
+                CatalogNoMatches { resetFilters(); source = nil }.padding(24)
             }
             ForEach(list) { group in
                 ShortcutGroupView(group: group, expanded: Binding(
@@ -130,7 +139,7 @@ struct ShortcutSettingsView: View {
                         if expanded { collapsed.remove(group.category) }
                         else { collapsed.insert(group.category) }
                     }))
-                .padding(16).toolSurface()
+                .padding(14).toolSurface()
             }
         }
     }
@@ -148,7 +157,7 @@ struct ShortcutRow: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 9) {
                 Image(systemName: action.icon).font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.indigo).frame(width: 20).accessibilityHidden(true)
+                    .foregroundStyle(Color.managerAccent).frame(width: 20).accessibilityHidden(true)
                 Text(action.title).font(.body.weight(.medium)).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -172,7 +181,7 @@ struct ShortcutRow: View {
                     Image(systemName: "arrow.counterclockwise")
                         .frame(width: 24, height: 28).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .buttonStyle(ToolIconStyle(compact: true))
                 .help(L10n.tr("恢复默认", "Restore default"))
                 .accessibilityLabel(L10n.tr("恢复默认", "Restore default") + " · " + action.title)
                 .disabled(value == action.standard && center.problems[action] == nil)

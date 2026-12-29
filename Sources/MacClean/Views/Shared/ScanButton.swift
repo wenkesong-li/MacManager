@@ -7,7 +7,10 @@ public struct ScanButton: View {
     let theme: ModuleTheme
     let isScanning: Bool
     let progress: Double
+    let systemImage: String
     let action: () -> Void
+    @State private var hovered = false
+    @Environment(\.reduceWorkspaceMotion) private var reduceMotion
 
     public init(
         title: String = L10n.tr("扫描", "Scan", "Сканировать"),
@@ -15,6 +18,7 @@ public struct ScanButton: View {
         theme: ModuleTheme = .smartScan,
         isScanning: Bool = false,
         progress: Double = 0,
+        systemImage: String = "viewfinder",
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -22,45 +26,30 @@ public struct ScanButton: View {
         self.theme = theme
         self.isScanning = isScanning
         self.progress = progress
+        self.systemImage = systemImage
         self.action = action
     }
 
     public var body: some View {
         if isScanning {
-            scanningContent
+            ProgressGauge(progress: progress, label: title, detail: subtitle, theme: theme)
+                .accessibilityLabel(title)
         } else {
             Button(action: action) {
-                idleContent
+                HStack(spacing: 7) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 14, weight: .semibold))
+                        .scaleEffect(hovered && !reduceMotion ? 1.12 : 1)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
+                        .accessibilityHidden(true)
+                    Text(title).font(.system(size: 13, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 4).frame(minHeight: 26)
             }
-            .buttonStyle(SuperEllipseButtonStyle(
-                gradient: theme.buttonGradient,
-                size: CGSize(width: 172, height: 44)
-            ))
-        }
-    }
-
-    private var idleContent: some View {
-        Label(title, systemImage: "magnifyingglass")
+            .buttonStyle(ToolActionStyle(.primary, compact: true))
+            .onHover { hovered = $0 }
             .accessibilityHint(subtitle ?? "")
-    }
-
-    private var scanningContent: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                Circle()
-                    .stroke(.primary.opacity(0.15), lineWidth: 6)
-
-                Circle()
-                    .trim(from: 0, to: min(1, max(0, progress)))
-                    .stroke(.primary, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.easeInOut(duration: 0.3), value: progress)
-
-                Text("\(Int(progress * 100))%")
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary)
-            }
-            .frame(width: 100, height: 100)
         }
     }
 }
@@ -79,37 +68,6 @@ public struct ScanProgressRing: View {
     }
 
     public var body: some View {
-        VStack(spacing: 20) {
-            ZStack {
-                Circle()
-                    .stroke(theme.accentColor.opacity(0.16), lineWidth: 9)
-
-                Circle()
-                    .trim(from: 0, to: min(1, max(0, progress)))
-                    .stroke(theme.buttonGradient, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.easeInOut(duration: 0.35), value: progress)
-
-                Text("\(Int(progress * 100))%")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .monospacedDigit().contentTransition(.numericText())
-                    .foregroundStyle(.primary)
-            }
-            .frame(width: 110, height: 110)
-
-            VStack(spacing: 6) {
-                Text(phase)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .contentTransition(.interpolate)
-                    .animation(.easeInOut(duration: 0.2), value: phase)
-
-                if let detail {
-                    Text(detail)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.primary.opacity(0.6))
-                }
-            }
-        }
+        ProgressGauge(progress: progress, label: phase, detail: detail, theme: theme)
     }
 }

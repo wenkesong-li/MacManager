@@ -1,45 +1,46 @@
-<p align="center"><img src="assets/app_icon.png" width="96" alt="Mac Manager"></p>
-<h1 align="center">Mac Manager</h1>
+# Mac Manager
 
-[简体中文](README.md) · [English](README.en.md) · [Baixar](https://github.com/wenkesong-li/MacManager/releases/latest) · [Licença](LICENSE)
+[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · **Português (Brasil)** · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [فارسی](README.fa.md)
 
-Com o Mac Manager, você acompanha o uso dos recursos do Mac pela barra de menus. Na janela principal, pode liberar espaço em disco, capturar a tela e iniciar serviços locais de desenvolvimento.
+[3.0.0](https://github.com/wenkesong-li/MacManager/releases/tag/v3.0.0) · [DMG · Apple Silicon](https://github.com/wenkesong-li/MacManager/releases/download/v3.0.0/MacManager-3.0.0.dmg) · macOS 14+ · Swift 6 · [Versões](https://github.com/wenkesong-li/MacManager/releases) · [Guia em chinês](docs/USER_GUIDE.zh-CN.md)
 
-![Tela inicial do Mac Manager com indicadores do sistema e ações rápidas](assets/demo.png)
+Confira o espaço livre ou inicie um serviço pela barra de menus. Na janela principal, compare as versões instaladas e organize as compilações por projeto.
 
-*As imagens mostram a interface em chinês com dados de exemplo.*
+![Espaço livre e uso de CPU e memória](assets/demo.png)
 
-## Instalação
+## Primeiros passos
 
-1. Baixe o arquivo DMG na [página de versões do GitHub](https://github.com/wenkesong-li/MacManager/releases/latest). A versão publicada, 1.38.22, requer um Mac com chip da Apple e macOS 14 ou posterior.
-2. Abra a imagem de disco e arraste o **Mac Manager** para a pasta **Aplicativos**. O app foi assinado localmente e não passou pela notarização da Apple. O macOS pode exibir um aviso na primeira abertura.
-3. Conceda as permissões conforme for usar cada recurso. Para gravar um vídeo da tela, por exemplo, autorize a gravação de tela.
+1. Este guia descreve o código da versão 3.0.0. Confira a versão, a arquitetura e as informações de assinatura antes de arrastar **Mac Manager.app** para **Aplicativos**.
+2. Clique em [**M**](assets/menu_bar.png) para ver o estado do sistema e os atalhos favoritos. Dois cliques abrem a janela principal. O clique direito mostra o menu de ferramentas.
+3. Reordene ou oculte ferramentas na biblioteca. Em Ajustes, escolha um dos três temas, personalize os atalhos e conceda apenas as permissões necessárias.
 
-## O ícone M na barra de menus
+## Onde encontrar cada função
 
-- **Clique uma vez** para ver o uso da CPU e da memória, o espaço livre em disco e o tamanho do Lixo. No modo de edição, escolha as ações rápidas e arraste os ícones para mudar a ordem.
-- **Clique duas vezes** para abrir a janela principal.
-- **Clique com o botão direito** para ver a lista de ferramentas.
+| Área | O que fazer |
+| --- | --- |
+| **Limpeza** | Examine caches, registros, Lixo e resultados da verificação de malware. Em Desempenho, confira processos e itens de início de sessão. |
+| **Apps e privacidade** | Confira os apps e as extensões antes de remover, busque atualizações e consulte as permissões. |
+| **Arquivos** | Encontre duplicatas e arquivos grandes, abra pastas lado a lado, compacte arquivos e adicione ações ao Finder. |
+| **Ferramentas do dia a dia** | [Selecione uma área](assets/capture.png) para anotar, reconhecer texto, traduzir ou gravar. [Recorte ou gire imagens](assets/viewer.png) e pesquise no histórico da área de transferência. |
+| **Manter ativo** | [Defina um temporizador](assets/awake.png). Para continuar com a tampa fechada, conecte o Mac à tomada e autorize o auxiliar. |
 
-Para capturar a tela, selecione uma área. A opção padrão é uma imagem. Para gravar um vídeo, mude para a gravação de tela e aguarde a contagem regressiva. Você pode visualizar e apagar os arquivos salvos na [área de capturas e gravações](assets/capture.png).
+## Ambiente local de desenvolvimento
 
-## Serviços locais
+Abra **Developer → Environments → Quick scan**. Se faltar uma ferramenta, adicione a pasta de instalação. Confira a versão e o caminho do executável antes de iniciar o serviço.
 
-Nas ferramentas de desenvolvimento, abra o gerenciador de ambientes e inicie a busca rápida. Se houver várias instalações de um serviço, confira a versão, o caminho e o estado de cada uma antes de escolher qual iniciar.
+![Serviços detectados com versão e estado](assets/environment.png)
 
-![Serviços detectados pelo gerenciador de ambientes, com versão e estado](assets/environment.png)
+- [Inicie ou reinicie](assets/service-start.png) instalações compatíveis de MySQL, Redis, Nginx, MinIO e Nacos. Ative a abertura do Mac Manager ao iniciar sessão antes de automatizar a de apps ou serviços independentes.
+- Pare o serviço gerenciado antes de [alterar as portas](assets/service-ports.png). As opções de senha variam conforme o serviço. Após alterações, confira novamente o início automático.
+- Compare as versões instaladas de JDK, Node.js e Python com as [publicadas](assets/versions.png) e instale as compatíveis. A troca da versão padrão só afeta novos terminais.
+- Instale pacotes pelo Homebrew ou implante contêineres compatíveis de MySQL, PostgreSQL e Redis com o Docker local.
+- Verifique a origem das Skills antes de atualizá-las em lote. Em [AI Cache & Builds](assets/ai-builds.png), confira no Finder as compilações antigas por projeto e versão antes de movê-las para o Lixo.
 
-O **código-fonte da versão 1.38.23** acrescenta a inicialização direta do MinIO e do Nacos 3.3.1 ao suporte existente para MySQL, Redis e Nginx. O DMG da versão 1.38.22 ainda não permite iniciar esses dois serviços diretamente.
+> Ao sair, o Mac Manager encerra os serviços independentes que iniciou diretamente. O Homebrew gerencia os próprios serviços. Interrompa as compilações e faça backup dos arquivos importantes antes de apagar em definitivo.
 
-- O Mac Manager procura instalações compatíveis em `~/Developer/Tools` e `~/Documents/development tools`. O MinIO usa `minio/config/minio.env`. O Nacos usa o Oracle JDK 17 e o arquivo `nacos/conf/application.properties`.
-- Para iniciar os serviços ao entrar no macOS, ative a abertura automática do Mac Manager e depois a inicialização automática de cada serviço desejado. Se um serviço não iniciar, verifique se a porta já está em uso.
-- É possível parar e reiniciar as instâncias iniciadas diretamente pelo app. Essas instâncias param quando você encerra o Mac Manager. Para controlar uma instância iniciada por outro programa, use o programa de origem.
+## Compilar a partir do código-fonte
 
-Em [cache de IA e compilações](assets/ai-builds.png), revise os instaladores antigos e mova os que quiser para o Lixo. A versão mais recente de cada grupo é preservada. Confira o conteúdo antes de esvaziar o Lixo. No gerenciador de Skills, você pode verificar se há atualizações para todas as Skills instaladas e atualizar as selecionadas de uma só vez.
-
-## Compilação a partir do código-fonte
-
-Para compilar a versão 1.38.23 em um Mac com chip da Apple, instale as ferramentas do Swift 6, o Python 3 e o Git. Os comandos abaixo abrem o app diretamente na pasta do projeto e mantêm intacta a versão instalada.
+Em um Mac com chip da Apple, use Git, Swift 6 e Python 3. Omita `--app-only` para criar um DMG. Atualizações assinadas exigem [configuração adicional](docs/IN_APP_UPDATES.md).
 
 ```bash
 git clone https://github.com/wenkesong-li/MacManager.git
@@ -48,7 +49,10 @@ BUILD_ARCHS="--arch arm64" bash scripts/build-dmg.sh --app-only
 open ".build/dmg/Mac Manager.app"
 ```
 
-## Verifique você mesmo a ausência de telemetria
+<details>
+<summary>Verifique você mesmo a ausência de telemetria</summary>
+
+A consulta de versões e a instalação de pacotes podem acessar os servidores dos fornecedores. Os comandos abaixo examinam o pacote instalado.
 
 A verificação de atualizações, o download de Skills e a atualização opcional da base do MalwareBazaar podem usar a rede. Se um arquivo assinado corresponder a um registro da base, o macOS poderá consultar o serviço OCSP da Apple para verificar se o certificado de assinatura foi revogado. O Mac Manager verifica localmente se o MinIO e o Nacos estão prontos para uso.
 
@@ -72,4 +76,8 @@ Na raiz do repositório, execute o comando a seguir para verificar as funções 
 bash scripts/check-network-surface.sh "/Applications/Mac Manager.app"
 ```
 
-[Privacidade e segurança](SECURITY.md) · [BSD-3-Clause](LICENSE)
+</details>
+
+## Termos de uso
+
+Os novos conteúdos originais do Mac Manager 3.0 destinam-se exclusivamente ao uso não comercial. O código de terceiros e o código preexistente mantêm suas licenças originais. [LICENSE](LICENSE) · [Privacidade e segurança](SECURITY.md)

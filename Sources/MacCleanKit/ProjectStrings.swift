@@ -9,7 +9,7 @@ public enum ProjectStrings {
     }
 
     public static var license: String {
-        L10n.tr("开源许可", "Open source license", "Лицензия открытого ПО")
+        L10n.tr("许可与声明", "Licenses and notices", "Лицензии и уведомления")
     }
 
     public static var cleanTip: String {

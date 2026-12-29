@@ -206,7 +206,7 @@ final class PaddleText {
         return result
     }
 
-    func recognize(_ image: CGImage) throws -> String {
+    func recognize(_ image: CGImage) throws -> (text: String, partial: Bool) {
         let rects = try boxes(image)
         guard !rects.isEmpty else { throw Failure.unsupportedLayout }
         var lines: [String] = []
@@ -217,28 +217,41 @@ final class PaddleText {
             row.removeAll(keepingCapacity: true)
         }
         var reference = rects[0]
+        // Do not make the user wait for a full second pass just because a
+        // decorative icon or one short vertical label cannot be read.
+        var partial = false
         var passes = 0
-        for box in rects {
+        boxes: for box in rects {
             try Task.checkCancellation()
             guard box.width * 1.4 >= box.height, let part = image.cropping(to: box) else {
-                throw Failure.unsupportedLayout
+                partial = true
+                continue
             }
             if box.midY - reference.midY > min(reference.height, box.height) * 0.48 {
                 flushRow()
                 reference = box
             }
             var text = ""
-            for (segment, space) in try segments(part) {
+            let pieces: [(CGImage, Bool)]
+            do { pieces = try segments(part) }
+            catch Failure.unsupportedLayout { partial = true; continue }
+            for (segment, space) in pieces {
                 try Task.checkCancellation()
                 let (piece, score) = try autoreleasepool { try readLine(segment) }
                 passes += 1
-                guard passes <= 220, !piece.isEmpty, score > 0.76 else { throw Failure.unsupportedLayout }
+                guard passes <= 220 else { throw Failure.unsupportedLayout }
+                guard !piece.isEmpty, score > 0.76 else {
+                    partial = true
+                    continue boxes
+                }
                 text += piece
                 if space, let last = text.last, !"，。！？、：；".contains(last) { text += " " }
             }
             row.append((box.minX, text))
         }
         flushRow()
-        return lines.joined(separator: "\n")
+        let text = lines.joined(separator: "\n")
+        guard !text.isEmpty else { throw Failure.unsupportedLayout }
+        return (text, partial)
     }
 }

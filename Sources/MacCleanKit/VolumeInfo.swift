@@ -1,42 +1,26 @@
 import Foundation
 
-/// Information about a mounted volume. The data portion is pure (lives here);
-/// `mountedVolumes()` reads the actual filesystem and lives in the MacClean
-/// target via an extension.
-public struct VolumeInfo: Identifiable, Sendable, Equatable {
-    public let id: UUID
+/// A mounted volume preserves the filesystem's original capacity reports.
+/// Derive percentages with the same clamping rules as the menu bar.
+public struct VolumeInfo: Equatable, Identifiable, Sendable {
+    public let id = UUID()
     public let name: String
     public let url: URL
-    public let totalCapacity: UInt64
-    public let availableCapacity: UInt64
     public let fileSystemType: String?
+    public let totalCapacity, availableCapacity: UInt64
 
-    public init(
-        name: String,
-        url: URL,
-        totalCapacity: UInt64,
-        availableCapacity: UInt64,
-        fileSystemType: String? = nil
-    ) {
-        self.id = UUID()
-        self.name = name
+    public init(name: String, url: URL, totalCapacity: UInt64, availableCapacity: UInt64,
+                fileSystemType: String? = nil) {
         self.url = url
+        self.name = name
+        self.fileSystemType = fileSystemType
         self.totalCapacity = totalCapacity
         self.availableCapacity = availableCapacity
-        self.fileSystemType = fileSystemType
     }
 
-    public var usedCapacity: UInt64 {
-        guard totalCapacity > availableCapacity else { return 0 }
-        return totalCapacity - availableCapacity
-    }
+    private var usage: DiskUsage { .init(total: totalCapacity, free: availableCapacity) }
+    public var usedCapacity: UInt64 { usage.used }
+    public var usagePercentage: Double { usage.usedFraction }
 
-    public var usagePercentage: Double {
-        guard totalCapacity > 0 else { return 0 }
-        return Double(usedCapacity) / Double(totalCapacity)
-    }
-
-    public static func == (lhs: VolumeInfo, rhs: VolumeInfo) -> Bool {
-        lhs.url == rhs.url
-    }
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.url == rhs.url }
 }

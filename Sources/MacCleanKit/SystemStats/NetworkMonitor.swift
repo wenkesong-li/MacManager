@@ -1,78 +1,58 @@
+import Darwin
 import Foundation
-import SystemConfiguration
 
 public actor NetworkSpeedMonitor {
     public struct NetworkSpeed: Sendable {
-        public let bytesIn: UInt64
-        public let bytesOut: UInt64
-        public let bytesInPerSecond: Double
-        public let bytesOutPerSecond: Double
+        public let bytesIn, bytesOut: UInt64
+        public let bytesInPerSecond, bytesOutPerSecond: Double
 
         public var formattedIn: String { NetworkRate.format(bytesInPerSecond) }
         public var formattedOut: String { NetworkRate.format(bytesOutPerSecond) }
     }
 
-    private var previousBytesIn: UInt64 = 0
-    private var previousBytesOut: UInt64 = 0
-    private var previousTimestamp: Date?
+    private struct Counters {
+        let incoming, outgoing: UInt64
+    }
+
+    private var baseline: (time: TimeInterval, links: [String: Counters])?
 
     public init() {}
 
     public func measure() -> NetworkSpeed {
-        let (totalIn, totalOut) = getNetworkBytes()
-        let now = Date()
-
-        var inPerSec: Double = 0
-        var outPerSec: Double = 0
-
-        if let prevTime = previousTimestamp {
-            let elapsed = now.timeIntervalSince(prevTime)
-            inPerSec = NetworkRate.bytesPerSecond(current: totalIn, previous: previousBytesIn, elapsed: elapsed)
-            outPerSec = NetworkRate.bytesPerSecond(current: totalOut, previous: previousBytesOut, elapsed: elapsed)
+        let links = Self.sampleLinks()
+        let now = ProcessInfo.processInfo.systemUptime
+        let seconds = now - (baseline?.time ?? now)
+        var received: UInt64 = 0, sent: UInt64 = 0
+        var down = 0.0, up = 0.0
+        for (name, current) in links {
+            received += current.incoming
+            sent += current.outgoing
+            // Joining or leaving a VPN must not invalidate the physical NIC's
+            // delta, or count a newly attached adapter's entire lifetime.
+            guard let prior = baseline?.links[name] else { continue }
+            down += NetworkRate.bytesPerSecond(current: current.incoming, previous: prior.incoming, elapsed: seconds)
+            up += NetworkRate.bytesPerSecond(current: current.outgoing, previous: prior.outgoing, elapsed: seconds)
         }
-
-        previousBytesIn = totalIn
-        previousBytesOut = totalOut
-        previousTimestamp = now
-
-        return NetworkSpeed(
-            bytesIn: totalIn,
-            bytesOut: totalOut,
-            bytesInPerSecond: inPerSec,
-            bytesOutPerSecond: outPerSec
-        )
+        baseline = (now, links)
+        return NetworkSpeed(bytesIn: received, bytesOut: sent, bytesInPerSecond: down, bytesOutPerSecond: up)
     }
 
-    private nonisolated func getNetworkBytes() -> (UInt64, UInt64) {
-        var ifaddrs: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddrs) == 0, let firstAddr = ifaddrs else { return (0, 0) }
-        defer { freeifaddrs(ifaddrs) }
+    private static func sampleLinks() -> [String: Counters] {
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0, let first else { return [:] }
+        defer { freeifaddrs(first) }
 
-        var totalIn: UInt64 = 0
-        var totalOut: UInt64 = 0
-
-        var cursor: UnsafeMutablePointer<ifaddrs>? = firstAddr
-        while let addr = cursor {
-            // Advance first so every `continue` below is safe (no infinite loop).
-            defer { cursor = addr.pointee.ifa_next }
-
-            let name = String(cString: addr.pointee.ifa_name)
-
-            // Only count physical interfaces (en0, en1, etc.)
-            guard name.hasPrefix("en") || name.hasPrefix("utun") || name.hasPrefix("pdp_ip") else { continue }
-
-            // ifa_addr can legitimately be NULL for some interfaces; the old
-            // unconditional `.pointee` deref crashed the whole helper on those
-            // (issue #78). Guard before touching it.
-            guard let ifaAddr = addr.pointee.ifa_addr else { continue }
-            guard ifaAddr.pointee.sa_family == UInt8(AF_LINK) else { continue }
-            guard let data = addr.pointee.ifa_data else { continue }
-
-            let networkData = data.assumingMemoryBound(to: if_data.self)
-            totalIn += UInt64(networkData.pointee.ifi_ibytes)
-            totalOut += UInt64(networkData.pointee.ifi_obytes)
+        var counters: [String: Counters] = [:]
+        var next: UnsafeMutablePointer<ifaddrs>? = first
+        while let link = next?.pointee {
+            next = link.ifa_next
+            guard link.ifa_addr?.pointee.sa_family == UInt8(AF_LINK),
+                  let name = link.ifa_name, let raw = link.ifa_data else { continue }
+            let key = String(cString: name)
+            guard key.hasPrefix("en") || key.hasPrefix("pdp_ip") || key.hasPrefix("utun") else { continue }
+            let data = raw.assumingMemoryBound(to: if_data.self).pointee
+            counters[key] = Counters(incoming: UInt64(data.ifi_ibytes), outgoing: UInt64(data.ifi_obytes))
         }
-
-        return (totalIn, totalOut)
+        return counters
     }
 }

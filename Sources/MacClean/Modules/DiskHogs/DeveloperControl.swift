@@ -64,6 +64,18 @@ final class DeveloperControl {
     var message: String?
     private let local = LocalDeveloperServices.shared
 
+    private static let approvalsKey = "developer.startApprovals.v1"
+    private(set) var approvedStarts: [String: String] {
+        didSet { UserDefaults.standard.set(approvedStarts, forKey: Self.approvalsKey) }
+    }
+
+    private init() {
+        approvedStarts = UserDefaults.standard.dictionary(forKey: Self.approvalsKey) as? [String: String] ?? [:]
+    }
+
+    func forgetStart(_ item: DeveloperRuntime) { approvedStarts[item.id] = nil }
+    func forgetAllStarts() { approvedStarts.removeAll() }
+
     func refresh() {
         guard !scanning, !busy else { return }
         scanning = true
@@ -101,6 +113,18 @@ final class DeveloperControl {
                      status: status, reason: state.reason)
     }
 
+    func changeSettings(for item: DeveloperRuntime, edit: () async throws -> String) async throws -> String {
+        guard !scanning, !busy, !ManagedUpgradeCenter.shared.busy, !AppOperationActivity.shared.isBusy,
+              !AppOperationActivity.shared.isPreparingUpdate,
+              runtimes.contains(where: { $0.id == item.id && $0.version == item.version }),
+              services[item.id] == nil else { throw LocalServicePorts.Problem.busy }
+        busy = true
+        defer { busy = false; refresh() }
+        let result = try await edit()
+        message = result
+        return result
+    }
+
     func request(_ action: Action, for item: DeveloperRuntime) {
         guard !busy, !scanning, !ManagedUpgradeCenter.shared.busy,
               !AppOperationActivity.shared.isPreparingUpdate, !AppOperationActivity.shared.isBusy,
@@ -117,10 +141,9 @@ final class DeveloperControl {
         }
 
         busy = true
-        let alert = NSAlert()
-        alert.messageText = action.title + " · " + current.name
+        let details: LocalDeveloperServices.LaunchDetails
+        let note: String
         if let brew {
-            let note: String
             switch action {
             case .enableLogin:
                 note = L10n.tr("同时启动服务，临时运行的服务将重启。", "This also starts the service. A temporary instance will restart.")
@@ -129,26 +152,33 @@ final class DeveloperControl {
             default:
                 note = L10n.tr("保留当前登录自启设置。", "The login setting will be kept.")
             }
-            alert.informativeText = "Homebrew · " + brew.formula + "\n" + brew.path + "\n\n" + note
+            details = .init(path: brew.path)
         } else {
-            guard let details = action == .stop || action == .disableLogin ? current.root.path : local.launchDescription(for: current) else {
+            guard let description = action == .stop || action == .disableLogin ? .init(path: current.root.path) : local.launchDescription(for: current) else {
                 message = local.lastMessage
                 busy = false
                 return
             }
-            let note: String
             switch action {
             case .enableLogin: note = L10n.tr("下次登录时由 Mac Manager 启动。", "Mac Manager will launch this service at next login.")
             case .disableLogin: note = L10n.tr("当前运行状态不变。", "Current processes will be left as they are.")
             case .stop: note = L10n.tr("只停止 Mac Manager 启动的进程。", "Only the process started by Mac Manager will stop.")
             default: note = L10n.tr("退出 Mac Manager 时停止托管进程。", "The managed process stops when Mac Manager quits.")
             }
-            alert.informativeText = details + "\n\n" + note
+            details = description
         }
-        alert.addButton(withTitle: action.title)
-        alert.addButton(withTitle: L10n.tr("取消", "Cancel")).keyEquivalent = "\u{1b}"
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { busy = false; return }
+        // Only explicit starts of the same, freshly verified local installation are reusable.
+        let key = action == .start && brew == nil ? local.confirmationIdentity(for: current) : nil
+        let remembered = key.map { approvedStarts[current.id] == $0 } ?? false
+        if action == .start, !remembered, approvedStarts[current.id] != nil { forgetStart(current) }
+        let response: ServiceConfirmation.Response = remembered ? .once :
+            ServiceConfirmation.show(current, action: action, details: details, note: note,
+                                     formula: brew?.formula, canRemember: key != nil)
+        guard response != .cancel else {
+            local.discardConfirmation(for: current)
+            busy = false
+            return
+        }
         message = action.title + " · " + current.name + "…"
         Task {
             if let brew {
@@ -161,6 +191,12 @@ final class DeveloperControl {
                 }
             } else {
                 message = await local.perform(action.local, for: current)
+                if let key {
+                    let ready = local.isManaging(current) &&
+                        (!["Nacos", "MinIO"].contains(current.name) || local.consoleURL(for: current) != nil)
+                    if ready && response == .remember { approvedStarts[current.id] = key }
+                    if !ready && remembered { forgetStart(current) }
+                }
             }
             busy = false
             refresh()

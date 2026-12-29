@@ -9,10 +9,11 @@ export const GET: APIRoute = () => {
   const lines = [
     '# Mac Manager',
     '',
-    '> Mac Manager is a BSD-licensed macOS utility for Apple silicon Macs on macOS 14 or later. It handles desktop shortcuts, screen capture, local services, skills and disk cleanup.',
+    '> Mac Manager 3.0 is a macOS utility for Apple silicon Macs on macOS 14 or later. It handles desktop shortcuts, screen capture, local services, skills and disk cleanup.',
     '',
     `[Download ${releaseLabel}](${absolute('/download/')}). The current DMG uses a local signature and has no Apple notarization.`,
     `[Source code](${REPO_URL})`,
+    `[License](${REPO_URL}/blob/main/LICENSE). New original work covered by the 3.0 terms is for noncommercial use only. Earlier grants and third-party licenses still apply.`,
     '',
     '## Pages',
     `- [Home](${absolute('/')})`,

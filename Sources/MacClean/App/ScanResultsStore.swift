@@ -1,10 +1,8 @@
 import Foundation
 import MacCleanKit
 
-/// Caches each module's last scan so navigating away and back doesn't lose
-/// it (#21.3). Keyed by SidebarItem. Module views read/write this instead of
-/// relying solely on local @State, which is discarded when ContentView
-/// recreates the view on selection change.
+/// Each page observes only its own snapshot. Updating a selection in one
+/// retained view must not invalidate every other view's data.
 @Observable
 public final class ScanResultsStore {
     public struct Entry {
@@ -20,24 +18,46 @@ public final class ScanResultsStore {
         }
     }
 
-    private var entries: [SidebarItem: Entry] = [:]
-    /// Why each Malware Removal item was flagged, kept alongside its entry so
-    /// the reasons survive switching to another module and back.
-    public var malwareReport: MalwareScanReport?
+    @Observable fileprivate final class Page {
+        var entry: Entry?
+        var report: MalwareScanReport?
+
+        func reset() {
+            if entry != nil { entry = nil }
+            if report != nil { report = nil }
+        }
+    }
+
+    private let pages = Dictionary(uniqueKeysWithValues: SidebarItem.allCases.map { ($0, Page()) })
+
+    public var malwareReport: MalwareScanReport? {
+        get { pages[.malwareRemoval]?.report }
+        set { pages[.malwareRemoval]?.report = newValue }
+    }
+
     public init() {}
 
-    public func entry(for item: SidebarItem) -> Entry? { entries[item] }
-
-    public func save(results: [ScanResult], selection: Set<URL>, scanComplete: Bool, for item: SidebarItem, permissionDeniedPaths: [URL] = []) {
-        entries[item] = Entry(results: results, selection: selection, scanComplete: scanComplete, permissionDeniedPaths: permissionDeniedPaths)
+    public func entry(for item: SidebarItem) -> Entry? {
+        pages[item]?.entry
     }
 
-    public func clear(_ item: SidebarItem) {
-        entries[item] = nil
-        if item == .malwareRemoval { malwareReport = nil }
+    public func save(
+        results: [ScanResult],
+        selection: Set<URL>,
+        scanComplete: Bool,
+        for item: SidebarItem,
+        permissionDeniedPaths: [URL] = []
+    ) {
+        let page = pages[item]
+        // MalwareView supplies a fresh report after the new scan is stored.
+        // Never present evidence from the preceding scan with new results.
+        if item == .malwareRemoval { page?.report = nil }
+        page?.entry = Entry(
+            results: results, selection: selection, scanComplete: scanComplete,
+            permissionDeniedPaths: permissionDeniedPaths
+        )
     }
-    public func clearAll() {
-        entries.removeAll()
-        malwareReport = nil
-    }
+
+    public func clear(_ item: SidebarItem) { pages[item]?.reset() }
+    public func clearAll() { pages.values.forEach { $0.reset() } }
 }

@@ -12,7 +12,7 @@ interface Props {
 const {
   currentLang = 'en',
   labels = {
-    tagline: 'Open-source utilities for macOS.',
+    tagline: 'Desktop and developer tools for macOS.',
     noTracking: 'This website has no analytics, no cookies and loads nothing from anyone else.',
     languages: 'Languages',
   },
@@ -65,7 +65,7 @@ const year = new Date().getFullYear();
     </nav>
   </div>
   <div class="wrap legal">
-    <p>© {year} Mac Manager contributors. <a href={`${REPO_URL}/blob/main/LICENSE`}>BSD 3-Clause License</a></p>
+    <p>© {year} Mac Manager contributors. <a href={`${REPO_URL}/blob/main/LICENSE`}>{chinese ? '3.0 新增自有内容仅限非商业使用 · 许可与第三方声明' : 'Noncommercial terms for new original work in 3.0 and third-party notices'}</a></p>
     <p>Mac and macOS are trademarks of Apple Inc.</p>
   </div>
 </footer>

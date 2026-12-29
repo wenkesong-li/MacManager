@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import MacCleanKit
 
 // Keep the app's public navigation types available to existing callers.
@@ -10,60 +11,50 @@ extension SidebarItem {
         switch self {
         case .smartScan: .smartScan
         case .systemJunk, .mailAttachments, .trashBins, .projectJunk, .cleanHistory: .cleanup
-        case .malwareRemoval, .privacy, .browserExtensions, .wifiNetworks, .appPermissions: .protection
+        case .malwareRemoval, .privacy, .wifiNetworks, .appPermissions: .protection
         case .optimization, .maintenance: .performance
-        case .uninstaller, .unusedApps, .extensions, .updater, .diskHogs, .skills, .aiBuilds, .devControl: .applications
+        case .uninstaller, .unusedApps, .extensions, .browserExtensions, .updater, .diskHogs, .skills, .aiBuilds, .devControl: .applications
         case .spaceLens, .largeOldFiles, .duplicates, .shredder: .files
         case .menuBar, .awake: .performance
         case .captures: .applications
-        case .clips, .fileBrowser, .finderActions: .files
+        case .clips, .fileBrowser, .imageViewer, .finderActions: .files
         case .archives: .cleanup
         case .settings: .settings
         }
     }
 }
 
+private struct SidebarDrag: Codable, Transferable {
+    let scope: UUID
+    var page: String?
+    var group: String?
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .json).visibility(.ownProcess)
+    }
+}
+
 public struct SidebarView: View {
-    @State private var query = ""
+    @Environment(AppState.self) private var state
     @AppStorage(AppearanceManager.defaultsKey) private var appearanceRaw = AppearanceMode.dark.rawValue
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(MenuQuickTools.key, store: SharedAppState.defaults) private var menuTools = MenuQuickTools.defaults
     @AppStorage("homeTools") private var homeTools = HomeTools.defaults
 
-    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private var matches: [SidebarItem] {
-        let text = term
-        guard !text.isEmpty else { return SidebarSection.allCases.flatMap(\.items) }
-        var direct: [SidebarItem] = []
-        var related: [SidebarItem] = []
-        for item in SidebarItem.allCases where item != .settings {
-            // A search for “AI” should open AI builds before mail or maintenance.
-            let names = [item.title, item.rawValue, item.deepLinkID]
-            if names.contains(where: { $0.range(of: text, options: [.caseInsensitive, .anchored]) != nil }) {
-                direct.append(item)
-            } else {
-                let aliases = [item.searchAliases, item.deepLinkID.replacingOccurrences(of: "-", with: " "), item.section.title]
-                if (names + aliases).contains(where: { $0.localizedCaseInsensitiveContains(text) }) {
-                    related.append(item)
-                }
-            }
-        }
-        return direct + related
-    }
-
-    private var visibleSelection: Binding<SidebarItem?> {
-        Binding(
-            get: { term.isEmpty ? selection?.sidebarParent : selection },
-            set: { selection = $0 }
-        )
-    }
-
+    @AppStorage("sidebar.layout.v1") private var layout = SidebarLayout()
     @Binding var selection: SidebarItem?
-    /// Sections the user has collapsed. Native `.sidebar` Sections only reveal
-    /// a collapse chevron on hover and don't fold on a title click, so we render
-    /// our own header rows with an always-visible chevron that fold on tap.
-    @State private var collapsedSections: Set<SidebarSection> = []
+    @State private var editing = false
+    @State private var scope = UUID()
+    @State private var hovered: SidebarItem?
+    @State private var dropPage: SidebarItem?
+    @State private var dropGroup: SidebarLayout.Group?
+    @FocusState private var focusedRow: SidebarItem?
+
+    private typealias GroupID = SidebarLayout.Group
+    private var current: SidebarItem? {
+        guard let selection else { return nil }
+        if !layout.hidden.contains(selection) { return selection }
+        return selection.sidebarPages.first { !layout.hidden.contains($0) }
+    }
 
     public init(selection: Binding<SidebarItem?>) {
         self._selection = selection
@@ -71,86 +62,203 @@ public struct SidebarView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(L10n.tr("搜索工具", "Search tools", "Поиск инструментов"), text: $query)
-                    .textFieldStyle(.plain)
-                    .onSubmit {
-                        if let first = matches.first {
-                            if first == .fileBrowser { ManagerStatus.shared.open(first) }
-                            else { selection = first }
-                            query = ""
+            toolbar
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(layout.groups) { group in section(group) }
+                        if !editing && layout.groups.allSatisfy({ layout.visible(in: $0).isEmpty }) {
+                            Button(L10n.tr("显示工具…", "Show tools…")) { editing = true }
+                                .buttonStyle(.link).padding(.top, 30)
                         }
                     }
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(L10n.tr("清空", "Clear", "Очистить")))
+                    .padding(.horizontal, 9).padding(.bottom, 10)
                 }
-            }
-            .padding(8)
-            .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
-            .padding(.horizontal, 12).padding(.vertical, 8)
-
-            List(selection: visibleSelection) {
-                if term.isEmpty {
-                    ForEach(SidebarSection.allCases) { section in
-                        if section != .main { sectionHeader(section) }
-                        if !collapsedSections.contains(section) {
-                            ForEach(section.items) { item in sidebarRow(item) }
+                .task {
+                    await Task.yield()
+                    guard !Task.isCancelled, !editing, focusedRow == nil else { return }
+                    let rows = keyboardRows
+                    focusedRow = current.flatMap { rows.contains($0) ? $0 : nil } ?? rows.first
+                }
+                .onChange(of: focusedRow) { _, page in
+                    if let page { proxy.scrollTo(page) }
+                }
+                .onChange(of: selection) { _, selected in
+                    guard !editing, selected != .settings, let page = current,
+                          let group = layout.group(of: page), !layout.hidden.contains(page) else { return }
+                    if layout.folded.contains(group) {
+                        layout.toggleFold(group)
+                        DispatchQueue.main.async {
+                            if current == page { proxy.scrollTo(page) }
                         }
-                    }
-                } else {
-                    ForEach(matches) { item in sidebarRow(item) }
-                    if matches.isEmpty {
-                        Text(L10n.tr("没有匹配的工具", "No matching tools", "Нет совпадений"))
-                            .foregroundStyle(.secondary).selectionDisabled()
+                    } else {
+                        proxy.scrollTo(page)
                     }
                 }
+                .onChange(of: editing) { _, value in
+                    if value, let first = layout.groups.first { proxy.scrollTo(first, anchor: .top) }
+                    else if let page = current { proxy.scrollTo(page) }
+                }
             }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-
             Divider().opacity(0.4)
-
             settingsFooter
         }
         .background {
-            Color(light: Color(red: 0.915, green: 0.94, blue: 0.975),
-                  dark: Color(red: 0.098, green: 0.12, blue: 0.185))
+            Color.managerPanel
                 .ignoresSafeArea()
         }
-        .frame(
-            minWidth: AppLanguage.current.resolved == .de ? 250 : 210,
-            idealWidth: AppLanguage.current.resolved == .de ? 260 : 225
-        )
+        .frame(minWidth: AppLanguage.current.resolved == .de ? 250 : 216,
+               idealWidth: AppLanguage.current.resolved == .de ? 260 : 226)
     }
 
-    /// A collapsible section header: always-visible leading chevron + title;
-    /// the whole row folds/unfolds the section on tap. Not selectable (it isn't
-    /// a module), so clicking it never changes the detail pane.
-    private func sectionHeader(_ section: SidebarSection) -> some View {
-        let isCollapsed = collapsedSections.contains(section)
-        return HStack(spacing: 6) {
-            Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.secondary)
-                .frame(width: 14)
-            Text(section.title.uppercased())
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-            Spacer()
+    @ViewBuilder private var toolbar: some View {
+        if editing {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Button(L10n.tr("恢复默认", "Reset layout")) { layout = SidebarLayout() }
+                        .buttonStyle(.link).disabled(layout == SidebarLayout())
+                    Spacer()
+                    Button(L10n.tr("完成", "Done")) { editing = false }
+                        .buttonStyle(ToolActionStyle(.primary, compact: true))
+                }
+                Text(L10n.tr("拖动工具或分组排序，点眼睛切换显示。隐藏后仍可搜索。", "Drag tools or groups to reorder. Hidden pages remain searchable."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            Divider()
+        } else {
+            HStack(spacing: 6) {
+                Button { state.findingTool = true } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "magnifyingglass").fontWeight(.medium)
+                        Text(L10n.tr("搜索工具", "Find tools", "Найти")).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if let shortcut = ShortcutCenter.shared.active(.toolFinder) {
+                            Text(shortcut.display).font(.caption.monospaced())
+                                .padding(.horizontal, 4).padding(.vertical, 2)
+                                .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 4))
+                        }
+                    }
+                    .padding(.horizontal, 9).frame(height: 33)
+                    .foregroundStyle(Color.managerMuted)
+                    .background(Color.managerPanel.opacity(0.84), in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(DesktopShortcut.toolFinder.title)
+                .help(DesktopShortcut.toolFinder.title)
+                Button { editing = true } label: {
+                    Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .medium))
+                        .frame(width: 30, height: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(ToolIconStyle())
+                .help(editTitle).accessibilityLabel(editTitle)
+            }
+            .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 8)
         }
-        .padding(.top, 6)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(.easeInOut(duration: 0.18)) {
-                if isCollapsed { collapsedSections.remove(section) }
-                else { collapsedSections.insert(section) }
+    }
+
+    private var editTitle: String { L10n.tr("编辑侧栏", "Edit Sidebar") }
+
+    private func open(_ item: SidebarItem) {
+        focusedRow = nil
+        if item.opensInOwnWindow {
+            state.toolDrawerPresented = false
+            ManagerStatus.shared.open(item)
+        } else {
+            selection = item
+        }
+    }
+
+    private var keyboardRows: [SidebarItem] {
+        if editing { return layout.groups.flatMap { layout.all(in: $0) } }
+        return layout.groups.filter { !layout.folded.contains($0) }.flatMap { layout.visible(in: $0) }
+    }
+
+    private func step(from page: SidebarItem, by step: Int) -> KeyPress.Result {
+        let rows = keyboardRows
+        guard let index = rows.firstIndex(of: page) else { return .ignored }
+        // Browsing should neither dismiss the drawer nor launch a module.
+        if rows.indices.contains(index + step) { focusedRow = rows[index + step] }
+        return .handled
+    }
+
+    private func activate(_ page: SidebarItem) {
+        if editing { layout.toggleVisibility(page) }
+        else { open(page) }
+    }
+
+    @ViewBuilder private func section(_ group: GroupID) -> some View {
+        let items = editing ? layout.all(in: group) : layout.visible(in: group)
+        if !items.isEmpty || editing {
+            if editing || group != .top || layout.groups.first != .top || layout.folded.contains(group) {
+                header(group)
+            }
+            if editing || !layout.folded.contains(group) {
+                ForEach(items) { page in
+                    row(page)
+                        .id(page)
+                        .draggable(SidebarDrag(scope: scope, page: page.deepLinkID)) {
+                            Label(page.sidebarTitle, systemImage: page.icon).padding(8).background(.regularMaterial)
+                        }
+                        .dropDestination(for: SidebarDrag.self) { values, point in
+                            dropPage = nil
+                            guard values.count == 1, let value = values.first, value.scope == scope else { return false }
+                            if let id = value.group, let source = GroupID(rawValue: id), source != group {
+                                layout.moveGroup(source, to: group)
+                                return true
+                            }
+                            guard let id = value.page, let source = SidebarItem(deepLinkID: id), source != page,
+                                  source != .settings else { return false }
+                            // Dropping onto an adjacent row should always swap the two.
+                            let after: Bool
+                            if let start = items.firstIndex(of: source), let end = items.firstIndex(of: page) {
+                                after = start < end
+                            } else {
+                                after = point.y >= (editing ? 16 : 14.5)
+                            }
+                            layout.move(source, to: group, relativeTo: page, after: after)
+                            return true
+                        } isTargeted: { active in
+                            if active { dropPage = page }
+                            else if dropPage == page { dropPage = nil }
+                        }
+                }
             }
         }
-        .selectionDisabled()
-        .listRowSeparator(.hidden)
+    }
+
+    private func header(_ group: GroupID) -> some View {
+        let folded = layout.folded.contains(group)
+        return Button { if !editing { layout.toggleFold(group) } } label: {
+            HStack(spacing: 6) {
+                Text(group.title).tracking(0.6)
+                Spacer(minLength: 0)
+                Image(systemName: editing ? "line.3.horizontal" : (folded ? "chevron.right" : "chevron.down"))
+                    .font(.system(size: 10, weight: .semibold)).frame(width: 14)
+                if editing || folded { Text(layout.visible(in: group).count, format: .number).monospacedDigit() }
+            }
+            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.managerMuted)
+            .padding(.horizontal, 8).frame(height: 25)
+            .background(Color.managerAccent.opacity(dropGroup == group ? 0.20 : 0), in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .draggable(SidebarDrag(scope: scope, group: group.rawValue)) { Text(group.title).padding(8) }
+        .dropDestination(for: SidebarDrag.self) { values, _ in
+            dropGroup = nil
+            guard values.count == 1, let drag = values.first, drag.scope == scope else { return false }
+            if let id = drag.page, let page = SidebarItem(deepLinkID: id), page != .settings {
+                layout.move(page, to: group)
+            } else if let id = drag.group, let other = GroupID(rawValue: id), other != group {
+                layout.moveGroup(other, to: group)
+            } else { return false }
+            return true
+        } isTargeted: { active in
+            if active { dropGroup = group }
+            else if dropGroup == group { dropGroup = nil }
+        }
+        .padding(.top, editing ? 6 : 3)
     }
 
     private func setAppearance(_ mode: AppearanceMode) {
@@ -162,14 +270,14 @@ public struct SidebarView: View {
         let target: AppearanceMode = colorScheme == .dark ? .light : .dark
         let hint = L10n.tr("切换至" + target.label + "，右键选择跟随系统", "Switch to " + target.label + ". Right-click for System.")
         return HStack(spacing: 4) {
-            Button { selection = .settings } label: {
+            Button { editing = false; open(.settings) } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "gearshape")
-                        .foregroundStyle(selection == .settings ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(selection == .settings ? Color.managerAccent : Color.secondary)
                     Text(L10n.tr("设置", "Settings", "Настройки")).font(.system(size: 13, weight: .medium))
                     Spacer(minLength: 0)
                     Text("v\(SelfUpdateController.shared.installedVersion)")
-                        .font(.system(size: 10, design: .monospaced))
+                        .font(.system(size: 11)).monospacedDigit()
                         .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .padding(.horizontal, 9).frame(height: 33)
@@ -180,7 +288,7 @@ public struct SidebarView: View {
             Button { setAppearance(target) } label: {
                 Image(systemName: target == .light ? "sun.max.fill" : "moon.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(target == .light ? Color.orange : Color.indigo)
+                    .foregroundStyle(target == .light ? Color.orange : Color.managerAccent)
                     .frame(width: 30, height: 30)
                     .background(.primary.opacity(0.065), in: Circle())
                     .contentShape(Rectangle())
@@ -200,54 +308,120 @@ public struct SidebarView: View {
         .padding(.vertical, 6)
     }
 
-    @ViewBuilder
-    private func sidebarRow(_ item: SidebarItem) -> some View {
-        if item == .fileBrowser {
-            Button { ManagerStatus.shared.open(item) } label: {
-                rowLabel(item)
+    private func row(_ page: SidebarItem) -> some View {
+        let hidden = layout.hidden.contains(page)
+        let selected = !editing && current == page
+        let subpage = page != page.sidebarParent
+        let title = page.sidebarTitle
+        let visibility = hidden ? L10n.tr("在侧栏显示", "Show in Sidebar") : L10n.tr("从侧栏隐藏", "Hide from Sidebar")
+        return HStack(spacing: 1) {
+            Button { activate(page) } label: {
+                HStack(spacing: 7) {
+                    if editing {
+                        Image(systemName: "line.3.horizontal").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Image(systemName: page.toolSymbol)
+                        .symbolRenderingMode(.monochrome)
+                        .font(.system(size: editing && subpage ? 12 : 14, weight: .medium))
+                        .foregroundStyle(selected ? Color.managerAccent : page.toolTint)
+                        .frame(width: 21, height: 22)
+                        .accessibilityHidden(true)
+                    Text(title).font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Color.managerAccent : .primary)
+                        .lineLimit(1).truncationMode(.tail)
+                    if page.opensInOwnWindow {
+                        Image(systemName: "arrow.up.right.square").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if editing {
+                        Image(systemName: hidden ? "eye.slash" : "eye.fill")
+                            .foregroundStyle(hidden ? Color.secondary : .managerAccent).frame(width: 19)
+                    } else if hovered == page && HomeTools.items(homeTools).contains(page) {
+                        Image(systemName: "pin.fill").font(.caption2).foregroundStyle(selected ? .managerAccent : Color.secondary)
+                    }
+                }
+                .opacity(editing && hidden ? 0.58 : 1)
+                .frame(maxWidth: .infinity, minHeight: editing ? 32 : 34, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .selectionDisabled()
-            .help(L10n.tr("在独立窗口打开访达增强", "Open File Browser in its own window"))
-        } else {
-            rowLabel(item).tag(item)
-        }
-    }
-
-    private func rowLabel(_ item: SidebarItem) -> some View {
-        Label {
-            HStack(spacing: 5) {
-                Text(item.title)
-                    .fontWeight(item == .smartScan ? .semibold : .regular)
-                if item == .fileBrowser {
-                    Image(systemName: "arrow.up.right.square").font(.caption).foregroundStyle(.secondary)
-                }
+            .focusable()
+            .focused($focusedRow, equals: page)
+            .onKeyPress(keys: [.return, .space], phases: .down) { key in
+                guard key.modifiers.isEmpty else { return .ignored }
+                activate(page)
+                return .handled
             }
-        } icon: {
-            ToolGlyph(item: item, size: 21)
+            .onKeyPress(.upArrow) { step(from: page, by: -1) }
+            .onKeyPress(.downArrow) { step(from: page, by: 1) }
+            .accessibilityLabel(editing ? "\(visibility) \(title)" : title)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .help(editing ? visibility + " · " + title : page.launchHelp)
+            if !editing && !subpage && page.sidebarPages.count > 1 {
+                Menu { pageLinks(page) } label: {
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(selected ? Color.managerAccent : page.toolTint)
+                        .frame(width: 20, height: 24).contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel(L10n.tr("切换子页", "Switch page") + " · " + page.sidebarTitle)
+            }
         }
-        .padding(.vertical, 3)
-        .help(item.title)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(item.title)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.trailing, 14)
-        .overlay(alignment: .trailing) {
-            if HomeTools.items(homeTools).contains(item) {
-                Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary).allowsHitTesting(false)
+        .padding(.horizontal, 8)
+        .background(RoundedRectangle(cornerRadius: 8)
+            .fill(selected ? Color.managerAccent.opacity(0.13)
+                  : Color.primary.opacity(hovered == page ? 0.055 : 0)))
+        .overlay {
+            if dropPage == page || focusedRow == page {
+                RoundedRectangle(cornerRadius: 8).strokeBorder(Color.managerAccent, lineWidth: 1.5)
+                    .allowsHitTesting(false)
             }
         }
         .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { hovered = page }
+            else if hovered == page { hovered = nil }
+        }
         .contextMenu {
-            Button(MenuQuickTools.items(menuTools).contains(item)
-                   ? L10n.tr("从 M 面板移除", "Remove from M panel")
-                   : L10n.tr("添加到 M 面板", "Add to M panel")) {
-                menuTools = MenuQuickTools.toggling(item, in: menuTools)
-            }
-            if item != .smartScan {
-                Button(HomeTools.toggleTitle(item, homeTools)) {
-                    HomeTools.toggle(item, in: &homeTools)
+            if !editing {
+                if page.sidebarPages.count > 1 { pageLinks(page); Divider() }
+                Button(MenuQuickTools.items(menuTools).contains(page)
+                       ? L10n.tr("从 M 面板移除", "Remove from M panel")
+                       : L10n.tr("添加到 M 面板", "Add to M panel")) {
+                    menuTools = MenuQuickTools.toggling(page, in: menuTools)
                 }
+                if page != .smartScan {
+                    Button(HomeTools.toggleTitle(page, homeTools)) { HomeTools.toggle(page, in: &homeTools) }
+                }
+                Divider()
+            }
+            Button(visibility) { layout.toggleVisibility(page) }
+            Menu(L10n.tr("移至分组", "Move to group")) {
+                ForEach(layout.groups) { group in
+                    Button(group.title) {
+                        layout.move(page, to: group)
+                    }
+                }
+            }
+            if let group = layout.group(of: page) {
+                let rows = editing ? layout.all(in: group) : layout.visible(in: group)
+                if let index = rows.firstIndex(of: page) {
+                    if index > 0 {
+                        Button(L10n.tr("上移", "Move up")) { layout.move(page, to: group, relativeTo: rows[index - 1]) }
+                    }
+                    if index + 1 < rows.count {
+                        Button(L10n.tr("下移", "Move down")) { layout.move(page, to: group, relativeTo: rows[index + 1], after: true) }
+                    }
+                }
+            }
+            if !editing { Button(editTitle) { editing = true } }
+        }
+    }
+
+    private func pageLinks(_ page: SidebarItem) -> some View {
+        ForEach(page.sidebarPages) { item in
+            Button { open(item) } label: {
+                Label(item.title, systemImage: item == selection ? "checkmark" : item.icon)
             }
         }
     }

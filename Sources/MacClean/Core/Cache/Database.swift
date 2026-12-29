@@ -1,27 +1,53 @@
 import Foundation
 import GRDB
 import MacCleanKit
+import os
 
 public final class AppDatabase: Sendable {
-    private let dbPool: DatabasePool
+    public static let shared = AppDatabase()
 
-    public static let shared: AppDatabase = {
-        let dbDir = MCConstants.userAppSupport.appending(path: "MacManager")
-        let dbPath = dbDir.appending(path: "cache.sqlite")
+    /// Publish a connection only after the schema is usable. A failed open or
+    /// migration leaves the next operation free to retry the same file.
+    private enum Connection {
+        case pending(DatabasePool?)
+        case ready(DatabasePool)
+    }
+    private let connection: OSAllocatedUnfairLock<Connection>
 
-        try? FileManager.default.createDirectory(at: dbDir, withIntermediateDirectories: true)
-
-        let dbPool = try! DatabasePool(path: dbPath.path(percentEncoded: false))
-        let db = AppDatabase(dbPool: dbPool)
-        try! db.migrate()
-        return db
-    }()
-
-    init(dbPool: DatabasePool) {
-        self.dbPool = dbPool
+    private init() {
+        connection = OSAllocatedUnfairLock(initialState: .pending(nil))
     }
 
-    func migrate() throws {
+    init(dbPool: DatabasePool) {
+        connection = OSAllocatedUnfairLock(initialState: .pending(dbPool))
+    }
+
+    private static func openCache() throws -> DatabasePool {
+        let folder = MCConstants.userAppSupport.appending(path: "MacManager", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "cache.sqlite", directoryHint: .notDirectory)
+        return try DatabasePool(path: file.path(percentEncoded: false))
+    }
+
+    private func pool() throws -> DatabasePool {
+        try connection.withLock { current in
+            switch current {
+            case .ready(let pool):
+                return pool
+            case .pending(let injected):
+                let pool = try injected ?? Self.openCache()
+                try Self.installSchema(in: pool)
+                current = .ready(pool)
+                return pool
+            }
+        }
+    }
+
+    func migrate() throws { _ = try pool() }
+
+    // Keep the original migration identifier and column defaults intact for
+    // users who already have a v1 database.
+    private static func installSchema(in dbPool: DatabasePool) throws {
         var migrator = DatabaseMigrator()
 
         migrator.registerMigration("v1_create_tables") { db in
@@ -78,131 +104,151 @@ public final class AppDatabase: Sendable {
         try migrator.migrate(dbPool)
     }
 
-    // MARK: - Scan Operations
-
     public func createScan(rootPath: String, moduleID: String) throws -> Int64 {
-        try dbPool.write { db in
-            try db.execute(
-                sql: "INSERT INTO scans (rootPath, moduleID, startedAt) VALUES (?, ?, ?)",
+        try pool().write { database in
+            try database.execute(
+                sql: "INSERT INTO scans(rootPath, moduleID, startedAt) VALUES (?, ?, ?)",
                 arguments: [rootPath, moduleID, Date()]
             )
-            return db.lastInsertedRowID
+            return database.lastInsertedRowID
         }
     }
 
     public func completeScan(id: Int64, totalSize: UInt64, fileCount: Int, fsEventID: UInt64) throws {
-        try dbPool.write { db in
-            try db.execute(
-                sql: "UPDATE scans SET completedAt = ?, totalSize = ?, fileCount = ?, fsEventID = ? WHERE id = ?",
-                arguments: [Date(), Int64(totalSize), fileCount, Int64(fsEventID), id]
+        let size = try Self.checkedSize(totalSize)
+        try pool().write { database in
+            try database.execute(
+                sql: """
+                    UPDATE scans SET totalSize = ?, fileCount = ?, fsEventID = ?, completedAt = ?
+                    WHERE id = ?
+                    """,
+                arguments: [size, fileCount, Int64(bitPattern: fsEventID), Date(), id]
             )
         }
     }
 
     public func lastScan(moduleID: String) throws -> (id: Int64, fsEventID: UInt64)? {
-        try dbPool.read { db in
-            let row = try Row.fetchOne(
-                db,
-                sql: "SELECT id, fsEventID FROM scans WHERE moduleID = ? AND completedAt IS NOT NULL ORDER BY completedAt DESC LIMIT 1",
-                arguments: [moduleID]
-            )
-            guard let row else { return nil }
-            return (row["id"], UInt64(row["fsEventID"] as Int64))
-        }
-    }
-
-    // MARK: - File Cache Operations
-
-    public func cacheFiles(_ files: [CachedFileRecord], scanID: Int64) throws {
-        try dbPool.write { db in
-            for file in files {
-                try db.execute(
-                    sql: """
-                        INSERT INTO cachedFiles (scanID, path, name, parentPath, size, allocatedSize,
-                            modificationDate, isDirectory, contentType, category, partialHash, fullHash, inode, deviceID)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                    arguments: [
-                        scanID, file.path, file.name, file.parentPath,
-                        Int64(file.size), Int64(file.allocatedSize),
-                        file.modificationDate, file.isDirectory,
-                        file.contentType, file.category,
-                        file.partialHash, file.fullHash,
-                        Int64(file.inode), Int64(file.deviceID),
-                    ]
-                )
-            }
-        }
-    }
-
-    public func getCachedFiles(scanID: Int64) throws -> [CachedFileRecord] {
-        try dbPool.read { db in
-            let rows = try Row.fetchAll(
-                db,
-                sql: "SELECT * FROM cachedFiles WHERE scanID = ?",
-                arguments: [scanID]
-            )
-            return rows.map { CachedFileRecord(row: $0) }
-        }
-    }
-
-    public func getCachedFilesByCategory(scanID: Int64, category: String) throws -> [CachedFileRecord] {
-        try dbPool.read { db in
-            let rows = try Row.fetchAll(
-                db,
-                sql: "SELECT * FROM cachedFiles WHERE scanID = ? AND category = ? ORDER BY size DESC",
-                arguments: [scanID, category]
-            )
-            return rows.map { CachedFileRecord(row: $0) }
-        }
-    }
-
-    public func invalidatePaths(_ paths: [String], scanID: Int64) throws {
-        try dbPool.write { db in
-            for path in paths {
-                try db.execute(
-                    sql: "DELETE FROM cachedFiles WHERE scanID = ? AND (path = ? OR path LIKE ?)",
-                    arguments: [scanID, path, path + "/%"]
-                )
-            }
-        }
-    }
-
-    // MARK: - App Cache Operations
-
-    public func cacheApp(_ app: AppInfo) throws {
-        try dbPool.write { db in
-            try db.execute(
-                sql: """
-                    INSERT OR REPLACE INTO installedApps
-                    (bundleIdentifier, name, path, version, size, lastOpened, isAppleApp, lastScanned)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                arguments: [
-                    app.bundleIdentifier, app.name,
-                    app.path.path(percentEncoded: false),
-                    app.version, Int64(app.size),
-                    app.lastOpened, app.isAppleApp, Date(),
-                ]
-            )
+        try pool().read { database in
+            let sql = """
+                SELECT id, COALESCE(fsEventID, 0) AS event
+                FROM scans WHERE moduleID = ? AND completedAt IS NOT NULL
+                ORDER BY completedAt DESC, id DESC LIMIT 1
+                """
+            guard let row = try Row.fetchOne(database, sql: sql, arguments: [moduleID]) else { return nil }
+            let id = try row.decode(Int64.self, forColumn: "id")
+            return (id, UInt64(bitPattern: try row.decode(Int64.self, forColumn: "event")))
         }
     }
 
     public func clearOldScans(keepLast: Int = 3) throws {
-        try dbPool.write { db in
-            try db.execute(
+        guard keepLast >= 0 else { return }
+        try pool().write { database in
+            try database.execute(
                 sql: """
-                    DELETE FROM scans WHERE id NOT IN (
-                        SELECT id FROM scans ORDER BY startedAt DESC LIMIT ?
+                    DELETE FROM scans WHERE id IN (
+                        SELECT id FROM scans ORDER BY startedAt DESC, id DESC LIMIT -1 OFFSET ?
                     )
                     """,
                 arguments: [keepLast]
             )
         }
     }
-}
 
-// MARK: - Cached File Record
+    private enum CacheError: Error { case sizeOutOfRange }
+
+    private static func checkedSize(_ bytes: UInt64) throws -> Int64 {
+        guard let exact = Int64(exactly: bytes) else { throw CacheError.sizeOutOfRange }
+        return exact
+    }
+
+    public func cacheFiles(_ files: [CachedFileRecord], scanID: Int64) throws {
+        guard !files.isEmpty else { return }
+        try pool().write { database in
+            let insert = try database.makeStatement(sql: """
+                INSERT INTO cachedFiles (
+                    scanID, path, name, parentPath, size, allocatedSize, modificationDate, isDirectory,
+                    contentType, category, partialHash, fullHash, inode, deviceID
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """)
+            for file in files {
+                try insert.execute(arguments: [
+                    scanID, file.path, file.name, file.parentPath,
+                    Self.checkedSize(file.size), Self.checkedSize(file.allocatedSize),
+                    file.modificationDate, file.isDirectory, file.contentType, file.category,
+                    file.partialHash, file.fullHash, Int64(bitPattern: file.inode), file.deviceID
+                ])
+            }
+        }
+    }
+
+    public func getCachedFiles(scanID: Int64) throws -> [CachedFileRecord] {
+        try files(for: scanID, category: nil)
+    }
+
+    public func getCachedFilesByCategory(scanID: Int64, category: String) throws -> [CachedFileRecord] {
+        try files(for: scanID, category: category)
+    }
+
+    private func files(for scanID: Int64, category: String?) throws -> [CachedFileRecord] {
+        try pool().read { database in
+            var query = "SELECT * FROM cachedFiles WHERE scanID = ?"
+            var arguments: StatementArguments = [scanID]
+            if let category {
+                query += " AND category = ? ORDER BY size DESC, id"
+                arguments += [category]
+            } else {
+                query += " ORDER BY id"
+            }
+            let cursor = try Row.fetchCursor(database, sql: query, arguments: arguments)
+            var records: [CachedFileRecord] = []
+            while let row = try cursor.next() {
+                records.append(try CachedFileRecord(row: row))
+            }
+            return records
+        }
+    }
+
+    public func invalidatePaths(_ paths: [String], scanID: Int64) throws {
+        var roots = Set<String>()
+        for var path in paths where !path.isEmpty {
+            while path != "/" && path.hasSuffix("/") { path.removeLast() }
+            roots.insert(path)
+        }
+        guard !roots.isEmpty else { return }
+        try pool().write { database in
+            // Compare an exact path or a literal directory prefix. A user's
+            // '%' and '_' characters must never behave as SQL wildcards.
+            let remove = try database.makeStatement(sql: """
+                DELETE FROM cachedFiles WHERE scanID = ? AND (path = ? OR instr(path, ?) = 1)
+                """)
+            for root in roots {
+                let prefix = root == "/" ? root : root + "/"
+                try remove.execute(arguments: [scanID, root, prefix])
+            }
+        }
+    }
+
+    public func cacheApp(_ app: AppInfo) throws {
+        let bytes = try Self.checkedSize(app.size)
+        try pool().write { database in
+            try database.execute(
+                sql: """
+                    INSERT INTO installedApps (
+                        bundleIdentifier, name, path, version, size, lastOpened, isAppleApp, lastScanned
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(bundleIdentifier) DO UPDATE SET
+                        name = excluded.name, path = excluded.path, version = excluded.version,
+                        size = excluded.size, lastOpened = excluded.lastOpened,
+                        isAppleApp = excluded.isAppleApp, lastScanned = excluded.lastScanned
+                    """,
+                arguments: [
+                    app.bundleIdentifier, app.name, app.path.path(percentEncoded: false),
+                    app.version, bytes, app.lastOpened, app.isAppleApp, Date()
+                ]
+            )
+        }
+    }
+}
 
 public struct CachedFileRecord: Sendable {
     public let path: String
@@ -242,32 +288,24 @@ public struct CachedFileRecord: Sendable {
         self.deviceID = deviceID
     }
 
-    init(row: Row) {
-        self.path = row["path"]
-        self.name = row["name"]
-        self.parentPath = row["parentPath"]
-        self.size = UInt64(row["size"] as Int64)
-        self.allocatedSize = UInt64(row["allocatedSize"] as Int64)
-        self.modificationDate = row["modificationDate"]
-        self.isDirectory = row["isDirectory"]
-        self.contentType = row["contentType"]
-        self.category = row["category"]
-        self.partialHash = row["partialHash"]
-        self.fullHash = row["fullHash"]
-        self.inode = UInt64(row["inode"] as Int64)
-        self.deviceID = Int32(row["deviceID"] as Int64)
+    init(row: Row) throws {
+        path = try row.decode(forColumn: "path")
+        name = try row.decode(forColumn: "name")
+        parentPath = try row.decode(forColumn: "parentPath")
+        size = try row.decode(forColumn: "size")
+        allocatedSize = try row.decode(forColumn: "allocatedSize")
+        modificationDate = try row.decode(forColumn: "modificationDate")
+        isDirectory = try row.decode(forColumn: "isDirectory")
+        contentType = try row.decode(forColumn: "contentType")
+        category = try row.decode(forColumn: "category")
+        partialHash = try row.decode(forColumn: "partialHash")
+        fullHash = try row.decode(forColumn: "fullHash")
+        inode = UInt64(bitPattern: try row.decode(Int64?.self, forColumn: "inode") ?? 0)
+        deviceID = try row.decode(Int32?.self, forColumn: "deviceID") ?? 0
     }
 
     public func toFileItem() -> FileItem {
-        FileItem(
-            url: URL(filePath: path),
-            name: name,
-            size: size,
-            allocatedSize: allocatedSize,
-            isDirectory: isDirectory,
-            modificationDate: modificationDate,
-            inode: inode,
-            deviceID: deviceID
-        )
+        FileItem(url: URL(filePath: path), name: name, size: size, allocatedSize: allocatedSize,
+                 isDirectory: isDirectory, modificationDate: modificationDate, inode: inode, deviceID: deviceID)
     }
 }

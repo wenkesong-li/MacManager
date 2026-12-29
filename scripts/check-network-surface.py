@@ -35,9 +35,43 @@ APP_URLS = {
     "https://github.com/",
     # These are user-initiated browser links, not background fetches.
     "https://auth.abuse.ch/",
+    # Installation help shown for unavailable deployment tools.
+    "https://brew.sh/", "https://docs.docker.com/desktop/setup/install/mac-install/",
     "https://github.com/wenkesong-li/MacManager", "https://github.com/wenkesong-li/MacManager/releases",
     "https://github.com/wenkesong-li/MacManager#readme",
     "https://github.com/wenkesong-li/MacManager/blob/main/LICENSE",
+    # User-opened MySQL manual. Nacos checks the local console's process before each request.
+    "https://dev.mysql.com/doc/refman/8.4/en/set-password.html",
+    "http://127.0.0.1:",
+    # Exact literal from the parser for MinIO's MINIO_BROWSER_REDIRECT_URL.
+    r"http://127\.0\.0\.1:([0-9]+)/?\1\s*$",
+    # Read-only release catalogs requested by the All Versions panel.
+    "https://api.adoptium.net/v3/info/release_versions?release_type=ga&page_size=50&page=",
+    "https://archive.apache.org/dist/maven/maven-3/",
+    "https://dev.mysql.com/downloads/mysql/",
+    "https://download.redis.io/releases/",
+    "https://downloads.mysql.com/archives/community/",
+    "https://go.dev/dl/",
+    "https://go.dev/dl/?mode=json&include=all",
+    "https://go.dev/doc/devel/release",
+    "https://gradle.org/releases/",
+    "https://jdk.java.net/archive/",
+    "https://maven.apache.org/docs/history.html",
+    "https://mise-java.jdx.dev/jvm/ga/macosx/aarch64.json",
+    "https://mise-java.jdx.dev/jvm/ga/macosx/x86_64.json",
+    "https://mise-versions.jdx.dev/",
+    "https://nodejs.org/dist/",
+    "https://nodejs.org/dist/index.json",
+    "https://services.gradle.org/versions/all",
+    "https://www.oracle.com/java/technologies/javase/javase7-archive-downloads.html",
+    "https://www.oracle.com/java/technologies/javase/javase8-archive-downloads.html",
+    "https://www.oracle.com/java/technologies/javase/javase8u211-later-archive-downloads.html",
+    "https://www.oracle.com/java/technologies/javase/jdk11-archive-downloads.html",
+    "https://www.php.net/releases/",
+    "https://www.postgresql.org/ftp/source/",
+    "https://www.python.org/api/v2/downloads/release/?is_published=true&pre_release=false",
+    "https://www.python.org/doc/versions/",
+    "https://www.ruby-lang.org/en/downloads/releases/",
     # Local browser/settings routes and the menu helper's own deep link.
     "arc://extensions", "brave://extensions", "edge://extensions",
     "macappstore://showUpdatesPage", "macmanager://module/",
@@ -194,7 +228,7 @@ def main():
         except (ValueError, subprocess.CalledProcessError) as error:
             raise ValueError(f"{path}: {error}") from error
     print(f"Network-surface check passed: {len(binaries)} Mach-O files; all five Sparkle components checked.")
-    print("Dynamic destinations: configured signed appcast/notes/archives, user-requested other-app feeds, App Store lookup, Homebrew casks, public GitHub skill files and loopback readiness probes for managed MinIO and Nacos.")
+    print("Dynamic destinations: configured signed appcast/notes/archives, user-requested other-app feeds, App Store lookup, Homebrew casks, public GitHub skill files release catalogs, package indexes and loopback readiness probes for managed MinIO and Nacos.")
     print("macOS certificate-revocation checks contact Apple through system trust services.")
 
 

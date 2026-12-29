@@ -17,7 +17,7 @@ export function softwareApplication(description: string, inLanguage = 'en') {
     installUrl: absolute('/download/'),
     url: absolute('/'),
     image: new URL(preview.src, import.meta.env.SITE).href,
-    license: 'https://opensource.org/license/bsd-3-clause',
+    license: `${REPO_URL}/blob/main/LICENSE`,
     isAccessibleForFree: true,
     codeRepository: REPO_URL,
     inLanguage,

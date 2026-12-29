@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeTrashNotice: View {
     @Environment(AppState.self) private var state
+    @AppStorage(ManagerTheme.key) private var theme: ManagerTheme = .polar
     private let trash = LocalTrashStatus.shared
     let refresh: Int
 
@@ -18,8 +19,9 @@ struct HomeTrashNotice: View {
                     PermissionManager.shared.openFullDiskAccessSettings()
                 }
             case let .items(count, bytes, partial):
-                notice(L10n.tr("废纸篓里有 \(count) 项", "\(count) items in Trash"),
-                       sizeText(bytes, partial: partial), L10n.tr("查看", "Review"), canEmpty: true) {
+                notice(L10n.tr("废纸篓", "Trash"),
+                       L10n.tr("\(count) 项", "\(count) items") + " · " + sizeText(bytes, partial: partial),
+                       L10n.tr("查看项目", "Review"), canEmpty: true) {
                     state.reviewTrashRequested = true
                     state.selectedSidebarItem = .trashBins
                 }
@@ -36,37 +38,46 @@ struct HomeTrashNotice: View {
         let size = FileSizeFormatter.format(bytes)
         return partial
             ? L10n.tr("已统计 \(size)，部分项目未计入。", "\(size) counted so far. Some items were skipped.")
-            : L10n.tr("本机约占用 \(size)，清空后无法恢复。", "About \(size) on this Mac. Emptying is permanent.")
+            : L10n.tr("共 \(size)", "\(size) total")
     }
 
     private func notice(_ title: String, _ detail: String, _ action: String,
                         canEmpty: Bool = false, perform: @escaping () -> Void) -> some View {
-        HStack(spacing: 13) {
-            Image(systemName: "trash.fill")
-                .font(.system(size: 18, weight: .medium)).foregroundStyle(.orange)
-                .frame(width: 36, height: 36)
-                .background(.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 11))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
-                Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 11) {
+            Image(systemName: "trash")
+                .font(.system(size: 15, weight: .medium)).foregroundStyle(theme.muted)
+                .accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { noticeText(title, detail) }.fixedSize()
+                VStack(alignment: .leading, spacing: 3) { noticeText(title, detail) }
             }
-            Spacer()
-            Button(action, action: perform).buttonStyle(ToolActionStyle(.secondary)).fixedSize()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Button(action, action: perform)
+                .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(theme.accent).fixedSize()
             if canEmpty {
                 Button {
                     QuickEmptyTrash.shared.request(state)
                 } label: {
-                    Label(trash.busy ? L10n.tr("处理中…", "Working…") : L10n.tr("一键清空", "Empty Trash"),
-                          systemImage: "trash")
+                    HStack(spacing: 6) {
+                        if trash.busy { ProgressView().controlSize(.small) }
+                        Text(trash.busy ? L10n.tr("处理中…", "Working…") : L10n.tr("一键清空", "Empty Trash"))
+                    }
                 }
-                .buttonStyle(ToolActionStyle(.destructive))
+                .buttonStyle(ToolActionStyle(.destructive, compact: true))
                 .fixedSize()
+                .help(L10n.tr("清空前将再次确认，清空后无法恢复。", "Confirm before permanently emptying the Trash."))
                 .disabled(trash.busy)
             }
         }
-        .padding(.horizontal, 17).padding(.vertical, 13)
-        .background(.orange.opacity(0.065), in: RoundedRectangle(cornerRadius: 17))
-        .toolSurface()
+        .padding(.horizontal, 17).padding(.vertical, 10)
+        .background { if theme != .dawn { Color.clear.toolSurface() } }
         .padding(.top, 14)
+    }
+
+    @ViewBuilder private func noticeText(_ title: String, _ detail: String) -> some View {
+        Text(title).font(.system(size: 13, weight: .semibold))
+        Text(detail).font(.system(size: 12.5)).foregroundStyle(theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

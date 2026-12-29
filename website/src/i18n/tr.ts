@@ -36,6 +36,7 @@ export const tr: HomeStrings = {
       'environment': { name: "Ortam denetimi", summary: "Oturum açarken hizmet ve uygulamaları başlatın." },
       'skills': { name: "Beceriler", summary: "Güncellemeleri denetleyin ve GitHub’dan beceri yükleyin." },
       'builds': { name: "Yapay zekâ önbelleği ve derlemeler", summary: "Eski paketleri inceleyin, son sürümü koruyun." },
+      'viewer': { name: "Görüntüleyici", summary: "Görüntüleri kırpın, işaretleyin ve metinleri çıkarın. Çeviri için macOS 15 veya üzeri gerekir." },
       'capture': { name: "Ekran görüntüsü", summary: "Bir alanı işaretleyin, metni alın veya ekranı kaydedin." },
       'awake': { name: "Uyanık tut", summary: "Kahve fincanından süreyi seçin." },
       'menu': { name: "Menü çubuğu ve Dock", summary: "Göstergeleri seçin ve kestirmeleri sıralayın." },

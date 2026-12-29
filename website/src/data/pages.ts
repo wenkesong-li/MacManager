@@ -88,8 +88,8 @@ export const FEATURE_PAGES: FeaturePage[] = [
       {
         heading: 'Run local services',
         body: [
-          'Open Developer → Environment Control. Check the version and path before starting a service. You can stop or restart instances launched here. If another app started the same service, stop it there first.',
-          'Supported local installations include MySQL, Redis and Nginx. The 1.38.23 source also supports MinIO and standalone Nacos with Oracle JDK 17. Check the release notes for the features in your download.',
+          'Open Developer → Environments. Check the version and path before starting a service. You can stop or restart instances launched here. If another app started the same service, stop it there first.',
+          'Review supported MySQL, Redis, Nginx, MinIO and Nacos installations. Stop a managed service before changing its ports. Password changes require the appropriate access and depend on the service.',
           'For standalone services, enable Mac Manager at login in Settings, then turn on login startup for each service. Quitting Mac Manager stops its managed processes. Homebrew services have independent login settings.',
         ],
       },
@@ -150,6 +150,10 @@ export const FEATURE_PAGES: FeaturePage[] = [
         'Open Capture & Record or use the shortcut configured in Settings. Drag to select a region or use the window outline. Screenshot mode is selected first. Use the floating toolbar to add an arrow, type on the image or cover sensitive content.',
         'Choose recording for the same region. After the countdown, use the displayed stop shortcut to finish. Review saved files from the capture page.',
       ] },
+      { heading: 'Edit an image in its own window', body: [
+        'Open an image, then click Edit or press ⌘E. Use the same markup tools as screenshots. Choose Done to return to the preview and Save a copy to keep your edits.',
+        'Extract text from the current view or translate it on macOS 15 and later. For a specific passage, crop the image first. You may need to download language packs.',
+      ] },
       { heading: 'Set up the menu bar', body: [
         'Click M to see system usage and quick actions. Double-click to open the main window, or right-click for a list of tools. Choose the metrics to display and drag the shortcuts into your preferred order.',
         'Use the coffee cup to set a Keep Awake timer. Closed-lid mode is a separate option that requires approval for its power helper.',
@@ -165,8 +169,8 @@ export const FEATURE_PAGES: FeaturePage[] = [
   },
   {
     slug: 'malware-scanner',
-    title: 'Free Mac malware scanner, open source',
-    description: 'Scan launch agents, apps and browser extensions against Apple XProtect signatures, offline. Mac Manager is a free, open-source malware scanner for macOS.',
+    title: 'Check your Mac for known malware',
+    description: 'Scan launch agents, apps and browser extensions against Apple XProtect signatures, offline.',
     h1: 'Malware scan',
     lede: 'Mac Manager looks where Mac malware hides: launch agents and daemons, app bundles and browser extensions. It matches files against the XProtect signatures Apple already keeps on your Mac, offline.',
     sections: [
@@ -199,7 +203,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
   {
     slug: 'privacy-cleaner',
     title: 'Clear browser history and cookies on Mac, free',
-    description: 'Clear Safari, Chrome and Firefox history, cookies and cache, review browser extensions, forget saved Wi-Fi and see every app’s permissions. Free and open source.',
+    description: 'Clear Safari, Chrome and Firefox history, cookies and cache, review browser extensions, forget saved Wi-Fi and see every app’s permissions.',
     h1: 'Browser data and permissions',
     lede: 'Clear browsing traces in one place, see which apps can use your camera, microphone and files, and tidy the extensions and networks your Mac has collected over the years.',
     sections: [
@@ -234,7 +238,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
   {
     slug: 'mac-maintenance',
     title: 'Login items and maintenance',
-    description: 'Turn off login items, free RAM, flush DNS, reindex Spotlight and verify your disk, with a live menu bar monitor for CPU, memory and storage. Free and open source.',
+    description: 'Turn off login items, free RAM, flush DNS, reindex Spotlight and verify your disk, with a live menu bar monitor for CPU, memory and storage.',
     h1: 'Login items and maintenance',
     lede: 'Most slowdowns come from too many things starting at login and from routine tasks nobody runs. Mac Manager puts them in one place and keeps an eye on your Mac from the menu bar.',
     sections: [

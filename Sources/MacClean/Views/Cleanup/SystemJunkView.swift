@@ -26,6 +26,9 @@ struct SystemJunkView: View {
                     cleaningView(progress: progress)
                 case .done(let summary):
                     doneView(summary: summary)
+                        .onAppear {
+                            if summary.removedCount > 0 { appState.localTrashRevision &+= 1 }
+                        }
                 }
             }
         }
@@ -98,6 +101,8 @@ struct SystemJunkView: View {
                 detail: L10n.tr("发现 \(viewModel.filesFound) 个文件", "\(viewModel.filesFound) files found", "\(viewModel.filesFound) \(L10n.russianPlural(viewModel.filesFound, one: "файл найден", few: "файла найдено", many: "файлов найдено"))"),
                 theme: .cleanup
             )
+            Button(L10n.tr("取消扫描", "Cancel scan")) { viewModel.cancelScan() }
+                .buttonStyle(ToolActionStyle(.secondary)).padding(.top, 18)
 
             Spacer()
         }
@@ -132,7 +137,6 @@ struct SystemJunkView: View {
                 selectedCount: viewModel.selectedCount,
                 totalCount: viewModel.totalFileCount,
                 selectedSize: viewModel.totalSelectedSize,
-                gradient: ModuleTheme.cleanup.buttonGradient,
                 action: { requestCleanup() }
             )
             .alert(

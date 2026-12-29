@@ -1,54 +1,36 @@
 import Foundation
 
-/// Page-counted memory state from `host_statistics64(HOST_VM_INFO64)`.
-/// Counts are in PAGES, not bytes — multiply by page size to get bytes.
-public struct VMStatistics: Sendable, Equatable {
-    public let activeCount: UInt64
-    public let inactiveCount: UInt64
-    public let wireCount: UInt64
-    public let freeCount: UInt64
-    public let compressorPageCount: UInt64
+public struct VMStatistics: Equatable, Sendable {
+    public let activeCount, inactiveCount, wireCount, freeCount, compressorPageCount: UInt64
 
-    public init(
-        activeCount: UInt64,
-        inactiveCount: UInt64,
-        wireCount: UInt64,
-        freeCount: UInt64,
-        compressorPageCount: UInt64
-    ) {
+    public init(activeCount: UInt64, inactiveCount: UInt64, wireCount: UInt64,
+                freeCount: UInt64, compressorPageCount: UInt64) {
         self.activeCount = activeCount
         self.inactiveCount = inactiveCount
         self.wireCount = wireCount
         self.freeCount = freeCount
         self.compressorPageCount = compressorPageCount
     }
+
+    fileprivate func residentBytes(pageSize: UInt64) -> UInt64 {
+        // Reclaimable inactive and free pages do not contribute to this value.
+        var pages = activeCount
+        for count in [wireCount, compressorPageCount] {
+            let sum = pages.addingReportingOverflow(count)
+            pages = sum.overflow ? .max : sum.partialValue
+        }
+        return pages.bytesPerUnit(pageSize)
+    }
 }
 
-/// Memory pressure summary derived from `VMStatistics`.
-/// "Used" matches the definition Activity Monitor displays: active + wired
-/// + compressed. Inactive and free pages are considered reclaimable.
-public struct MemoryUsage: Sendable, Equatable {
-    public let total: UInt64
-    public let used: UInt64
-    public let swapUsed: UInt64
+public struct MemoryUsage: Equatable, Sendable {
+    public let total, used, swapUsed: UInt64
 
-    /// Fraction of physical memory considered used (0…1).
-    public var pressure: Double {
-        total > 0 ? Double(used) / Double(total) : 0
-    }
+    /// A utilization ratio for the progress meter, not a kernel pressure event.
+    public var pressure: Double { Double(min(used, total)) / Double(max(total, 1)) }
 
-    public init(
-        physicalTotal: UInt64,
-        vmStats: VMStatistics,
-        pageSize: UInt64,
-        swapUsed: UInt64 = 0
-    ) {
-        let active     = vmStats.activeCount         * pageSize
-        let wired      = vmStats.wireCount           * pageSize
-        let compressed = vmStats.compressorPageCount * pageSize
-        self.total = physicalTotal
-        self.used = active + wired + compressed
-        self.swapUsed = swapUsed
+    public init(physicalTotal: UInt64, vmStats: VMStatistics, pageSize: UInt64, swapUsed: UInt64 = 0) {
+        self.init(total: physicalTotal, used: vmStats.residentBytes(pageSize: pageSize), swapUsed: swapUsed)
     }
 
     public init(total: UInt64, used: UInt64, swapUsed: UInt64 = 0) {

@@ -7,7 +7,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
     case main, clips, skip, capture, screen, window, captureApp, ocr, translate, pin, menu, theme
     case annotate, direct, palette, pickColor, pinBoard, editBoard
     case recordRegion, recordWindow, recordScreen, pauseRecord, stopRecord, shelf, focusMenu, awake
-    case compress, extract, scan, clean, page(SidebarItem)
+    case compress, extract, scan, clean, page(SidebarItem), toolFinder
 
     static let textActions: [Self] = {
         if #available(macOS 15, *) { return [.ocr, .translate] }
@@ -19,7 +19,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         .recordRegion, .recordWindow, .recordScreen, .pauseRecord, .stopRecord, .shelf, .focusMenu, .awake,
         .compress, .extract, .main, .theme, .scan, .clean
     ]
-    static let all = actions + SidebarItem.allCases.map(Self.page)
+    static let all = actions + SidebarItem.allCases.map(Self.page) + [.toolFinder]
 
     var id: String {
         switch self {
@@ -51,6 +51,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         case .theme: "theme"
         case .compress: "compress"
         case .extract: "extract"
+        case .toolFinder: "tool-finder"
         case .scan: "scan"
         case .clean: "clean"
         case .page(let page): "page." + page.deepLinkID
@@ -87,6 +88,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         case .theme: L10n.tr("切换深浅主题", "Toggle appearance")
         case .compress: L10n.tr("选择文件压缩", "Choose files to compress")
         case .extract: L10n.tr("选择压缩包解压", "Choose archives to extract")
+        case .toolFinder: L10n.tr("搜索全部工具", "Find a tool")
         case .scan: L10n.tr("扫描", "Scan")
         case .clean: L10n.tr("清理所选项目", "Clean selected items")
         case .page(let page): page.title
@@ -123,6 +125,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         case .theme: "circle.lefthalf.filled"
         case .compress: "archivebox"
         case .extract: "doc.zipper"
+        case .toolFinder: "rectangle.and.text.magnifyingglass"
         case .scan: "magnifyingglass"
         case .clean: "trash"
         case .page(let page): page.icon
@@ -141,7 +144,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         }
     }
 
-    var localOnly: Bool { self == .scan || self == .clean }
+    var localOnly: Bool { self == .scan || self == .clean || self == .toolFinder }
     var canChangeScope: Bool {
         if case .page = self { return true }
         return false
@@ -159,6 +162,7 @@ enum DesktopShortcut: Hashable, Identifiable, Sendable {
         let code: Int?
         switch self {
         case .page(.settings): code = kVK_ANSI_Comma
+        case .toolFinder: code = kVK_ANSI_F
         case .scan: code = kVK_ANSI_R
         case .clean: code = kVK_ANSI_K
         case .page(let page):
@@ -199,6 +203,11 @@ final class ShortcutCenter {
         if let data = UserDefaults.standard.data(forKey: Self.preferenceKey),
            let saved = try? JSONDecoder().decode([String: ShortcutPreference].self, from: data) {
             preferences = saved
+            // Preserve existing assignments when adopting the new local shortcut.
+            if saved[DesktopShortcut.toolFinder.id] == nil,
+               saved.values.contains(where: { $0.enabled && $0.binding == DesktopShortcut.toolFinder.standard.binding }) {
+                preferences[DesktopShortcut.toolFinder.id] = ShortcutPreference(binding: nil, enabled: false, global: false)
+            }
         } else {
             for shortcut in DesktopShortcut.actions {
                 guard let legacy = shortcut.legacy, UserDefaults.standard.bool(forKey: "globalShortcut.\(legacy.number)") else { continue }
@@ -463,7 +472,7 @@ final class ShortcutCenter {
             UserDefaults.standard.set(mode.rawValue, forKey: AppearanceManager.defaultsKey)
             AppearanceManager.apply(mode)
         case .compress, .extract: ManagerStatus.shared.chooseArchive?(action == .extract)
-        case .scan, .clean: break // Selection-specific commands are deliberately app-local.
+        case .scan, .clean, .toolFinder: break // Selection-specific commands are deliberately app-local.
         }
     }
 }

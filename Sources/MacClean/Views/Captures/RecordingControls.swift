@@ -150,10 +150,9 @@ struct RecordingStrip: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 9) {
-                Picker(L10n.tr("格式", "Format"), selection: $recorder.gif) {
-                    Text("MP4").tag(false)
-                    Text("GIF").tag(true)
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 112)
+                ToolFilter(title: L10n.tr("视频格式", "Format"), selection: $recorder.gif, options: [
+                    .init(false, "MP4", "film"), .init(true, "GIF", "photo.stack")
+                ]).frame(width: 112)
                 RecordingSoundPicker()
                 Toggle(isOn: $recorder.cursor) {
                     Image(systemName: "cursorarrow").frame(width: 18)

@@ -1,8 +1,5 @@
 import Foundation
 
-/// 10-level matching engine for finding files associated with an installed app.
-/// Pure — given an `AppInfo`, produces a `Set<String>` of substring patterns
-/// to search for in the user's Library subdirectories.
 public enum AppMatching {
 
     public enum MatchLevel: Int, CaseIterable, Sendable {
@@ -39,126 +36,63 @@ public enum AppMatching {
         "Frameworks",
     ]
 
-    /// Generates the pattern set for an app using all match levels up to `maxLevel`.
-    /// Each pattern is a substring (lowercased) that we'll search filenames for.
-    ///
-    /// The default stops at `.versionStripped` (7), deliberately excluding
-    /// `.companyName` (8). The company-name level emits the bare vendor token
-    /// (e.g. "tencent", "google"), which substring-matches every app from that
-    /// vendor, so uninstalling one app would flag a sibling's files (issue #98:
-    /// uninstalling Tencent Yuanbao also matched WeChat). For a tool that
-    /// deletes files, precision matters more than recall, so company-name is
-    /// opt-in only.
+    /// Vendor-only matching stays opt-in. A helper or updater suffix must
+    /// never turn a three-component identifier into a vendor-wide prefix.
     public static func generatePatterns(
         for app: AppInfo,
         maxLevel: MatchLevel = .versionStripped
     ) -> Set<String> {
-        var patterns: Set<String> = []
-        let levels = MatchLevel.allCases.filter { $0.rawValue <= maxLevel.rawValue }
-
-        for level in levels {
-            switch level {
-            case .bundleIDExact:
-                patterns.insert(app.bundleIdentifier.lowercased())
-
-            case .displayName:
-                patterns.insert(app.name.lowercased())
-
-            case .appDirName:
-                let dirName = app.path.deletingPathExtension().lastPathComponent.lowercased()
-                patterns.insert(dirName)
-
-            case .normalizedName:
-                let normalized = app.name.lowercased().filter(\.isLetter)
-                if normalized.count >= 3 {
-                    patterns.insert(normalized)
-                }
-
-            case .bundleIDComponents:
-                let components = app.bundleIdentifier.components(separatedBy: ".")
-                if components.count >= 2 {
-                    let last2 = components.suffix(2).joined(separator: ".").lowercased()
-                    patterns.insert(last2)
-                }
-
-            case .baseBundleID:
-                var baseID = app.bundleIdentifier.lowercased()
-                for suffix in [".helper", ".agent", ".daemon", ".launcher", ".updater"] {
-                    if baseID.hasSuffix(suffix) {
-                        baseID = String(baseID.dropLast(suffix.count))
-                    }
-                }
-                patterns.insert(baseID)
-
-            case .versionStripped:
-                let stripped = app.name.replacingOccurrences(
-                    of: "\\d+(\\.\\d+)*",
-                    with: "",
-                    options: .regularExpression
-                ).trimmingCharacters(in: .whitespaces).lowercased()
-                if stripped.count >= 3 {
-                    patterns.insert(stripped)
-                }
-
-            case .companyName:
-                let components = app.bundleIdentifier.components(separatedBy: ".")
-                if components.count >= 2 {
-                    let company = components[1].lowercased()
-                    if company.count >= 3 && company != "apple" {
-                        patterns.insert(company)
-                    }
-                }
-
-            case .teamIdentifier:
-                // Would require Security.framework code signing APIs
-                break
-            case .entitlements:
-                // Would require Security.framework entitlement reading
-                break
+        let identifier = app.bundleIdentifier.lowercased()
+        let segments = identifier.split(separator: ".", omittingEmptySubsequences: false)
+        var candidates = Set<String>()
+        func include(_ value: String, at level: MatchLevel) {
+            guard maxLevel.rawValue >= level.rawValue else { return }
+            let key = value.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard key.count >= 3, key.contains(where: \.isLetter),
+                  !["app", "com", "org", "net", "apple", "com.apple", "helper", "updater", "agent", "daemon"].contains(key)
+            else { return }
+            candidates.insert(key)
+        }
+        include(identifier, at: .bundleIDExact)
+        include(app.name, at: .displayName)
+        include(app.path.deletingPathExtension().lastPathComponent, at: .appDirName)
+        include(app.name.filter(\.isLetter), at: .normalizedName)
+        if segments.count >= 2 && !segments.contains(where: \.isEmpty) {
+            include(segments.suffix(2).joined(separator: "."), at: .bundleIDComponents)
+            if segments.count >= 4, let last = segments.last,
+               ["helper", "agent", "daemon", "launcher", "updater"].contains(String(last)) {
+                include(segments.dropLast().joined(separator: "."), at: .baseBundleID)
             }
+            include(String(segments[1]), at: .companyName)
         }
-
-        // Substring matching makes short and generic tokens unsafe: "x" would
-        // match Firefox, while "app" would match WhatsApp.
-        let genericPatterns: Set<String> = ["app"]
-        return patterns.filter {
-            $0.count >= 3 && !genericPatterns.contains($0)
+        if maxLevel.rawValue >= MatchLevel.versionStripped.rawValue {
+            include(app.name.replacingOccurrences(of: #"\d+(\.\d+)*"#, with: "", options: .regularExpression),
+                    at: .versionStripped)
         }
+        return candidates
     }
 
-    /// Returns true if any pattern occurs in `fileName` (case-insensitively) as
-    /// a whole word: both ends of the occurrence must sit on a word boundary
-    /// (string edge, separator, lower→upper camel-case step, or letter↔digit
-    /// step). A bare substring check let the Arc browser's "arc" pattern claim
-    /// `com.apple.archiveutility.plist` and Safari's `SearchHelper`.
     public static func filenameMatches(_ fileName: String, patterns: Set<String>) -> Bool {
-        // Skip empty patterns defensively: a "" token would match every file,
-        // and these patterns drive file deletion.
-        patterns.contains { !$0.isEmpty && containsWord($0, in: fileName) }
-    }
+        guard !fileName.isEmpty else { return false }
 
-    private static func containsWord(_ pattern: String, in fileName: String) -> Bool {
-        var searchStart = fileName.startIndex
-        while let range = fileName.range(of: pattern, options: .caseInsensitive,
-                                         range: searchStart..<fileName.endIndex) {
-            if isBoundary(in: fileName, at: range.lowerBound)
-                && isBoundary(in: fileName, at: range.upperBound) {
-                return true
+        func boundary(_ index: String.Index) -> Bool {
+            if index == fileName.startIndex || index == fileName.endIndex { return true }
+            let left = fileName[fileName.index(before: index)], right = fileName[index]
+            guard left.isASCII && right.isASCII else { return true }
+            if left.isNumber && right.isNumber { return false }
+            return !left.isLetter || !right.isLetter || (left.isLowercase && right.isUppercase)
+        }
+
+        // Test boundaries on the original text. Lowercasing it first would
+        // erase the transition between the application and its helper.
+        for token in patterns where !token.isEmpty {
+            var position = fileName.startIndex
+            while position < fileName.endIndex,
+                  let match = fileName.range(of: token, options: .caseInsensitive, range: position..<fileName.endIndex) {
+                if boundary(match.lowerBound) && boundary(match.upperBound) { return true }
+                position = fileName.index(after: match.lowerBound)
             }
-            searchStart = fileName.index(after: range.lowerBound)
         }
         return false
-    }
-
-    private static func isBoundary(in string: String, at index: String.Index) -> Bool {
-        guard index > string.startIndex, index < string.endIndex else { return true }
-        let before = string[string.index(before: index)]
-        let after = string[index]
-        // Only ASCII letters/digits form words, so names in scripts without
-        // spaces or case (e.g. Chinese) keep matching as substrings.
-        func isWordCharacter(_ c: Character) -> Bool { c.isASCII && (c.isLetter || c.isNumber) }
-        guard isWordCharacter(before), isWordCharacter(after) else { return true }
-        if before.isLowercase && after.isUppercase { return true }
-        return before.isNumber != after.isNumber
     }
 }

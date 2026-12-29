@@ -56,11 +56,12 @@ struct RunningAppsView: View {
                         .buttonStyle(.plain).foregroundStyle(.secondary)
                         .accessibilityLabel(L10n.tr("清除搜索", "Clear search"))
                 }
-                Picker(L10n.tr("窗口状态", "Visibility"), selection: $scope) {
-                    Text(L10n.tr("全部", "All")).tag(Scope.all)
-                    Text(L10n.tr("已显示", "Shown")).tag(Scope.visible)
-                    Text(L10n.tr("已隐藏", "Hidden")).tag(Scope.hidden)
-                }.labelsHidden().pickerStyle(.segmented).frame(width: 218)
+                ToolFilter(title: L10n.tr("窗口状态", "Visibility"), selection: $scope, options: [
+                    .init(.all, L10n.tr("全部", "All"), "square.grid.2x2"),
+                    .init(.visible, L10n.tr("已显示", "Shown"), "eye"),
+                    .init(.hidden, L10n.tr("已隐藏", "Hidden"), "eye.slash")
+                ])
+                .layoutPriority(1)
             }.padding(11).toolSurface()
             VStack(spacing: 0) {
                 HStack(spacing: 8) {

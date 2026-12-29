@@ -25,20 +25,18 @@ struct ResourceHogsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Picker(L10n.tr("排序", "Sort", "Сортировка"), selection: $sortBy) {
-                    Text(L10n.tr("CPU", "CPU", "CPU")).tag(ResourceHogsPolicy.SortKey.cpu)
-                    Text(L10n.tr("内存", "Memory", "Память")).tag(ResourceHogsPolicy.SortKey.memory)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 220)
+                ToolFilter(title: L10n.tr("排序", "Sort", "Сортировка"), selection: $sortBy, options: [
+                    .init(.cpu, L10n.tr("CPU", "CPU", "CPU"), "cpu"),
+                    .init(.memory, L10n.tr("内存", "Memory", "Память"), "memorychip")
+                ])
 
                 Spacer()
 
                 Text(L10n.tr("强制退出前会要求确认", "Force Quit asks for confirmation first", "Перед принудительным завершением будет запрос"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .font(.callout)
+                    .foregroundStyle(Color.managerMuted)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -86,12 +84,14 @@ struct ResourceHogsView: View {
         .task {
             await refresh()
             // CPU% needs a second sample; one beat later fills real numbers.
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            await refresh()
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 1_200_000_000)
                 await refresh()
-            }
+                while !Task.isCancelled {
+                    try await Task.sleep(nanoseconds: 2_500_000_000)
+                    await refresh()
+                }
+            } catch { return }
         }
         .onChange(of: sortBy) { _, _ in
             Task { await refresh() }
@@ -125,6 +125,7 @@ struct ResourceHogsView: View {
     @MainActor
     private func refresh() async {
         let stats = await collector.getProcessStats()
+        guard !Task.isCancelled else { return }
         let snapshots = stats.map {
             ResourceHogSnapshot(
                 pid: $0.id,
@@ -185,8 +186,9 @@ private struct ResourceHogRowView: View {
                 Text(row.snapshot.name)
                     .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
+                    .truncationMode(.middle).help(row.snapshot.name)
                 Text("PID \(row.snapshot.pid)")
-                    .font(.system(size: 10))
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
 
@@ -194,7 +196,7 @@ private struct ResourceHogRowView: View {
 
             ProgressView(value: min(1, max(0, fraction)))
                 .progressViewStyle(.linear)
-                .tint(byCPU ? .orange : .teal)
+                .tint(Color.managerAccent)
                 .frame(minWidth: 36, idealWidth: 96, maxWidth: 130)
                 .help(L10n.tr("相对于列表中占用最高的进程", "Relative to the busiest process in this list", "Относительно максимума в списке"))
                 .accessibilityHidden(true)
@@ -208,13 +210,15 @@ private struct ResourceHogRowView: View {
             .frame(minWidth: 74, alignment: .trailing)
 
             if row.canQuit {
-                Button(L10n.tr("退出", "Quit", "Завершить"), action: onQuit)
-                    .buttonStyle(ToolActionStyle(.destructive, compact: true))
+                Button(L10n.tr("强制退出…", "Force Quit…", "Завершить…"), action: onQuit)
+                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    .fixedSize()
+                    .accessibilityLabel(L10n.tr("强制退出 \(row.snapshot.name)", "Force Quit \(row.snapshot.name)", "Завершить \(row.snapshot.name)"))
             } else {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
-                    .frame(width: 52)
+                    .frame(width: 86)
                     .help(L10n.tr("受保护，无法退出", "Protected — cannot quit", "Защищён — завершить нельзя"))
             }
         }

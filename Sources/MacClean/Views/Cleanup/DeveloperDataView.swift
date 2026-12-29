@@ -10,6 +10,99 @@ private extension DevEntry {
     var sizeText: String { (partial ? "≥ " : "") + FileSizeFormatter.format(bytes) }
 }
 
+/// Shared instrument strip. Storage gauges use the measured subtotal as
+/// denominator. Runtime gauges refer to process counts, never directory sizes.
+enum DeveloperPalette {
+    static let violet = Color(light: Color(red: 0.40, green: 0.26, blue: 0.81),
+                              dark: Color(red: 0.73, green: 0.62, blue: 1.0))
+    static let aqua = Color(light: Color(red: 0.0, green: 0.45, blue: 0.55),
+                            dark: Color(red: 0.28, green: 0.89, blue: 0.96))
+}
+
+struct DeveloperDeck<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 2) { content() }
+            .padding(4)
+            .background(LinearGradient(colors: [Color.managerAccent.opacity(0.045),
+                                                DeveloperPalette.violet.opacity(0.025),
+                                                DeveloperPalette.aqua.opacity(0.055)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 13))
+            .toolSurface()
+    }
+}
+
+struct DeveloperMetric: View {
+    let title: String
+    let icon: String
+    let tint: Color
+    let value: String
+    let share: Double
+    let selected: Bool
+    let hint: String
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        Button(action: action) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    gauge(32)
+                    VStack(alignment: .leading, spacing: 3) {
+                        caption
+                        reading
+                    }
+                }.fixedSize()
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 5) { gauge(18); caption }
+                    reading
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .padding(.horizontal, 9)
+            .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+            .background {
+                if selected {
+                    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    shape.fill(LinearGradient(colors: [tint.opacity(0.16), tint.opacity(0.045)],
+                                              startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay(shape.strokeBorder(tint.opacity(0.26)))
+                    Capsule().fill(tint).frame(width: 26, height: 3)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 10, tint: tint))
+        .help(hint).accessibilityLabel(title).accessibilityValue(value + " · " + hint)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var caption: some View {
+        Text(title).font(.system(size: 12, weight: .medium))
+            .foregroundStyle(selected ? tint : Color.managerMuted)
+    }
+
+    private var reading: some View {
+        Text(value).font(.system(size: 16, weight: .semibold, design: .rounded)).monospacedDigit()
+    }
+
+    private func gauge(_ diameter: CGFloat) -> some View {
+        ZStack {
+            Circle().stroke(tint.opacity(0.15), lineWidth: diameter * 0.095)
+            Circle().trim(from: 0, to: min(1, max(0, share)))
+                .stroke(AngularGradient(colors: [tint, tint.opacity(0.65), tint], center: .center),
+                        style: StrokeStyle(lineWidth: diameter * 0.095, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(reduced ? nil : .easeOut(duration: 0.32), value: share)
+            Image(systemName: icon).font(.system(size: diameter * 0.4, weight: .semibold)).foregroundStyle(tint)
+        }.frame(width: diameter, height: diameter).accessibilityHidden(true)
+    }
+}
+
 struct DeveloperDataView: View {
     @Environment(AppState.self) private var state
     @Environment(\.moduleIsSelected) private var visible
@@ -23,6 +116,7 @@ struct DeveloperDataView: View {
     @State private var runtimes: [DeveloperRuntime] = []
     @State private var folders = UserDefaults.standard.stringArray(forKey: "developerRuntimeFolders") ?? []
     @State private var containers = false
+    @State private var versions: RuntimeVersionRequest?
     @State private var runtimeBusy = false
     @State private var upgrades = ManagedUpgradeCenter.shared
     @State private var moving = false
@@ -73,6 +167,8 @@ struct DeveloperDataView: View {
                 ToolHeader(item: .diskHogs, subtitle: DiskHogsText.subtitle)
                 Spacer(minLength: 4)
                 if kind != nil || !containers {
+                    RuntimeVersionButton(request: $versions, scope: "developer.data")
+                        .disabled(moving || runtimeBusy || upgrades.busy || review != nil)
                     if task != nil {
                         ProgressView().controlSize(.small)
                         Button(L10n.tr("停止扫描", "Stop scan")) { stop() }
@@ -86,18 +182,22 @@ struct DeveloperDataView: View {
                     }
                 }
             }
-            DeveloperNavigation(page: .diskHogs)
-            HStack(spacing: 9) {
-                tab(.installed, L10n.tr("已安装", "Installed"), "terminal", .indigo)
-                tab(.installer, L10n.tr("安装包", "Installers"), "shippingbox", .orange)
-                tab(.cache, L10n.tr("开发缓存", "Caches"), "externaldrive", .teal)
-                tab(nil, L10n.tr("运行环境", "Runtimes"), "cube", .blue)
+            let measuredBytes = entries.reduce(0.0) { $0 + Double($1.bytes) }
+            DeveloperDeck {
+                tab(.installed, L10n.tr("已安装", "Installed"), "terminal", .managerAccent, measuredBytes)
+                tab(.installer, L10n.tr("安装包", "Installers"), "shippingbox", DeveloperPalette.violet, measuredBytes)
+                tab(.cache, L10n.tr("开发缓存", "Caches"), "externaldrive", DeveloperPalette.aqua, measuredBytes)
+                let running = runtimes.filter(\.running).count
+                DeveloperMetric(title: L10n.tr("运行环境", "Runtimes"), icon: "cpu", tint: .managerAccent,
+                    value: scanned ? "\(running) / \(runtimes.count)" : "—",
+                    share: Double(running) / Double(max(1, runtimes.count)), selected: kind == nil,
+                    hint: L10n.tr("运行中 / 检测到的环境", "Running / detected runtimes")) { kind = nil }
             }
             .disabled(moving || runtimeBusy)
             ManagedUpgradeStatus()
             if kind == nil {
                 RuntimePanel(runtimes: runtimes, entries: entries, scanning: task != nil,
-                             folders: $folders, containers: $containers, working: $runtimeBusy)
+                             folders: $folders, containers: $containers, working: $runtimeBusy, versions: $versions)
             } else {
                 if let feedback {
                     HStack {
@@ -111,7 +211,10 @@ struct DeveloperDataView: View {
             }
         }
         .padding(.horizontal, 22).padding(.vertical, 17)
-        .onAppear { if !scanned && task == nil { scan() } }
+        .onAppear {
+            ToolchainCenter.shared.loadIfNeeded()
+            if !scanned && task == nil { scan() }
+        }
         .onChange(of: query) { selected.removeAll() }
         .onChange(of: kind) { query = ""; selected.removeAll(); feedback = nil }
         .onDisappear { stop() }
@@ -125,8 +228,9 @@ struct DeveloperDataView: View {
         }
         .onChange(of: upgrades.revision) { stop(); scan() }
         .respondsToModuleShortcuts(onScan: scan, onClean: { review = Review(items: chosen) },
-            canScan: (kind != nil || !containers) && task == nil && !moving && !upgrades.busy && review == nil,
-            canClean: !chosen.isEmpty && task == nil && !moving && !upgrades.busy && review == nil)
+            canScan: (kind != nil || !containers) && task == nil && !moving && !upgrades.busy && review == nil && versions == nil,
+            canClean: !chosen.isEmpty && task == nil && !moving && !upgrades.busy && review == nil && versions == nil)
+        .sheet(item: $versions) { request in ToolchainPicker(tool: request.tool) }
         .sheet(item: $review) { snapshot in
             DeveloperRemovalReview(items: snapshot.items) {
                 review = nil
@@ -135,55 +239,29 @@ struct DeveloperDataView: View {
         }
     }
 
-    private func tab(_ value: DevKind?, _ title: String, _ icon: String, _ color: Color) -> some View {
+    private func tab(_ value: DevKind, _ title: String, _ icon: String, _ color: Color, _ total: Double) -> some View {
         let rows = entries.filter { $0.kind == value }
-        let current = value == kind
-        let size = FileSizeFormatter.format(rows.reduce(0) { $0 + $1.bytes })
-        let label = rows.contains(where: \.partial) ? "≥ " + size : size
-        return Button { kind = value } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 6) {
-                    Image(systemName: icon).foregroundStyle(color)
-                    Text(title).font(.system(size: 12, weight: .medium))
-                    Spacer(minLength: 0)
-                    if value != nil && scanned {
-                        Text("\(rows.count)").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                if value == nil {
-                    Text(scanned ? L10n.tr("\(runtimes.count) 个环境", "\(runtimes.count) runtimes") : "—")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                } else {
-                    Text(scanned ? label : "—").font(.system(size: 16, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                }
-            }
-            .lineLimit(1).minimumScaleFactor(0.75)
-            .padding(.horizontal, 11).frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-            .background(color.opacity(current ? 0.13 : 0.025), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(color.opacity(current ? 0.65 : 0.13),
-                                                                      lineWidth: current ? 1.5 : 1))
-            .contentShape(Rectangle())
+        let bytes = rows.reduce(0) { $0 + $1.bytes }
+        let label = (rows.contains(where: \.partial) ? "≥ " : "") + FileSizeFormatter.format(bytes)
+        let share = Double(bytes) / max(1, total)
+        let ratio = share.formatted(.percent.precision(.fractionLength(1)))
+        let tip = L10n.tr("\(rows.count) 项，占已统计空间的 \(ratio)", "\(rows.count) items · \(ratio) of measured storage")
+        return DeveloperMetric(title: title, icon: icon, tint: color, value: scanned ? label : "—",
+                               share: share, selected: value == kind, hint: scanned ? tip : title) {
+            kind = value
         }
-        .buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(value == nil ? String(runtimes.count) : label)
-        .accessibilityAddTraits(current ? .isSelected : [])
     }
 
     private func inventory(_ items: [DevEntry], chosen: [DevEntry]) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 9) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(L10n.tr("搜索名称、版本或路径", "Search name, version or path"), text: $query)
-                    .textFieldStyle(.plain)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel(L10n.tr("清除搜索", "Clear search"))
-                }
+                ToolSearchField(L10n.tr("搜索名称、版本或路径", "Search name, version or path"), text: $query)
                 Text("\(items.count)").foregroundStyle(.secondary).monospacedDigit()
                 Picker(L10n.tr("排序", "Sort"), selection: $sort) {
                     ForEach(Order.allCases) { Text($0.title).tag($0) }
                 }.labelsHidden().frame(width: 133)
-            }.padding(14)
+            }.padding(.horizontal, 13).padding(.vertical, 10)
+            .background(Color.managerAccent.opacity(0.025))
             Divider()
             if task != nil {
                 VStack(spacing: 12) {
@@ -201,10 +279,11 @@ struct DeveloperDataView: View {
                     }
                 }
             } else {
+                let peak = items.lazy.map(\.bytes).max() ?? 0
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(items) { entry in
-                            DeveloperDataRow(entry: entry, checked: selected.contains(entry.id),
+                            DeveloperDataRow(entry: entry, peak: peak, checked: selected.contains(entry.id),
                                 toggle: {
                                     if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
                                 },
@@ -301,13 +380,29 @@ struct DeveloperDataView: View {
             let result = await DeveloperCleanup.moveToTrash(items, engine: state.cleaningEngine)
             moving = false
             feedback = result
+            state.localTrashRevision &+= 1
             scan()
         }
     }
 }
 
+struct DeveloperUsageLine: View {
+    let amount: UInt64
+    let total: UInt64
+
+    var body: some View {
+        GeometryReader { bounds in
+            Capsule().fill(Color.managerMuted.opacity(0.12))
+            Capsule().fill(LinearGradient(colors: [.managerAccent, DeveloperPalette.aqua],
+                                          startPoint: .leading, endPoint: .trailing))
+                .frame(width: bounds.size.width * min(1, CGFloat(amount) / CGFloat(max(total, 1))))
+        }.frame(width: 82, height: 3).accessibilityHidden(true)
+    }
+}
+
 private struct DeveloperDataRow: View {
     let entry: DevEntry
+    let peak: UInt64
     let checked: Bool
     let toggle: () -> Void
     let uninstall: () -> Void
@@ -338,17 +433,17 @@ private struct DeveloperDataRow: View {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: entry.url.path))
                             .resizable().frame(width: 32, height: 32)
                     } else {
-                        Image(systemName: icon).foregroundStyle(.indigo)
+                        Image(systemName: icon).foregroundStyle(Color.managerAccent)
                             .frame(width: 32, height: 32)
-                            .background(.indigo.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
+                            .background(Color.managerAccent.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Text(entry.name).font(.body.weight(.semibold)).truncationMode(.middle)
+                            Text(entry.name).font(.body.weight(.semibold)).truncationMode(.middle).layoutPriority(1)
                             if let version = entry.version {
-                                Text(version).font(.caption.monospacedDigit()).foregroundStyle(.indigo)
+                                Text(version).font(.caption.monospacedDigit()).foregroundStyle(Color.managerAccent)
                                     .lineLimit(1).padding(.horizontal, 5).padding(.vertical, 2)
-                                    .background(.indigo.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
+                                    .background(Color.managerAccent.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
                             }
                         }
                         Text(entry.url.path).font(.caption).foregroundStyle(.secondary)
@@ -356,7 +451,9 @@ private struct DeveloperDataRow: View {
                     }
                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text(entry.sizeText).font(.body.weight(.medium)).monospacedDigit()
+                        Text(entry.sizeText).font(.body.weight(.semibold)).monospacedDigit()
+                        DeveloperUsageLine(amount: entry.bytes, total: peak)
+                            .help(L10n.tr("与列表中最大项比较", "Relative to the largest visible item"))
                         if entry.partial {
                             Text(L10n.tr("部分统计", "Partial")).foregroundStyle(.orange)
                         } else if entry.kind != .installed && !entry.canMove {
@@ -383,7 +480,7 @@ private struct DeveloperDataRow: View {
                 .popover(isPresented: $showingDetail, arrowEdge: .trailing) { details }
         }
         .padding(.horizontal, 9)
-        .background(checked ? Color.indigo.opacity(0.10) : Color.primary.opacity(hovered ? 0.045 : 0),
+        .background(checked ? Color.managerAccent.opacity(0.10) : Color.primary.opacity(hovered ? 0.045 : 0),
                     in: RoundedRectangle(cornerRadius: 10))
         .onHover { hovered = $0 }
         .contextMenu {

@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import SwiftUI
 import ServiceManagement
 import MacCleanKit
 
@@ -33,6 +34,18 @@ public final class MenuBarLauncher {
     }
 
     public static let shared = MenuBarLauncher()
+
+    // A tool can run without any main window observing preference changes.
+    func toggle(_ preference: Binding<Bool>) -> Binding<Bool> {
+        Binding(get: { preference.wrappedValue }, set: { enabled in
+            guard !self.isBusy, enabled != preference.wrappedValue else { return }
+            preference.wrappedValue = enabled
+            Task {
+                await self.setEnabled(enabled)
+                ManagerStatus.shared.refreshIcon()
+            }
+        })
+    }
 
     public internal(set) var lastError: LauncherError?
 

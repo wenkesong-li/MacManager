@@ -47,7 +47,10 @@ public struct UnusedAppRecord: Equatable, Hashable, Sendable, Identifiable {
     /// Running right now (including menu-bar apps): never "unused".
     public let isRunning: Bool
 
-    public var totalBytes: UInt64 { appBytes &+ supportBytes }
+    public var totalBytes: UInt64 {
+        let sum = appBytes.addingReportingOverflow(supportBytes)
+        return sum.overflow ? .max : sum.partialValue
+    }
 
     public init(
         name: String,
@@ -72,63 +75,49 @@ public struct UnusedAppRecord: Equatable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// Pure filtering/sorting for Unused Apps. UI and Spotlight probes live elsewhere.
 public enum UnusedApps {
-    /// Returns non-Apple apps whose last-used date is on or before the horizon
-    /// cutoff, sorted by total footprint (app + support) descending, then name.
-    /// Apps without a last-used date are omitted: macOS cannot prove they are idle.
     public static func unused(
         from apps: [UnusedAppRecord],
         horizon: UnusedAppHorizon,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [UnusedAppRecord] {
-        let cutoff = horizon.cutoff(from: now, calendar: calendar)
-        return apps
-            .filter { !$0.isApple && !$0.isRunning }
-            .filter { app in
-                guard let lastUsed = app.lastUsed else { return false }
-                return lastUsed <= cutoff
-            }
-            .sorted { lhs, rhs in
-                if lhs.totalBytes != rhs.totalBytes {
-                    return lhs.totalBytes > rhs.totalBytes
-                }
-                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-            }
+        let threshold = horizon.cutoff(from: now, calendar: calendar)
+        var candidates: [UnusedAppRecord] = []
+        for app in apps {
+            guard !app.isRunning, thirdParty(app), let last = app.lastUsed, last <= threshold else { continue }
+            candidates.append(app)
+        }
+        candidates.sort {
+            if $0.totalBytes != $1.totalBytes { return $0.totalBytes > $1.totalBytes }
+            let comparison = $0.name.localizedCaseInsensitiveCompare($1.name)
+            return comparison == .orderedSame ? $0.path < $1.path : comparison == .orderedAscending
+        }
+        return candidates
     }
-}
 
-extension UnusedApps {
-    /// True when Spotlight has no last-used date for most third-party apps
-    /// (index disabled or broken). The list would then be mostly empty or
-    /// misleading, so the UI should say so instead of implying "all in use".
+    private static func thirdParty(_ app: UnusedAppRecord) -> Bool {
+        !app.isApple && !app.bundleIdentifier.lowercased().hasPrefix("com.apple.")
+            && !app.path.hasPrefix("/System/")
+    }
+
     public static func usageDataUnavailable(in apps: [UnusedAppRecord]) -> Bool {
-        let thirdParty = apps.filter { !$0.isApple }
-        guard !thirdParty.isEmpty else { return false }
-        let missing = thirdParty.filter { $0.lastUsed == nil }.count
-        return Double(missing) / Double(thirdParty.count) >= 0.8
+        var total = 0, known = 0
+        for app in apps where thirdParty(app) {
+            total += 1
+            if app.lastUsed != nil { known += 1 }
+        }
+        // At least four of every five apps lack Spotlight usage metadata.
+        return total > 0 && known <= total / 5
     }
 }
 
-/// Detects menu-bar / background-only apps from Info.plist keys so the UI can
-/// warn before the user uninstalls something they never open as a window.
 public enum AppRuntimeRole {
     public static func runsInBackground(infoPlist: [String: Any]) -> Bool {
-        truthy(infoPlist["LSUIElement"]) || truthy(infoPlist["LSBackgroundOnly"])
-    }
-
-    private static func truthy(_ value: Any?) -> Bool {
-        switch value {
-        case let flag as Bool:
-            return flag
-        case let number as NSNumber:
-            return number.boolValue
-        case let text as String:
-            let lowered = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            return lowered == "yes" || lowered == "true" || lowered == "1"
-        default:
-            return false
+        ["LSUIElement", "LSBackgroundOnly"].contains { key in
+            if let number = infoPlist[key] as? NSNumber { return number.boolValue }
+            guard let flag = infoPlist[key] as? String else { return false }
+            return ["yes", "true", "1"].contains(flag.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
         }
     }
 }

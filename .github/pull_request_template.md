@@ -1,24 +1,25 @@
-## Summary
-<!-- Brief description of what this PR does and why. -->
+## 改动目的
 
-## Changes
-<!-- Bullet list of specific changes. -->
-- 
+<!-- 简述场景、原有行为和本次变化。公开描述请使用虚构数据，敏感问题按 SECURITY.md 私下报告。 -->
 
-## Test Plan
-<!-- How did you verify this works? -->
-- [ ] All tests pass (`swift test`)
-- [ ] New tests added for new functionality
-- [ ] Tested in running app (not just compilation)
-- [ ] No new compiler warnings
+## 影响范围
 
-## Screenshots
-<!-- If UI changes, include before/after screenshots. -->
+<!-- 标明涉及的工具、兼容性、设置迁移、权限、联网目标或后台任务。说明用户如何取消或恢复。 -->
 
-## Checklist
-- [ ] Code compiles with `swift build`
-- [ ] Follows existing code style (Swift 6, actors, @Observable)
-- [ ] No force unwrapping added
-- [ ] File operations go through SafetyGuard/CleaningEngine
-- [ ] No telemetry or network calls added
-- [ ] PR is focused (one feature/fix per PR)
+## 验证记录
+
+<!-- 参考 docs/TESTING.md。列出实际执行的命令、结果、实机或模拟环境、未验证项和原因。 -->
+
+- 构建与系统环境
+- 复现步骤与修复后结果
+- 失败、取消或拒绝授权时的行为
+
+## 提交前核对
+
+- [ ] 已检查差异和提交范围，排除本机配置、私钥、构建包及测试数据。
+- [ ] 已核对受影响的安全边界，包括文件操作、权限、账号、服务和更新签名。
+- [ ] 如有新增联网行为，已说明触发条件与发送字段，并复核网络审计规则。
+- [ ] 如有界面改动，已说明窄窗口、明暗主题、键盘及辅助功能验证情况。
+- [ ] 如有引入第三方内容，已核对来源、分发许可和随包声明，保留原有适用许可。
+
+<!-- 如需展示界面，请只提供脱敏后的样例截图。不要附真实日志、会话、服务凭据、私有仓库链接或目录截图。 -->

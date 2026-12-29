@@ -10,7 +10,7 @@ struct SupportCard: View {
     @State private var phase: Phase = .asking
     @State private var revealed = false
     @State private var iconBounce = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reduceWorkspaceMotion) private var reduceMotion
 
     var body: some View {
         Group {

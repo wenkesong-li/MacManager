@@ -26,11 +26,13 @@ struct RespondsToModuleShortcuts: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: appState.scanShortcutNonce) { _, _ in
-                guard isSelected, canScan else { return }
+                guard isSelected, canScan, appState.acceptsModuleShortcuts,
+                      appState.scanShortcutPage == appState.workspace.selected else { return }
                 onScan()
             }
             .onChange(of: appState.cleanShortcutNonce) { _, _ in
-                guard isSelected, canClean, let onClean else { return }
+                guard isSelected, canClean, appState.acceptsModuleShortcuts,
+                      appState.cleanShortcutPage == appState.workspace.selected, let onClean else { return }
                 onClean()
             }
     }

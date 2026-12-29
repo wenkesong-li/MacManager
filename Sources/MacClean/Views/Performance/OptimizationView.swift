@@ -7,6 +7,7 @@ struct OptimizationView: View {
     @State private var launchDaemons: [AutoStartItem] = []
     @State private var selectedTab = 0
     @State private var isLoading = true
+    @State private var search = ""
     @State private var showAlert = false
     @State private var alertMessage = ""
 
@@ -34,14 +35,10 @@ struct OptimizationView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
 
-            ViewThatFits(in: .horizontal) {
-                sectionPicker.pickerStyle(.segmented).fixedSize(horizontal: true, vertical: false)
-                sectionPicker.pickerStyle(.menu)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .labelsHidden()
-            .padding(.horizontal, 24)
-            .padding(.bottom, 14)
+            sectionPicker
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 10)
 
             Group {
                 if selectedTab == 0 {
@@ -78,16 +75,17 @@ struct OptimizationView: View {
             Button("OK") { showAlert = false }
         }
         .task { refresh() }
+        .onChange(of: selectedTab) { _, _ in search = "" }
     }
 
     private var sectionPicker: some View {
-        Picker(L10n.tr("分区", "Section", "Раздел"), selection: $selectedTab) {
-            Text(L10n.tr("占用资源", "Resource Hogs", "Нагрузка")).tag(0)
-            Text(L10n.tr("登录项", "Login Items", "Объекты входа")).tag(1)
-            Text(L10n.tr("启动代理", "Launch Agents", "Агенты запуска")).tag(2)
-            Text(L10n.tr("启动守护进程", "Launch Daemons", "Демоны запуска")).tag(3)
-            Text(L10n.tr("文件打开方式", "File Associations", "Связи файлов")).tag(4)
-        }
+        ToolFilter(title: L10n.tr("分区", "Section", "Раздел"), selection: $selectedTab, options: [
+            .init(0, L10n.tr("占用资源", "Resource Hogs", "Нагрузка"), "waveform.path.ecg"),
+            .init(1, L10n.tr("登录项", "Login Items", "Объекты входа"), "person.crop.circle"),
+            .init(2, L10n.tr("启动代理", "Launch Agents", "Агенты запуска"), "play.rectangle"),
+            .init(3, L10n.tr("启动守护进程", "Launch Daemons", "Демоны запуска"), "server.rack"),
+            .init(4, L10n.tr("文件打开方式", "File Associations", "Связи файлов"), "doc.badge.gearshape")
+        ])
     }
 
     // MARK: - Item List
@@ -107,23 +105,46 @@ struct OptimizationView: View {
             }
             .frame(maxWidth: .infinity)
         } else {
-            List {
-                ForEach(items, id: \.id) { item in
-                    ItemRow(item: item, onToggle: { newVal in
-                        do {
-                            try manager.toggleItem(item, enabled: newVal)
-                            refresh()
-                        } catch {
-                            alertMessage = error.localizedDescription
-                            showAlert = true
+            let filtered = search.isEmpty ? items : items.filter { item in
+                item.name.localizedCaseInsensitiveContains(search)
+                    || item.bundleIdentifier?.localizedCaseInsensitiveContains(search) == true
+                    || item.programPath?.localizedCaseInsensitiveContains(search) == true
+            }
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    ToolSearchField(L10n.tr("搜索名称、标识符或路径", "Search names, identifiers or paths", "Поиск по имени, идентификатору или пути"), text: $search)
+                    Text("\(filtered.count) / \(items.count)")
+                        .font(.callout.monospacedDigit()).foregroundStyle(Color.managerMuted).fixedSize()
+                }.padding(.horizontal, 16).padding(.vertical, 12)
+                Divider()
+                if filtered.isEmpty {
+                    VStack(spacing: 12) {
+                        Label(L10n.tr("没有匹配的启动项", "No matching startup items", "Нет совпадений"), systemImage: "magnifyingglass")
+                            .foregroundStyle(Color.managerMuted)
+                        Button(L10n.tr("清空搜索", "Clear search", "Очистить поиск")) { search = "" }
+                            .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List {
+                        ForEach(filtered, id: \.id) { item in
+                            ItemRow(item: item, onToggle: { newVal in
+                                do {
+                                    try manager.toggleItem(item, enabled: newVal)
+                                    refresh()
+                                } catch {
+                                    alertMessage = error.localizedDescription
+                                    showAlert = true
+                                }
+                            }, onOpenConfig: {
+                                manager.openConfigInFinder(item)
+                            })
                         }
-                    }, onOpenConfig: {
-                        manager.openConfigInFinder(item)
-                    })
+                    }
+                    .listStyle(.inset)
+                    .scrollContentBackground(.hidden)
                 }
             }
-            .listStyle(.inset)
-            .scrollContentBackground(.hidden)
         }
     }
 
@@ -171,25 +192,12 @@ private struct ItemRow: View {
                     .lineLimit(1)
 
                 HStack(spacing: 6) {
-                    // Source type badge
-                    Text(item.sourceType.localizedName)
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(sourceTypeColor.opacity(0.2))
-                        .foregroundStyle(sourceTypeColor)
-                        .clipShape(Capsule())
-
                     if item.isSystem {
-                        Text(L10n.tr("系统", "System", "Системный"))
-                            .font(.caption.weight(.medium))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(.orange.opacity(0.2))
-                            .foregroundStyle(.orange)
-                            .clipShape(Capsule())
+                        Text(L10n.tr("系统", "System", "Системный")).fontWeight(.medium)
                     }
-                }
+                    let detail = item.programPath ?? item.bundleIdentifier ?? item.sourceType.localizedName
+                    Text(verbatim: detail).lineLimit(1).truncationMode(.middle).help(detail)
+                }.font(.caption).foregroundStyle(Color.managerMuted)
             }
 
             Spacer(minLength: 0)
@@ -198,13 +206,14 @@ private struct ItemRow: View {
             if item.sourceType != .loginItem && item.isSystem {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.managerMuted)
+                    .help(L10n.tr("系统只读项目", "Read-only system item", "Системный объект только для чтения"))
             } else {
                 Toggle("", isOn: Binding(
                     get: { item.isEnabled },
                     set: { onToggle($0) }
                 ))
-                .toggleStyle(.switch)
+                .toggleStyle(.switch).labelsHidden()
                 .accessibilityLabel(item.name)
             }
 
@@ -220,13 +229,5 @@ private struct ItemRow: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
-    }
-
-    private var sourceTypeColor: Color {
-        switch item.sourceType {
-        case .loginItem:    return .blue
-        case .launchAgent:  return .orange
-        case .launchDaemon: return .purple
-        }
     }
 }

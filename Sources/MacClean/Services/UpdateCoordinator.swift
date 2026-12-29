@@ -16,6 +16,7 @@ final class UpdateCoordinator {
         var id: String { version }
     }
 
+    private var checking = false
     /// Non-nil when a newer, non-skipped version was found this session.
     var pendingUpdate: PendingUpdate?
 
@@ -40,10 +41,13 @@ final class UpdateCoordinator {
     /// launch and on app-activation; the persisted last-check date throttles it
     /// to once per `UpdateScheduler.checkInterval`, and one popup per session.
     func runCheckIfDue() async {
-        guard automaticChecksEnabled, pendingUpdate == nil else { return }
+        guard !checking, automaticChecksEnabled, pendingUpdate == nil else { return }
         guard UpdateScheduler.isCheckDue(now: Date(), lastCheck: lastCheck) else { return }
 
+        checking = true
+        defer { checking = false }
         let result = await UpdateChecker.check()
+        guard !Task.isCancelled, automaticChecksEnabled else { return }
         // Stamp the time even on failure so a flaky network can't tight-loop.
         defaults.set(Date().timeIntervalSinceReferenceDate, forKey: Key.lastCheck)
 

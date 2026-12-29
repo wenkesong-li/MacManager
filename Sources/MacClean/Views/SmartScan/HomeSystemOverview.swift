@@ -4,84 +4,250 @@ import SwiftUI
 struct HomeSystemOverview: View {
     let reading: LiveSystemStats.Reading?
     let diskName: String
+    let width: CGFloat
+    let short: Bool
+    let refreshing: Bool
+    let onRefresh: () -> Void
+    let startScan: () -> Void
+    @AppStorage(ManagerTheme.key) private var theme: ManagerTheme = .polar
+    @AppStorage("removeBackgroundColors") private var plain = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.reduceWorkspaceMotion) private var reduceMotion
+    @Environment(\.moduleIsSelected) private var selected
+    @Environment(\.scenePhase) private var scene
+    @State private var samples: [HomeSample] = []
     private var stats: SystemStatsCollector.SystemStats? { reading?.stats }
+    private var compact: Bool { short || width < 710 }
+    private var spacing: CGFloat { compact ? 10 : 15 }
+    private var sideMetrics: Bool { theme == .polar && width >= 570 }
+    private var metricHeight: CGFloat { short ? 84 : (compact ? 94 : (width < 880 ? 103 : 113)) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 8) {
-                HomeGauge(title: "CPU", symbol: "cpu", value: stats?.cpuUsage, tint: .blue,
-                          caption: gpu, detail: uptime)
-                HomeGauge(title: L10n.tr("内存", "Memory", "Память"), symbol: "memorychip",
-                          value: stats?.memoryPressure, tint: .purple, caption: memory, detail: swap)
-                HomeGauge(title: L10n.tr("磁盘", "Disk", "Диск"), symbol: "internaldrive",
-                          value: disk?.usedFraction, tint: .teal, caption: freeSpace, detail: capacity)
-                    .help(diskHelp)
-            }
-            .padding(.horizontal, 12).padding(.vertical, 20)
-            Divider().opacity(0.65).padding(.horizontal, 20)
-            HStack(spacing: 12) {
-                transfer("arrow.down.circle.fill", .blue, L10n.tr("下载", "Download"), reading?.network?.formattedIn)
-                Spacer(minLength: 0)
-                transfer("arrow.up.circle.fill", .teal, L10n.tr("上传", "Upload"), reading?.network?.formattedOut)
-                Spacer(minLength: 0)
-                if let battery = stats?.batteryLevel {
-                    let charging = stats?.batteryIsCharging == true
-                    HStack(spacing: 6) {
-                        Image(systemName: batteryIcon(battery, charging: charging))
-                            .foregroundStyle(battery <= 0.2 && !charging ? Color.orange : Color.green)
-                        Text(charging ? L10n.tr("充电中", "Charging") : L10n.tr("电池", "Battery"))
-                            .foregroundStyle(.secondary)
-                        Text(battery, format: .percent.precision(.fractionLength(0))).fontWeight(.semibold)
+        Group {
+            if sideMetrics {
+                HStack(spacing: spacing) {
+                    polarDisplay
+                    VStack(spacing: spacing) { metrics }
+                        .frame(width: max(196, width * 0.32))
+                }
+            } else {
+                VStack(spacing: spacing) {
+                    switch theme {
+                    case .glacier: dayDisplay.toolSurface()
+                    case .polar: polarDisplay
+                    case .dawn: dayDisplay
                     }
-                    .help(stats?.batteryTemperature.map { String(format: "%.1f °C", $0) } ?? L10n.tr("电池", "Battery"))
-                } else {
-                    Label(L10n.tr("网络速度", "Network speed"), systemImage: "network").foregroundStyle(.secondary)
+                    HStack(spacing: spacing) { metrics }
                 }
             }
-            .font(.system(size: 12)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, 22).padding(.vertical, 15)
         }
+        .id(theme)
+        .transition(.opacity.combined(with: .scale(scale: 0.976, anchor: .top)))
+        .animation(reduceMotion || !selected || scene != .active ? nil : .smooth(duration: 0.4), value: theme)
+        .onChange(of: reading?.updated, initial: true) { _, timestamp in
+            guard let timestamp, let stats else { return }
+            if let previous = samples.last?.time {
+                let gap = timestamp.timeIntervalSince(previous)
+                if gap <= 0 || gap > 10 { samples.removeAll(keepingCapacity: true) }
+            }
+            samples.removeAll { timestamp.timeIntervalSince($0.time) > 60 }
+            samples.append(HomeSample(time: timestamp, cpu: stats.cpuUsage, memory: stats.memoryPressure,
+                                      network: reading?.network?.bytesInPerSecond))
+        }
+    }
+
+    private var dayDisplay: some View {
+        let wide = width >= 825
+        let height = short ? 164.0 : compact ? 183.0 : theme == .dawn ? 251.0 : 230.0
+        return HStack(spacing: compact ? 6 : 14) {
+            VStack(alignment: .leading, spacing: compact ? 9 : 14) {
+                HStack(spacing: 6) {
+                    WorkspaceNameButton(font: .system(size: compact ? 22 : (theme == .dawn ? 34 : 31), weight: .bold))
+                    refreshButton
+                }
+                HStack(spacing: 8) {
+                    statusIndicator
+                    Text(uptime)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.78)
+                }.font(.callout)
+                HStack(spacing: 13) {
+                    scanButton
+                    if wide {
+                        Button { ManagerStatus.shared.open(.spaceLens) } label: {
+                            HStack(spacing: 4) {
+                                Text(L10n.tr("分析空间", "Analyze storage"))
+                                Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
+                            }.font(.callout.weight(.semibold)).foregroundStyle(theme.accent)
+                        }.buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, compact ? 3 : 10)
+            }
+            .frame(width: wide ? 236 : compact ? 137 : 170, alignment: .leading)
+            HomeThemeArtwork(theme: theme)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, theme == .glacier ? 11 : 0)
+            diskSummary
+                .frame(width: wide ? 224 : compact ? 150 : 183, alignment: .leading)
+        }
+        .frame(height: height)
+        .padding(.horizontal, compact ? 13 : 27)
+    }
+
+    private var polarDisplay: some View {
+        let height = sideMetrics ? 3 * metricHeight + 2 * spacing : 290
+        let diameter = height - (compact ? 78 : 92)
+        return VStack(spacing: 0) {
+            ZStack {
+                HomeThemeArtwork(theme: .polar).frame(width: diameter, height: diameter)
+                VStack(spacing: 3) {
+                    if let disk {
+                        HStack(alignment: .firstTextBaseline, spacing: 1) {
+                            Text(disk.usedFraction * 100, format: .number.precision(.fractionLength(1)))
+                                .font(.system(size: diameter * 0.124, weight: .semibold))
+                                .tracking(-0.7).monospacedDigit()
+                            Text("%").font(.system(size: diameter * 0.075, weight: .medium))
+                        }.lineLimit(1).minimumScaleFactor(0.78)
+                    } else {
+                        Text("—").font(.title)
+                    }
+                    Text(L10n.tr("磁盘已用", "Disk used", "Диск занят"))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                .frame(width: diameter * 0.44)
+                .accessibilityElement(children: .combine)
+                .allowsHitTesting(false)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack(spacing: 9) {
+                VStack(alignment: .leading, spacing: 5) {
+                    diskButton
+                    if let disk {
+                        Text(L10n.tr("可用", "Free", "Свободно") + " " + FileSizeFormatter.format(disk.free)
+                             + " / " + FileSizeFormatter.format(disk.total))
+                            .font(.callout).monospacedDigit()
+                            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.73)
+                    }
+                }
+                Spacer(minLength: 0)
+                scanButton
+            }.padding(.horizontal, compact ? 14 : 24).padding(.bottom, compact ? 12 : 21)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .overlay(alignment: .topLeading) {
+            HStack(spacing: 5) {
+                WorkspaceNameButton(font: .system(size: compact ? 13 : 15, weight: .semibold))
+                    .layoutPriority(1)
+                refreshButton
+            }
+            .padding(.leading, compact ? 14 : 22).padding(.top, 10)
+            .frame(maxWidth: compact ? 172 : 233, alignment: .leading)
+        }
+        .overlay(alignment: .topTrailing) { battery.padding(14) }
+        .background { if !plain { PolarSky() } }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .toolSurface()
     }
 
-    private func transfer(_ symbol: String, _ tint: Color, _ label: String, _ value: String?) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).foregroundStyle(tint).font(.system(size: 15))
-            Text(label).foregroundStyle(.secondary)
-            Text(value ?? "—").fontWeight(.semibold)
+    private var refreshButton: some View {
+        Button(action: onRefresh) {
+            if refreshing { ProgressView().controlSize(.small) }
+            else { Image(systemName: "arrow.clockwise") }
+        }
+        .buttonStyle(ToolIconStyle(compact: true))
+        .accessibilityLabel(L10n.tr("刷新系统状态和废纸篓", "Refresh system stats and Trash"))
+        .help(L10n.tr("刷新系统状态和废纸篓", "Refresh system stats and Trash") + " · " + updated)
+        .disabled(refreshing)
+    }
+
+    private var updated: String {
+        guard let reading, reading.stats != nil else {
+            return reading == nil ? L10n.tr("读取中", "Reading") : L10n.tr("暂不可用", "Unavailable")
+        }
+        return reading.updated.formatted(date: .omitted, time: .standard)
+    }
+
+    private var statusIndicator: some View {
+        let live = stats != nil && (reading?.updated.timeIntervalSinceNow ?? -11) > -10
+        return HStack(spacing: 6) {
+            Circle().fill(live ? Color.green : Color.orange).frame(width: 7, height: 7)
+                .background((live ? Color.green : Color.orange).opacity(0.14), in: Circle().inset(by: -4))
+            if !compact { Text(live ? L10n.tr("运行中", "Live") : updated) }
+        }
+        .help(updated)
+    }
+
+    private var scanButton: some View {
+        Button(action: startScan) {
+            Label(L10n.tr("智能扫描", "Smart Scan", "Умная проверка"), systemImage: "viewfinder")
+                .font(.system(size: compact ? 13 : 14, weight: .semibold))
+                .padding(.horizontal, compact ? 0 : 5)
+                .frame(minHeight: compact ? 28 : 35)
+        }
+        .buttonStyle(ToolActionStyle(.primary))
+        .help(L10n.tr("扫描后选择要清理的文件", "Review files before cleaning"))
+    }
+
+    private var diskButton: some View {
+        Button { ManagerStatus.shared.open(.spaceLens) } label: {
+            HStack(spacing: 6) {
+                if theme != .polar { Image(systemName: "internaldrive") }
+                Text(diskName.components(separatedBy: " · ").first.flatMap { $0.isEmpty ? nil : $0 }
+                     ?? L10n.tr("启动磁盘", "Startup disk"))
+                    .font(theme == .polar ? .system(size: compact ? 16 : 20, weight: .semibold) : .callout)
+                    .lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.forward").font(.caption2)
+            }.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.tr("分析空间", "Analyze storage") + " · " + diskName)
+        .accessibilityHint(L10n.tr("分析空间", "Analyze storage"))
+    }
+
+    private var diskSummary: some View {
+        VStack(alignment: .leading, spacing: compact ? 9 : 14) {
+            diskButton.foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if let disk {
+                    let parts = FileSizeFormatter.shortFormat(disk.free)
+                    Text(parts.value)
+                        .font(.system(size: compact ? 24 : 31, weight: .semibold))
+                        .monospacedDigit()
+                    Text(parts.unit).font(.headline)
+                } else { Text("—").font(.title) }
+                Text(L10n.tr("可用", "Free", "Свободно")).font(.callout)
+            }.lineLimit(1).minimumScaleFactor(0.7).accessibilityElement(children: .combine)
+            if let disk {
+                CapacityTrack(fraction: disk.usedFraction, plain: plain, theme: theme)
+                HStack(spacing: 3) {
+                    Text(L10n.tr("已用", "Used", "Занято") + " " + disk.usedFraction.formatted(.percent.precision(.fractionLength(1))))
+                    Spacer(minLength: 2)
+                    Text(L10n.tr("共", "Total") + " " + FileSizeFormatter.format(disk.total))
+                }
+                .lineLimit(1).minimumScaleFactor(0.72)
+                .font(.callout).foregroundStyle(.secondary)
+                .help(FileSizeFormatter.format(disk.used))
+            }
+            battery
         }
     }
 
-    private func batteryIcon(_ value: Double, charging: Bool) -> String {
-        if charging { return "battery.100.bolt" }
-        return "battery.\(Int((value * 4).rounded()) * 25)"
-    }
-
-    private var gpu: String {
-        if let usage = stats?.gpuUsage {
-            return "GPU " + usage.formatted(.percent.precision(.fractionLength(0)))
+    @ViewBuilder private var battery: some View {
+        if let stats, let level = stats.batteryLevel {
+            let charging = stats.batteryIsCharging
+            let icon = charging ? "battery.100.bolt" : "battery.\(Int((level * 4).rounded()) * 25)percent"
+            HStack(spacing: 5) {
+                Image(systemName: icon).foregroundStyle(level < 0.2 && !charging ? .orange : Color.secondary)
+                Text(level, format: .percent.precision(.fractionLength(0)))
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
+            .help([charging ? L10n.tr("充电中", "Charging") : L10n.tr("电池", "Battery"),
+                   stats.batteryTemperature.map { String(format: "%.1f °C", $0) }]
+                .compactMap { $0 }.joined(separator: " · "))
         }
-        let count = ProcessInfo.processInfo.activeProcessorCount
-        return L10n.tr("\(count) 个逻辑核心", "\(count) logical cores")
-    }
-
-    private var uptime: String {
-        guard let stats else { return "—" }
-        let hours = Int(stats.uptime) / 3600
-        let minutes = Int(stats.uptime) / 60 % 60
-        if hours >= 24 { return L10n.tr("已运行 \(hours / 24) 天 \(hours % 24) 小时", "Up \(hours / 24)d \(hours % 24)h") }
-        return L10n.tr("已运行 \(hours) 小时 \(minutes) 分钟", "Up \(hours)h \(minutes)m")
-    }
-
-    private var memory: String {
-        guard let stats, stats.memoryTotal > 0 else { return "—" }
-        return "\(FileSizeFormatter.format(stats.memoryUsed)) / \(FileSizeFormatter.format(stats.memoryTotal))"
-    }
-
-    private var swap: String {
-        guard let stats else { return "—" }
-        let size = FileSizeFormatter.format(stats.swapUsed)
-        return L10n.tr("交换空间 \(size)", "Swap \(size)")
     }
 
     private var disk: DiskUsage? {
@@ -89,59 +255,193 @@ struct HomeSystemOverview: View {
         return DiskUsage(total: stats.diskTotal, free: stats.diskFree)
     }
 
-    private var freeSpace: String {
-        guard let disk else { return "—" }
-        let free = FileSizeFormatter.format(disk.free)
-        return L10n.tr("\(free) 可用", "\(free) free", "Свободно: \(free)")
+    private var uptime: String {
+        guard let stats else { return "—" }
+        let hours = Int(stats.uptime) / 3600
+        let minutes = Int(stats.uptime) / 60 % 60
+        if hours >= 24 { return L10n.tr("已开机 \(hours / 24) 天 \(hours % 24) 小时", "Up \(hours / 24)d \(hours % 24)h") }
+        return L10n.tr("已开机 \(hours) 小时 \(minutes) 分钟", "Up \(hours)h \(minutes)m")
     }
 
-    private var capacity: String {
-        guard let disk else { return "—" }
-        let total = FileSizeFormatter.format(disk.total)
-        return L10n.tr("总容量 \(total)", "\(total) total")
+    private var metrics: some View {
+        let dark = scheme == .dark
+        let cpuColor: Color = theme == .dawn ? .pink : dark ? .cyan : .blue
+        let networkColor: Color = theme == .dawn ? .orange : dark ? .mint : .teal
+        let gpu = stats?.gpuUsage.map { "GPU " + $0.formatted(.percent.precision(.fractionLength(0))) }
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        let coreLabel = L10n.tr("\(cores) 个逻辑核心", "\(cores) logical cores")
+        let memory = stats.map { FileSizeFormatter.format($0.memoryUsed) + " / " + FileSizeFormatter.format($0.memoryTotal) }
+        let swap = stats.map { L10n.tr("交换空间", "Swap") + " " + FileSizeFormatter.format($0.swapUsed) }
+        let upload = reading?.network.map { L10n.tr("上传", "Upload") + " " + $0.formattedOut }
+        return Group {
+            HomeMetric(icon: "cpu", name: "CPU", value: percent(stats?.cpuUsage), caption: gpu ?? coreLabel,
+                       detail: [coreLabel, gpu, uptime].compactMap { $0 }.joined(separator: " · "),
+                       color: cpuColor, points: samples.map { ($0.time, $0.cpu) }, network: false)
+            HomeMetric(icon: "memorychip", name: L10n.tr("内存", "Memory"), value: percent(stats?.memoryPressure),
+                       caption: memory ?? "—", detail: swap ?? "—",
+                       color: dark ? Color(red: 0.74, green: 0.53, blue: 1) : .purple,
+                       points: samples.map { ($0.time, $0.memory) }, network: false)
+            HomeMetric(icon: "network", name: L10n.tr("网络", "Network"), value: reading?.network?.formattedIn ?? "—",
+                       caption: upload ?? "—", detail: L10n.tr("下载速率", "Download rate"),
+                       color: networkColor, points: samples.compactMap { sample in
+                           sample.network.map { (sample.time, $0) }
+                       }, network: true)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: metricHeight)
+        .toolSurface()
     }
 
-    private var diskHelp: String {
-        guard let disk else { return diskName }
-        return diskName + "\n" + L10n.tr("已用", "Used", "Занято") + " " + FileSizeFormatter.format(disk.used)
+    private func percent(_ value: Double?) -> String {
+        value?.formatted(.percent.precision(.fractionLength(0))) ?? "—"
     }
 }
 
-private struct HomeGauge: View {
-    let title: String
-    let symbol: String
-    let value: Double?
-    let tint: Color
-    let caption: String
-    let detail: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+private struct CapacityTrack: View {
+    let fraction: Double
+    let plain: Bool
+    let theme: ManagerTheme
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                let fraction = min(1, max(0, value ?? 0))
-                let color = fraction > 0.9 ? Color.orange : tint
-                let stroke = StrokeStyle(lineWidth: 9, lineCap: .round)
-                Circle().stroke(color.opacity(0.13), style: stroke)
-                Circle().trim(from: 0, to: fraction)
-                    .stroke(AngularGradient(colors: [color.opacity(0.64), color, color],
-                                            center: .center, startAngle: .zero, endAngle: .degrees(360)), style: stroke)
-                    .rotationEffect(.degrees(-90))
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: fraction)
-                VStack(spacing: 4) {
-                    Image(systemName: symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(color)
-                    Text(value == nil ? "—" : fraction.formatted(.percent.precision(.fractionLength(0))))
-                        .font(.system(size: 23, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
+        GeometryReader { proxy in
+            Capsule().fill(.primary.opacity(0.09))
+                .overlay(alignment: .leading) {
+                    let colors: [Color] = plain ? [.primary, .primary] : Array(theme.spectrum.prefix(2))
+                    Capsule().fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+                        .frame(width: proxy.size.width * fraction)
+                }
+        }
+        .frame(height: 7)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct PolarSky: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        Canvas { context, size in
+            let dark = scheme == .dark
+            let center = CGPoint(x: size.width / 2, y: size.height * 0.37)
+            let gradient = Gradient(colors: [Color.indigo.opacity(dark ? 0.32 : 0.10), .clear])
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .radialGradient(
+                gradient, center: center, startRadius: 0, endRadius: size.height * 0.78))
+            for i in 0..<164 {
+                let x = CGFloat((i * 73) % 173) / 173 * size.width
+                let y = CGFloat((i * 121) % 167) / 167 * size.height
+                guard hypot(x - center.x, y - center.y) > size.height * 0.23 else { continue }
+                let opacity = i.isMultiple(of: 3) ? 0.32 : 0.18
+                context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 1.3, height: 1.3)),
+                             with: .color((dark ? Color.cyan : .indigo).opacity(opacity)))
+            }
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+private struct HomeSample {
+    let time: Date
+    let cpu, memory: Double
+    let network: Double?
+}
+
+private struct HomeMetric: View {
+    let icon: String
+    let name: String
+    let value: String
+    let caption: String
+    let detail: String
+    let color: Color
+    let points: [(Date, Double)]
+    let network: Bool
+    @State private var showing = false
+    @State private var hovering = false
+    @Environment(\.reduceWorkspaceMotion) private var reduceMotion
+
+    var body: some View {
+        Button { showing = true } label: {
+            GeometryReader { bounds in
+                let tight = bounds.size.width < 215 || bounds.size.height < 92
+                let inset: CGFloat = tight ? 10 : 18
+                VStack(alignment: .leading, spacing: tight ? 4 : 6) {
+                    Label(name, systemImage: icon)
+                        .font(.system(size: tight ? 12 : 14, weight: .semibold))
+                    HStack(spacing: 4) {
+                        let parts = value.split(separator: " ", maxSplits: 1)
+                        Text(network ? String(parts.first ?? "—") : value.replacingOccurrences(of: "%", with: ""))
+                            .font(.system(size: tight ? 20 : 26, weight: .semibold)).monospacedDigit()
+                        if network && parts.count == 2 {
+                            Text(String(parts[1])).font(.callout.weight(.semibold))
+                        } else if !network && value.contains("%") {
+                            Text("%").font(.callout.weight(.semibold))
+                        }
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.66)
+                    .frame(maxWidth: (bounds.size.width - inset * 2) * (network ? 0.63 : 0.50), alignment: .leading)
+                    Text(caption).font(.system(size: tight ? 11 : 12.5))
+                        .lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, inset)
+                .frame(width: bounds.size.width, height: bounds.size.height, alignment: .leading)
+                .overlay(alignment: .trailing) {
+                    graph.frame(width: bounds.size.width * (network ? 0.32 : 0.41), height: bounds.size.height * 0.4)
+                        .padding(.trailing, inset)
                 }
             }
-            .frame(width: 104, height: 104).padding(5)
-            Text(title).font(.system(size: 15, weight: .semibold)).padding(.top, 10)
-            Text(caption).font(.system(size: 12, weight: .medium)).padding(.top, 5)
-            Text(detail).font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+            .contentShape(Rectangle())
         }
-        .lineLimit(1).minimumScaleFactor(0.75)
-        .frame(minWidth: 0, maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 16, tint: color))
+        .offset(y: hovering && !reduceMotion ? -2 : 0)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: hovering)
+        .onHover { hovering = $0 }
+        .help(detail)
+        .accessibilityLabel(name)
+        .accessibilityValue(value + " · " + caption)
+        .popover(isPresented: $showing) {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(name, systemImage: icon).font(.headline)
+                Text(value + " · " + caption).font(.title3.weight(.semibold)).monospacedDigit()
+                Text(detail).foregroundStyle(.secondary)
+                graph.frame(height: 74)
+                if let first = points.first, let last = points.last, points.count > 1,
+                   let peak = points.map({ $0.1 }).max() {
+                    let duration = max(1, Int(last.0.timeIntervalSince(first.0).rounded()))
+                    let top = network ? NetworkRate.format(peak) : peak.formatted(.percent.precision(.fractionLength(1)))
+                    Text(L10n.tr("近 \(duration) 秒峰值 \(top)", "Peak in the last \(duration)s · \(top)"))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(L10n.tr("正在等待更多采样…", "Waiting for more measurements…"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }.padding(18).frame(width: 310)
+        }
+    }
+
+    private var graph: some View {
+        Canvas { context, size in
+            let box = CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3)
+            guard box.width > 0, let start = points.first?.0, let end = points.last?.0 else { return }
+            // Stretch only the observed interval. The first sample is a single point.
+            let duration = max(0.001, end.timeIntervalSince(start))
+            let limit = network ? max(1, points.map { $0.1 }.max() ?? 0) : 1
+            let marks = points.map { time, value in
+                CGPoint(x: box.maxX - box.width * end.timeIntervalSince(time) / duration,
+                        y: box.maxY - box.height * min(1, max(0, value / limit)))
+            }
+            guard let first = marks.first, let last = marks.last else { return }
+            if marks.count > 1 {
+                var path = Path()
+                path.addLines(marks)
+                var area = path
+                area.addLine(to: CGPoint(x: last.x, y: box.maxY))
+                area.addLine(to: CGPoint(x: first.x, y: box.maxY))
+                area.closeSubpath()
+                context.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(0.38), .clear]),
+                             startPoint: CGPoint(x: 0, y: box.minY), endPoint: CGPoint(x: 0, y: box.maxY)))
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
+            }
+            context.fill(Path(ellipseIn: CGRect(x: last.x - 2.3, y: last.y - 2.3, width: 4.6, height: 4.6)), with: .color(color))
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }

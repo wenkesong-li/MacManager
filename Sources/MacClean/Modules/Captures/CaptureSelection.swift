@@ -293,7 +293,7 @@ final class SelectionPanel: NSPanel {
 
     override func cancelOperation(_ sender: Any?) { contentView?.cancelOperation(sender) }
     override func rightMouseDown(with event: NSEvent) { cancelOperation(nil) }
-    override var canBecomeKey: Bool { true }
+    nonisolated override var canBecomeKey: Bool { true }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 

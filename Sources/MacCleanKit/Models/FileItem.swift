@@ -49,7 +49,7 @@ public struct FileItem: Identifiable, Hashable, Sendable {
     }
 
     public var formattedSize: String {
-        ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
+        FileSizeFormatter.format(size)
     }
 
     public var fileExtension: String {
@@ -59,7 +59,10 @@ public struct FileItem: Identifiable, Hashable, Sendable {
     public var age: TimeInterval? {
         modificationDate.map { Date().timeIntervalSince($0) }
     }
+}
 
+// Re-scanning changes display metadata, but not the identity of a path.
+extension FileItem {
     public func hash(into hasher: inout Hasher) {
         hasher.combine(url)
     }

@@ -9,23 +9,8 @@ struct FileHandlerView: View {
         VStack(spacing: 0) {
             // Top bar: search + restore button
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                    .font(.system(size: 12))
-                TextField(L10n.tr("搜索文件类型或应用...", "Search file type or app...", "Поиск по типу файла или приложению..."),
-                          text: $viewModel.searchText)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                if !viewModel.searchText.isEmpty {
-                    Button(action: { viewModel.searchText = "" }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(ToolIconStyle())
-                    .accessibilityLabel(L10n.tr("清除搜索", "Clear search"))
-                }
-                Spacer()
+                ToolSearchField(L10n.tr("搜索文件类型或应用", "Search file types or apps", "Поиск по типу файла или приложению"),
+                                text: $viewModel.searchText)
                 Button(action: {
                     viewModel.loadBackups()
                     viewModel.showRestoreSheet = true
@@ -34,12 +19,15 @@ struct FileHandlerView: View {
                         .font(.system(size: 12))
                 }
                 .buttonStyle(ToolIconStyle())
+                .accessibilityLabel(L10n.tr("版本历史", "Version history", "История версий"))
                 .help(L10n.tr("版本历史", "Version history", "История версий"))
                 Button(action: { viewModel.loadHandlers() }) {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12))
                 }
                 .buttonStyle(ToolIconStyle())
+                .disabled(viewModel.isLoading || viewModel.isRestoring)
+                .accessibilityLabel(L10n.tr("刷新", "Refresh", "Обновить"))
                 .help(L10n.tr("刷新", "Refresh", "Обновить"))
             }
             .padding(.horizontal, 16)
@@ -72,7 +60,9 @@ struct FileHandlerView: View {
                         .foregroundStyle(.secondary)
                     Text(L10n.tr("没有找到匹配的结果", "No matching results", "Совпадений не найдено"))
                         .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.managerMuted)
+                    Button(L10n.tr("清空搜索", "Clear search", "Очистить поиск")) { viewModel.searchText = "" }
+                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 }
                 Spacer()
             } else {
@@ -108,12 +98,18 @@ struct FileHandlerView: View {
                 Label(L10n.tr("还原版本", "Restore Version", "Восстановить версию"), systemImage: "clock.arrow.circlepath")
                     .font(.title3.weight(.semibold))
                 Spacer()
+                if viewModel.isRestoring {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.tr("正在还原…", "Restoring…", "Восстановление…")).font(.callout)
+                }
                 Button(action: { viewModel.showRestoreSheet = false }) {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(ToolIconStyle())
                 .accessibilityLabel(L10n.tr("关闭", "Close"))
+                .keyboardShortcut(.cancelAction)
+                .disabled(viewModel.isRestoring)
             }
             .padding()
 
@@ -146,6 +142,7 @@ struct FileHandlerView: View {
             }
         }
         .frame(width: 480, height: 360)
+        .interactiveDismissDisabled(viewModel.isRestoring)
     }
 }
 
@@ -226,7 +223,7 @@ private struct HandlerRowView: View {
                     .lineLimit(1)
 
                 if let ct = handler.contentType {
-                    Text("UTI: \(ct)")
+                    Text("UTI: \(ct)").lineLimit(1).truncationMode(.middle).help(ct)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else if handler.urlScheme != nil {
@@ -241,7 +238,7 @@ private struct HandlerRowView: View {
             // App Name
             if let info = appInfo {
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(info.name)
+                    Text(info.name).lineLimit(1).truncationMode(.middle).help(info.name)
                         .font(.system(size: 13))
                     if let bid = handler.appBundleIdentifier {
                         Text(bid)
@@ -263,6 +260,7 @@ private struct HandlerRowView: View {
                     .foregroundStyle(.red)
             }
             .buttonStyle(ToolIconStyle(destructive: true))
+            .accessibilityLabel(L10n.tr("删除关联 \(handler.fileTypeDescription)", "Remove association for \(handler.fileTypeDescription)"))
             .help(L10n.tr("删除此关联（自动备份当前版本）", "Remove (auto-backup created)", "Удалить связь (резервная копия создастся автоматически)"))
         }
         .padding(.vertical, 6)

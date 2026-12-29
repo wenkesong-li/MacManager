@@ -4,8 +4,7 @@ import MacCleanKit
 struct SmartScanView: View {
     @Environment(AppState.self) private var appState
     @State private var scanState: SmartScanState = .idle
-    @State private var completedModules: [CompletedModule] = []
-    @State private var currentModuleName: String = ""
+    @State private var stoppingCleanup = false
     @State private var selectedItems: Set<URL> = []
     @State private var cleanResults: [ScanResult] = []
     @State private var askForSupport = false
@@ -21,53 +20,47 @@ struct SmartScanView: View {
     @State private var selectedCleanSize: UInt64 = 0
     @State private var cleanSizeIndex: [URL: UInt64] = [:]
 
-    struct CompletedModule: Identifiable {
-        let id = UUID()
-        let name: String
-        let icon: String
-        let fileCount: Int
-        let size: UInt64
-    }
-
     enum SmartScanState {
         case idle
-        case scanning(phase: String, progress: Double, filesFound: Int, sizeFound: UInt64)
-        case results(cleanup: UInt64, protection: Int, performance: Int, totalSize: UInt64, moduleResults: [ModuleScanResult])
+        case scanning(step: Int?, filesFound: Int, sizeFound: UInt64)
+        case results([ModuleScanResult])
         case empty
-        case cleaning(progress: Double)
-        case done(summary: CleanSummary, breakdown: [SmartScanCleanup.RecentlyCleanedRow])
+        case failed(String)
+        case cleaning(progress: CleaningEngine.Progress?)
+        case done(summary: CleanSummary, skipped: Int, breakdown: [SmartScanCleanup.RecentlyCleanedRow])
     }
 
-    private static var moduleOrder: [(id: String, name: String, icon: String, group: String)] {
+    /// In AppState registration order. The four app and performance adapters
+    /// return [] without scanning, and heavy file modules are opt-in only.
+    private static var checks: [(item: SidebarItem, name: String)] {
         [
-            ("systemJunk", L10n.tr("系统垃圾", "System Junk", "Системный мусор"), "trash.circle.fill", L10n.tr("清理", "Cleanup", "Очистка")),
-            ("mailAttachments", L10n.tr("邮件附件", "Mail Attachments", "Почтовые вложения"), "paperclip.circle.fill", L10n.tr("清理", "Cleanup", "Очистка")),
-            ("trashBins", L10n.tr("废纸篓", "Trash Bins", "Корзины"), "trash.fill", L10n.tr("清理", "Cleanup", "Очистка")),
-            ("malware", L10n.tr("恶意软件清理", "Malware Removal", "Удаление угроз"), "shield.lefthalf.filled", L10n.tr("防护", "Protection", "Защита")),
-            ("privacy", L10n.tr("隐私清理", "Privacy", "Конфиденциальность"), "hand.raised.fill", L10n.tr("防护", "Protection", "Защита")),
-            ("optimization", L10n.tr("优化", "Optimization", "Оптимизация"), "gauge.with.dots.needle.67percent", L10n.tr("加速", "Speed", "Ускорение")),
-            ("maintenance", L10n.tr("维护", "Maintenance", "Обслуживание"), "wrench.and.screwdriver", L10n.tr("加速", "Speed", "Ускорение")),
-            ("uninstaller", L10n.tr("卸载器", "Uninstaller", "Удаление приложений"), "xmark.app.fill", L10n.tr("应用", "Apps", "Приложения")),
-            ("updater", L10n.tr("应用更新", "Updater", "Обновления"), "arrow.triangle.2.circlepath", L10n.tr("应用", "Apps", "Приложения")),
-            ("largeOldFiles", L10n.tr("大文件与旧文件", "Large & Old Files", "Большие и старые файлы"), "doc.richtext.fill", L10n.tr("文件", "Files", "Файлы")),
+            (.systemJunk, L10n.tr("系统垃圾", "System Junk", "Системный мусор")),
+            (.mailAttachments, L10n.tr("邮件附件", "Mail Attachments", "Почтовые вложения")),
+            (.trashBins, L10n.tr("废纸篓", "Trash Bins", "Корзины")),
+            (.malwareRemoval, L10n.tr("恶意软件清理", "Malware Removal", "Удаление угроз")),
+            (.privacy, L10n.tr("隐私清理", "Privacy", "Конфиденциальность"))
         ]
     }
+
+    @State private var totalCleanSize: UInt64 = 0
 
     var body: some View {
         Group {
             switch scanState {
             case .idle:
                 idleView
-            case .scanning(let phase, let progress, let filesFound, let sizeFound):
-                scanningView(phase: phase, progress: progress, filesFound: filesFound, sizeFound: sizeFound)
-            case .results(_, _, _, let totalSize, _):
-                resultsView(totalSize: totalSize)
+            case .scanning(let step, let files, let size):
+                scanningView(step: step, filesFound: files, sizeFound: size)
+            case .results:
+                resultsView
             case .empty:
-                emptyView
+                scanMessage(error: nil)
+            case .failed(let error):
+                scanMessage(error: error)
             case .cleaning(let progress):
                 cleaningView(progress: progress)
-            case .done(let summary, let breakdown):
-                doneView(summary: summary, breakdown: breakdown)
+            case .done(let summary, let skipped, let breakdown):
+                doneView(summary: summary, skipped: skipped, breakdown: breakdown)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -90,7 +83,7 @@ struct SmartScanView: View {
             onClean: { showCleanConfirm = true },
             canScan: {
                 switch scanState {
-                case .idle, .empty, .done, .results: true
+                case .idle, .empty, .failed, .done, .results: !showCleanConfirm
                 case .scanning, .cleaning: false
                 }
             }(),
@@ -107,185 +100,116 @@ struct SmartScanView: View {
         StorageHome(startScan: startScan)
     }
 
-    // MARK: - Scanning (redesigned)
+    // MARK: - Scanning
 
-    private func scanningView(phase: String, progress: Double, filesFound: Int, sizeFound: UInt64) -> some View {
-        VStack(spacing: 0) {
-            // Top stats bar
-            HStack(spacing: 24) {
-                statBadge(label: L10n.tr("进度"), value: "\(Int(progress * 100))%")
-                statBadge(label: L10n.tr("已发现文件", "Files Found", "Найдено файлов"), value: filesFound.formatted())
-                statBadge(label: L10n.tr("大小", "Size", "Размер"), value: FileSizeFormatter.format(sizeFound))
+    private func scanningView(step: Int?, filesFound: Int, sizeFound: UInt64) -> some View {
+        let checks = Self.checks
+        let completed = step ?? 0
+        return VStack(spacing: 16) {
+            HStack(spacing: 12) {
+                ToolHeader(item: .smartScan, subtitle: step == nil
+                    ? L10n.tr("正在准备扫描…", "Preparing scan…")
+                    : L10n.tr("已完成 \(completed) / \(checks.count) 项检查", "Completed \(completed) of \(checks.count) checks"))
+                Button(L10n.tr("取消", "Cancel", "Отмена")) { cancelScan() }
+                    .buttonStyle(ToolActionStyle(.secondary))
             }
-            .padding(.horizontal, 30)
-            .padding(.top, 16)
-            .padding(.bottom, 12)
-
-            // Progress bar
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(.primary.opacity(0.12))
-                        .frame(height: 6)
-
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(ModuleTheme.smartScan.buttonGradient)
-                        .frame(width: geo.size.width * progress, height: 6)
-                        .animation(.easeInOut(duration: 0.3), value: progress)
+            VStack(spacing: 12) {
+                HStack {
+                    Text(L10n.tr("已发现", "Found"))
+                        .foregroundStyle(Color.managerMuted)
+                    Spacer()
+                    Text(CleanupStrings.itemCount(filesFound))
+                    Text("·").foregroundStyle(Color.managerMuted)
+                    Text(FileSizeFormatter.format(sizeFound))
+                        .foregroundStyle(Color.managerAccent)
                 }
+                .font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                ProgressView(value: Double(completed), total: Double(checks.count))
+                    .tint(Color.managerAccent)
+                    .accessibilityLabel(L10n.tr("已完成的检查", "Completed checks"))
             }
-            .frame(height: 6)
-            .padding(.horizontal, 30)
-            .padding(.bottom, 16)
-
-            // Module checklist
+            .padding(16)
+            .toolSurface()
             DirectionalScrollView {
-                VStack(spacing: 2) {
-                    ForEach(Array(Self.moduleOrder.enumerated()), id: \.offset) { index, module in
-                        moduleRow(module: module, currentPhase: phase)
+                VStack(spacing: 4) {
+                    ForEach(checks.indices, id: \.self) { index in
+                        checkRow(checks[index], active: step == index, finished: index < completed)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 20)
+                .padding(10)
+                .toolSurface()
             }
-            .clipShape(RoundedRectangle(cornerRadius: 17))
-            .toolSurface()
-            .padding(.horizontal, 20)
-
-            Button(L10n.tr("取消", "Cancel", "Отмена")) { cancelScan() }
-                .buttonStyle(ToolActionStyle(.secondary))
-                .controlSize(.large)
-                .padding(.vertical, 14)
         }
+        .padding(.horizontal, 22).padding(.vertical, 18)
     }
 
-    private func moduleRow(module: (id: String, name: String, icon: String, group: String), currentPhase: String) -> some View {
-        let isActive = currentPhase == module.name
-        let completed = completedModules.contains { $0.name == module.name }
-        let completedInfo = completedModules.first { $0.name == module.name }
-
-        return HStack(spacing: 10) {
-            // Status icon
-            ZStack {
-                if isActive {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(.primary)
-                } else if completed {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(.green)
-                } else {
-                    Image(systemName: "circle")
-                        .font(.system(size: 16))
-                        .foregroundStyle(.primary.opacity(0.2))
-                }
-            }
-            .frame(width: 20)
-
-            // Module icon
-            Image(systemName: module.icon)
-                .font(.system(size: 14))
-                .foregroundStyle(isActive ? Color.primary : Color.primary.opacity(completed ? 0.6 : 0.25))
-                .frame(width: 20)
-
-            // Module name
-            Text(module.name)
-                .font(.system(size: 13, weight: isActive ? .semibold : .regular))
-                .foregroundStyle(isActive ? Color.primary : Color.primary.opacity(completed ? 0.7 : 0.3))
-
+    private func checkRow(_ check: (item: SidebarItem, name: String), active: Bool, finished: Bool) -> some View {
+        HStack(spacing: 10) {
+            ToolGlyph(item: check.item, size: 32)
+            Text(check.name)
+                .font(.system(size: 14, weight: active ? .semibold : .medium))
             Spacer()
-
-            // Results for completed modules
-            if let info = completedInfo, info.fileCount > 0 {
-                Text(L10n.tr("\(info.fileCount) 项", "\(info.fileCount) items", "\(info.fileCount) \(L10n.russianPlural(info.fileCount, one: "объект", few: "объекта", many: "объектов"))"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.primary.opacity(0.5))
-                Text(FileSizeFormatter.format(info.size))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.primary.opacity(0.6))
-            } else if completedInfo != nil {
-                Text(L10n.tr("干净", "Clean", "Чисто"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.green.opacity(0.7))
+            if active {
+                Text(L10n.tr("扫描中", "Scanning"))
+                ProgressView().controlSize(.small)
+            } else if finished {
+                Text(L10n.tr("已完成", "Completed"))
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            } else {
+                Text(L10n.tr("等待中", "Waiting"))
+                Image(systemName: "circle")
             }
-
-            // Group tag
-            Text(module.group)
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(.primary.opacity(0.4))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(.primary.opacity(0.08))
-                .clipShape(Capsule())
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(isActive ? Color.primary.opacity(0.1) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func statBadge(label: String, value: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundStyle(.primary)
-                .contentTransition(.numericText())
-                .animation(.easeInOut(duration: 0.2), value: value)
-            Text(label)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.primary.opacity(0.5))
-                .textCase(.uppercase)
-        }
-        .frame(maxWidth: .infinity)
+        .font(.callout)
+        .foregroundStyle(active ? Color.managerAccent : .managerMuted)
+        .padding(10)
+        .background(active ? Color.managerAccent.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Results
 
-    private func resultsView(totalSize: UInt64) -> some View {
-        VStack(spacing: 20) {
-            SizeDisplay(size: totalSize, label: L10n.tr("发现的垃圾", "of junk found", "найдено мусора"))
-                .foregroundStyle(.primary)
-                .padding(.top, 24)
+    private var scanAgain: some View {
+        Button(action: startScan) {
+            Label(L10n.tr("重新扫描", "Scan again", "Повторить сканирование"), systemImage: "arrow.clockwise")
+        }
+        .buttonStyle(ToolActionStyle(.secondary))
+        .fixedSize()
+    }
 
-            HStack(spacing: 24) {
-                if case .results(let cleanup, _, _, _, _) = scanState {
-                    resultPill(icon: "trash.circle.fill", label: L10n.tr("清理", "Cleanup", "Очистка"), value: FileSizeFormatter.format(cleanup))
-                }
-                if case .results(_, let threats, _, _, _) = scanState {
-                    resultPill(icon: "shield.lefthalf.filled", label: L10n.tr("防护", "Protection", "Защита"), value: L10n.tr("\(threats) 个威胁", "\(threats) threats", "\(threats) \(L10n.russianPlural(threats, one: "угроза", few: "угрозы", many: "угроз"))"))
-                }
-                if case .results(_, _, let perf, _, _) = scanState {
-                    resultPill(icon: "gauge.with.dots.needle.67percent", label: L10n.tr("加速", "Speed", "Ускорение"), value: L10n.tr("\(perf) 项", "\(perf) items", "\(perf) \(L10n.russianPlural(perf, one: "объект", few: "объекта", many: "объектов"))"))
-                }
+    private var resultsView: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                ToolHeader(item: .smartScan, subtitle: [
+                    L10n.tr("扫描完成", "Scan complete"), CleanupStrings.itemCount(totalCleanItems),
+                    FileSizeFormatter.format(totalCleanSize)
+                ].joined(separator: " · "))
+                scanAgain
+                Button(L10n.tr("返回首页", "Home", "На главную"), action: resetScan)
+                    .buttonStyle(ToolActionStyle(.secondary))
+                    .fixedSize()
             }
 
-            // Fill the remaining height so the list is tall enough to review
-            // comfortably (issue #85), instead of a short fixed box.
             FileListView(results: cleanResults, selectedItems: $selectedItems, showsBulkSelection: true)
                 .frame(maxHeight: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 17))
+                .clipShape(RoundedRectangle(cornerRadius: 13))
                 .toolSurface()
-                .padding(.horizontal, 20)
 
             CleanupActionBar(
                 selectedCount: selectedItems.count,
                 totalCount: totalCleanItems,
                 selectedSize: selectedCleanSize,
-                gradient: ModuleTheme.smartScan.buttonGradient,
                 action: { showCleanConfirm = true }
             )
-                .alert(CleanupStrings.confirmationTitle(count: selectedItems.count), isPresented: $showCleanConfirm) {
-                    Button(L10n.tr("取消", "Cancel", "Отмена"), role: .cancel) { }
-                    Button(L10n.tr("清理", "Clean", "Очистить"), role: .destructive) { runCleanup() }
-                } message: {
-                    Text(cleanupConfirmationMessage(for: CleanupSelectionPolicy.selectedCategories(
-                        in: cleanResults, selection: selectedItems)))
-                }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 24)
+            .alert(CleanupStrings.confirmationTitle(count: selectedItems.count), isPresented: $showCleanConfirm) {
+                Button(L10n.tr("取消", "Cancel", "Отмена"), role: .cancel) { }
+                Button(L10n.tr("清理", "Clean", "Очистить"), role: .destructive) { runCleanup() }
+            } message: {
+                Text(cleanupConfirmationMessage(for: CleanupSelectionPolicy.selectedCategories(
+                    in: cleanResults, selection: selectedItems)))
+            }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 22).padding(.vertical, 18)
     }
 
     /// Total number of cleanable items found (across all categories).
@@ -306,6 +230,7 @@ struct SmartScanView: View {
             for item in result.items { map[item.url] = item.size }
         }
         cleanSizeIndex = map
+        totalCleanSize = map.values.reduce(into: UInt64.zero) { $0.addFileBytes($1) }
     }
 
     /// Observe the URLs themselves: selecting only safe items may replace a
@@ -316,65 +241,91 @@ struct SmartScanView: View {
 
     // MARK: - Empty / Done / Cleaning
 
-    private var emptyView: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(.primary.opacity(0.9))
-            Text(L10n.tr("你的 Mac 很干净！", "Your Mac is clean!", "Ваш Mac чист!"))
-                .font(.system(size: 22, weight: .bold))
-                .foregroundStyle(.primary)
-            Text(L10n.tr("未发现垃圾、威胁或性能问题", "No junk, threats, or performance issues found", "Мусор, угрозы и проблемы с производительностью не обнаружены"))
-                .font(.system(size: 14))
-                .foregroundStyle(.primary.opacity(0.6))
-            Button(L10n.tr("完成", "Done", "Готово")) { resetScan() }
-                .buttonStyle(ToolActionStyle(.secondary))
-                .controlSize(.large)
-            Spacer()
+    private func scanMessage(error: String?) -> some View {
+        FitOrScroll {
+            VStack(spacing: 14) {
+                Image(systemName: error == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.system(size: 46))
+                    .foregroundStyle(error == nil ? Color.managerAccent : .orange)
+                Text(error == nil ? L10n.tr("本次未发现可清理项目", "No items to clean")
+                                  : L10n.tr("扫描失败", "Scan failed"))
+                    .font(.title2.bold())
+                Text(error ?? L10n.tr("扫描结果仅覆盖可访问且未排除的位置。", "Results cover accessible locations outside your exclusions."))
+                    .foregroundStyle(Color.managerMuted)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+                HStack(spacing: 10) {
+                    scanAgain
+                    Button(L10n.tr("返回首页", "Home", "На главную"), action: resetScan)
+                        .buttonStyle(ToolActionStyle(.primary))
+                }
+            }
+            .padding(28)
+            .frame(maxWidth: 480)
+            .toolSurface()
+            .padding(20)
         }
     }
 
-    private func cleaningView(progress: Double) -> some View {
-        VStack(spacing: 20) {
-            Spacer()
-            ScanProgressRing(progress: progress, phase: L10n.tr("正在清理你的 Mac...", "Cleaning your Mac...", "Очистка Mac..."), theme: .smartScan)
-            // Cancel mid-clean — consistent with the per-module views: just
-            // cancel the task and let it land on .done with whatever was
-            // already freed (the CleaningEngine checks Task.isCancelled at
-            // each chunk boundary). We do NOT reset to .idle here, because
-            // the in-flight task would race that back to .done.
-            Button(L10n.tr("取消", "Cancel", "Отмена")) { cleanTask?.cancel() }
-                .buttonStyle(ToolActionStyle(.secondary))
-                .controlSize(.large)
+    private func cleaningView(progress: CleaningEngine.Progress?) -> some View {
+        let phase = stoppingCleanup ? L10n.tr("正在停止清理…", "Stopping cleanup…")
+                                    : L10n.tr("正在清理所选项目…", "Cleaning selected items…")
+        return VStack(spacing: 18) {
+            // CleanActions reports independent groups for Trash and permanent deletion.
+            if let progress, progress.totalItems > 0 {
+                ScanProgressRing(progress: progress.fraction, phase: phase,
+                    detail: L10n.tr("当前组 \(progress.processedItems) / \(progress.totalItems) 项",
+                                    "Current group · \(progress.processedItems) / \(progress.totalItems)"))
+            } else {
+                ProgressView(phase)
+            }
+            Button(L10n.tr("取消", "Cancel", "Отмена")) {
+                stoppingCleanup = true
+                cleanTask?.cancel()
+            }
+            .buttonStyle(ToolActionStyle(.secondary))
+            .disabled(stoppingCleanup)
             Text(L10n.tr("取消后会先完成当前一组。", "Cancelling finishes the current group first.", "При отмене текущая группа сначала завершится."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
+                .font(.callout)
+                .foregroundStyle(Color.managerMuted)
         }
+        .padding(28)
+        .frame(maxWidth: 480)
+        .toolSurface()
+        .padding(20)
     }
 
     /// Scrolls when taller than the window (support card on a small window)
     /// instead of overflowing the pane.
-    private func doneView(summary: CleanSummary, breakdown: [SmartScanCleanup.RecentlyCleanedRow]) -> some View {
-        FitOrScroll { doneContent(summary: summary, breakdown: breakdown) }
+    private func doneView(summary: CleanSummary, skipped: Int, breakdown: [SmartScanCleanup.RecentlyCleanedRow]) -> some View {
+        FitOrScroll { doneContent(summary: summary, skipped: skipped, breakdown: breakdown) }
     }
 
-    private func doneContent(summary: CleanSummary, breakdown: [SmartScanCleanup.RecentlyCleanedRow]) -> some View {
+    private func doneContent(summary: CleanSummary, skipped: Int, breakdown: [SmartScanCleanup.RecentlyCleanedRow]) -> some View {
         VStack(spacing: 20) {
             Spacer()
-            Image(systemName: summary.wasCancelled ? "pause.circle.fill" : (summary.errorCount > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"))
+            Image(systemName: summary.wasCancelled ? "pause.circle.fill" : (summary.errorCount > 0 || skipped > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"))
                 .font(.system(size: 52))
-                .foregroundStyle(summary.errorCount > 0 || summary.wasCancelled ? Color.orange : Color.primary)
+                .foregroundStyle(summary.errorCount > 0 || skipped > 0 || summary.wasCancelled ? Color.orange : Color.managerAccent)
             Text(summary.wasCancelled
                  ? L10n.tr("清理已停止", "Cleanup stopped", "Очистка остановлена")
-                 : (summary.errorCount > 0
+                 : (summary.errorCount > 0 || skipped > 0
                     ? L10n.tr("部分项目未能清理", "Some items could not be cleaned", "Часть объектов не удалось очистить")
                     : L10n.tr("清理完成", "Cleanup finished", "Очистка завершена")))
                 .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(.primary)
             SizeDisplay(size: summary.freedBytes, label: L10n.tr("已处理", "processed", "обработано"))
                 .foregroundStyle(.primary)
+
+            HStack(spacing: 14) {
+                Text(L10n.tr("已选择", "Selected") + " " + CleanupStrings.itemCount(summary.selectedCount))
+                Text(L10n.tr("已清理", "Cleaned") + " " + CleanupStrings.itemCount(summary.removedCount))
+                if skipped > 0 {
+                    Text(L10n.tr("已跳过", "Skipped") + " " + CleanupStrings.itemCount(skipped))
+                        .foregroundStyle(.orange)
+                }
+            }
+            .font(.callout).monospacedDigit().foregroundStyle(Color.managerMuted)
 
             if !breakdown.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
@@ -401,8 +352,7 @@ struct SmartScanView: View {
                 }
                 .padding(16)
                 .frame(maxWidth: 420)
-                .background(.primary.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .toolSurface()
             }
 
             if summary.errorCount > 0 {
@@ -426,9 +376,11 @@ struct SmartScanView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
             if askForSupport { SupportCard() }
-            Button(L10n.tr("完成", "Done", "Готово")) { resetScan() }
-                .buttonStyle(ToolActionStyle(.secondary))
-                .controlSize(.large)
+            HStack(spacing: 10) {
+                scanAgain
+                Button(L10n.tr("完成", "Done", "Готово"), action: resetScan)
+                    .buttonStyle(ToolActionStyle(.primary))
+            }
             Spacer()
         }
         .padding(.horizontal, 40)
@@ -450,120 +402,48 @@ struct SmartScanView: View {
         selectedItems = []
         cleanResults = []
         askForSupport = false
-        completedModules = []
-        currentModuleName = ""
+        stoppingCleanup = false
+        showCleanConfirm = false
         scanState = .idle
     }
 
-    /// Abort an in-flight Smart Scan and return to the idle screen (#3).
     private func cancelScan() {
         appState.scanCoordinator.cancel()
-        scanWatchTask?.cancel()
-        scanWatchTask = nil
-        completedModules = []
-        currentModuleName = ""
-        scanState = .idle
-    }
-
-    // MARK: - Components
-
-    private func resultPill(icon: String, label: String, value: String) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 22))
-            Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .opacity(0.7)
-            Text(value)
-                .font(.system(size: 13, weight: .semibold))
-        }
-        .foregroundStyle(.primary)
-        .frame(width: 110, height: 90)
-        .background(.primary.opacity(0.1))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        resetScan()
     }
 
     // MARK: - Actions
 
     private func startScan() {
-        completedModules = []
-        currentModuleName = ""
-        scanWatchTask?.cancel()
-
+        resetScan()
+        let checks = Self.checks
+        scanState = .scanning(step: nil, filesFound: 0, sizeFound: 0)
+        appState.scanCoordinator.scanAll()
         scanWatchTask = Task {
-            scanState = .scanning(phase: L10n.tr("正在分析系统...", "Analyzing system...", "Анализ системы..."), progress: 0, filesFound: 0, sizeFound: 0)
-            appState.scanCoordinator.scanAll()
-
-            var previousModule = ""
-            var previousFiles = 0
-            var previousSize: UInt64 = 0
-
+            var lastStep: Int?
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(80))
-                if Task.isCancelled { return }
-
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+                guard !Task.isCancelled else { return }
                 switch appState.scanCoordinator.state {
-                case .scanning(let progress, let module, let files, let size):
-                    // Detect module transitions
-                    if module != previousModule && !previousModule.isEmpty {
-                        let filesInModule = files - previousFiles
-                        let sizeInModule = size - previousSize
-
-                        let icon = Self.moduleOrder.first { $0.name == previousModule }?.icon ?? "circle"
-                        completedModules.append(CompletedModule(
-                            name: previousModule,
-                            icon: icon,
-                            fileCount: filesInModule,
-                            size: sizeInModule
-                        ))
-
-                        previousFiles = files
-                        previousSize = size
+                case .scanning(_, let module, let files, let size):
+                    // A poll can span several modules. Never attribute the aggregate
+                    // delta to one module or include no-op adapters in the denominator.
+                    let step = checks.firstIndex { $0.name == module } ?? checks.count
+                    if step != lastStep {
+                        lastStep = step
+                        scanState = .scanning(step: step, filesFound: files, sizeFound: size)
                     }
-                    previousModule = module
-                    currentModuleName = module
-                    scanState = .scanning(phase: module, progress: progress, filesFound: files, sizeFound: size)
-
                 case .completed(let results):
-                    // Mark last module as completed
-                    if !previousModule.isEmpty {
-                        let totalFiles = results.reduce(0) { $0 + $1.totalFileCount }
-                        let totalSize = results.reduce(0 as UInt64) { $0 + $1.totalSize }
-                        let filesInModule = totalFiles - previousFiles
-                        let sizeInModule = totalSize - previousSize
-                        let icon = Self.moduleOrder.first { $0.name == previousModule }?.icon ?? "circle"
-                        completedModules.append(CompletedModule(
-                            name: previousModule,
-                            icon: icon,
-                            fileCount: filesInModule,
-                            size: sizeInModule
-                        ))
-                    }
-
-                    let totalSize = results.reduce(0 as UInt64) { $0 + $1.totalSize }
-                    if totalSize == 0 && results.allSatisfy({ $0.totalFileCount == 0 }) {
-                        scanState = .empty
-                    } else {
-                        cleanResults = SmartScanCleanup.allResults(from: results)
-                        selectedItems = SmartScanCleanup.defaultSelection(from: results)
-                        scanState = .results(
-                            cleanup: totalSize,
-                            protection: 0,
-                            performance: 0,
-                            totalSize: totalSize,
-                            moduleResults: results
-                        )
-                    }
+                    cleanResults = SmartScanCleanup.allResults(from: results)
+                    selectedItems = SmartScanCleanup.defaultSelection(from: results)
+                    scanState = cleanResults.isEmpty ? .empty : .results(results)
                     return
-
-                case .failed:
-                    scanState = .idle
+                case .failed(let error):
+                    scanState = .failed(error.localizedDescription)
                     return
-
                 case .idle:
-                    // Coordinator starts idle briefly, then moves to .scanning.
-                    // After Cancel it stays idle — exit so we don't spin forever.
-                    continue
+                    resetScan()
+                    return
                 }
             }
         }
@@ -572,15 +452,10 @@ struct SmartScanView: View {
     private func runCleanup() {
         // Snapshot the inputs up-front so the background task can't observe
         // later selection or scan-state mutations.
-        let modules: [ModuleScanResult]
-        if case .results(_, _, _, _, let moduleResults) = scanState {
-            modules = moduleResults
-        } else {
-            modules = []
-        }
+        guard case .results(let modules) = scanState, !selectedItems.isEmpty else { return }
         let results = cleanResults
         let selection = selectedItems
-        scanState = .cleaning(progress: 0)
+        scanState = .cleaning(progress: nil)
         cleanTask = Task {
             let result = await CleanActions.executeUserClean(
                 results: results,
@@ -591,10 +466,11 @@ struct SmartScanView: View {
                     // cleaning phase (cancel/done), so it can't resurrect
                     // a stale .cleaning state.
                     if case .cleaning = scanState {
-                        scanState = .cleaning(progress: p.fraction)
+                        scanState = .cleaning(progress: p)
                     }
                 } }
             )
+            if result.removedCount > 0 { appState.localTrashRevision &+= 1 }
             let breakdown = SmartScanCleanup.recentlyCleanedBreakdown(
                 from: modules,
                 selectedItems: result.removedURLs
@@ -607,7 +483,7 @@ struct SmartScanView: View {
                 wasCancelled: result.wasCancelled
             )
             askForSupport = !summary.wasCancelled && SupportAskLedger.shared.shouldAsk(for: summary)
-            scanState = .done(summary: summary, breakdown: breakdown)
+            scanState = .done(summary: summary, skipped: result.skippedCount, breakdown: breakdown)
         }
     }
 }

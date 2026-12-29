@@ -8,103 +8,260 @@ struct FileBrowserView: View {
     @Bindable private var dock = FinderDock.shared
     @State private var details = false
 
-    var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Picker(L10n.tr("窗格布局", "Pane layout"), selection: $workspace.layout) {
-                    ForEach([1,2,4], id: \.self) { n in
-                        Image(systemName: n == 1 ? "rectangle" : n == 2 ? "rectangle.split.2x1" : "square.grid.2x2")
-                            .accessibilityLabel(L10n.tr("\(n) 个窗格", "\(n) panes")).tag(n)
-                    }
-                }.labelsHidden().pickerStyle(.segmented).frame(width: 114)
-                ViewThatFits(in: .horizontal) {
-                    Text(L10n.tr("双击打开 · 空格预览 · 拖动跨栏复制", "Double-click to open · Space to preview · Drag to copy"))
-                        .font(.callout).foregroundStyle(.secondary).fixedSize()
-                    EmptyView()
-                }
-                Spacer(minLength: 4)
-                Toggle(L10n.tr("程序坞入口", "Dock icon"), isOn: Binding(
-                    get: { dock.enabled }, set: { dock.setEnabled($0) }
-                ))
-                .toggleStyle(.switch).controlSize(.small).fixedSize()
-                .accessibilityLabel(L10n.tr("程序坞入口", "Dock icon"))
-                .disabled(dock.busy)
-                .help(L10n.tr("Mac Manager 运行时，在程序坞显示独立的访达增强入口。",
-                              "Show a separate File Browser icon in the Dock while Mac Manager runs."))
-                ShortcutSettingsLink(source: .fileBrowser)
-                Button { ManagerStatus.shared.open(.finderActions) } label: {
-                    Label(L10n.tr("右键管理", "Actions"), systemImage: "cursorarrow.click.2")
-                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
-            }
-            if let error = dock.error {
-                HStack {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                    Spacer()
-                    iconButton("xmark", L10n.tr("关闭", "Dismiss")) { dock.error = nil }
-                }.font(.callout)
-            }
-            HStack(spacing: 7) {
-                Menu {
-                    ForEach([URL.homeDirectory, .desktopDirectory, .documentsDirectory, .downloadsDirectory, .moviesDirectory,
-                             URL(fileURLWithPath: "/Applications"), URL(fileURLWithPath: "/Volumes")], id: \.self) { url in
-                        Button(FileManager.default.displayName(atPath: url.path)) { workspace.active.navigate(url) }
-                    }
-                    Divider()
-                    ForEach(workspace.bookmarks, id: \.self) { path in
-                        Button(path) { workspace.active.navigate(URL(fileURLWithPath: path)) }
-                    }
-                } label: { Label(L10n.tr("常用位置", "Locations"), systemImage: "star") }
-                Button {
-                    let picker = NSOpenPanel()
-                    picker.canChooseDirectories = true
-                    picker.canChooseFiles = false
-                    picker.directoryURL = workspace.active.folder
-                    if picker.runModal() == .OK, let folder = picker.url { workspace.active.navigate(folder) }
-                } label: { Label(L10n.tr("打开", "Open"), systemImage: "folder") }
-                Menu {
-                    creationItems(in: workspace.active)
-                    Button(L10n.tr("新建标签页", "New tab")) { workspace.active.navigate(workspace.active.folder,tab: true) }
-                } label: { Label(L10n.tr("新建", "New"), systemImage: "plus") }
-                Spacer(minLength: 0)
-                if workspace.busy { ProgressView().controlSize(.small) }
-                transferButton(.copy)
-                transferButton(.move)
-            }
-            .menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true))
-            .disabled(workspace.busy)
+    @AppStorage("finder.showLocations") private var showLocations = true
+    @Environment(\.reduceWorkspaceMotion) private var reduceMotion
+    private let locations: [(URL, String)] = [
+        (.homeDirectory, "house"), (.desktopDirectory, "desktopcomputer"),
+        (.documentsDirectory, "doc.text"), (.downloadsDirectory, "arrow.down.circle"),
+        (.moviesDirectory, "film"), (URL(fileURLWithPath: "/Applications"), "square.grid.2x2"),
+        (URL(fileURLWithPath: "/Volumes"), "externaldrive")
+    ]
 
-            HStack(spacing: 9) {
-                pane(0)
-                if workspace.layout > 1 { pane(1) }
-            }
-            if workspace.layout == 4 {
-                HStack(spacing: 9) { pane(2); pane(3) }
-            }
-            if !workspace.message.isEmpty {
-                HStack {
-                    Text(workspace.message).lineLimit(1)
-                    if !workspace.failures.isEmpty {
-                        Button(L10n.tr("查看错误", "Errors")) { details = true }
-                            .popover(isPresented: $details) {
-                                ScrollView { Text(workspace.failures.joined(separator: "\n")).textSelection(.enabled).padding(16) }
-                                    .frame(width: 360,height: 200)
-                            }
+    var body: some View {
+        GeometryReader { geo in
+            let wide = geo.size.width >= 850
+            let rail = wide && showLocations
+            VStack(spacing: 10) {
+                toolbar(wide: wide)
+                if let error = dock.error {
+                    HStack {
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Spacer()
+                        iconButton("xmark", L10n.tr("关闭", "Dismiss")) { dock.error = nil }
+                    }.font(.callout)
+                }
+                HStack(spacing: 10) {
+                    if rail {
+                        locationsPanel.frame(width: min(192, geo.size.width * 0.18))
+                            .transition(reduceMotion ? .identity : .move(edge: .leading).combined(with: .opacity))
                     }
-                    Spacer()
-                    iconButton("xmark", L10n.tr("关闭", "Dismiss")) { workspace.message = "" }
-                }.font(.callout)
+                    VStack(spacing: 10) {
+                        HStack(spacing: 10) {
+                            pane(0)
+                            if workspace.layout > 1 { pane(1) }
+                        }
+                        if workspace.layout == 4 {
+                            HStack(spacing: 10) { pane(2); pane(3) }
+                        }
+                    }
+                }
+                actionTray
+                if !workspace.message.isEmpty { result }
             }
+            .padding(12)
         }
-        .padding(14)
         .quickLookPreview($workspace.preview)
         .sheet(item: $workspace.request) { request in BrowserConfirmation(action: request) }
+    }
+
+    private func toolbar(wide: Bool) -> some View {
+        HStack(spacing: 10) {
+            if wide {
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { showLocations.toggle() }
+                } label: {
+                    Image(systemName: "sidebar.leading").foregroundStyle(showLocations ? Color.managerAccent : .primary)
+                }.buttonStyle(ToolIconStyle())
+                    .accessibilityLabel(L10n.tr("切换位置侧栏", "Toggle locations sidebar"))
+                    .help(L10n.tr("切换位置侧栏", "Toggle locations sidebar"))
+            }
+            if !wide || !showLocations {
+                Menu {
+                    ForEach(locations, id: \.0) { url, icon in
+                        Button { workspace.active.navigate(url) } label: {
+                            Label(FileManager.default.displayName(atPath: url.path), systemImage: icon)
+                        }
+                    }
+                    if !workspace.bookmarks.isEmpty {
+                        Divider()
+                        ForEach(workspace.bookmarks, id: \.self) { path in
+                            Button(path) { workspace.active.navigate(URL(fileURLWithPath: path)) }
+                        }
+                    }
+                } label: { Label(L10n.tr("位置", "Locations"), systemImage: "star") }
+                .menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true))
+            }
+            layoutPicker
+            Spacer(minLength: 0)
+            Button { chooseFolder() } label: {
+                Label(L10n.tr("打开", "Open"), systemImage: "folder")
+            }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+            Menu {
+                creationItems(in: workspace.active)
+                Button(L10n.tr("新建标签页", "New tab")) { workspace.active.navigate(workspace.active.folder, tab: true) }
+            } label: { Label(L10n.tr("新建", "New"), systemImage: "plus") }
+            .menuStyle(.button).buttonStyle(ToolActionStyle(.primary, compact: true))
+            .disabled(workspace.busy)
+            Divider().frame(height: 19)
+            Toggle(L10n.tr("程序坞入口", "Dock icon"), isOn: Binding(
+                get: { dock.enabled }, set: { dock.setEnabled($0) }
+            )).toggleStyle(.switch).controlSize(.small).fixedSize()
+                .disabled(dock.busy)
+                .help(L10n.tr("运行时在程序坞中显示访达增强。", "Show the File Browser in the Dock while Mac Manager runs."))
+            ShortcutSettingsLink(source: .fileBrowser)
+            Button { ManagerStatus.shared.open(.finderActions) } label: {
+                if wide {
+                    Label(L10n.tr("右键管理", "Finder actions"), systemImage: "cursorarrow.click.2")
+                } else {
+                    Image(systemName: "cursorarrow.click.2")
+                }
+            }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .accessibilityLabel(SidebarItem.finderActions.title).help(SidebarItem.finderActions.title)
+        }.padding(.horizontal, 10).padding(.vertical, 7).toolSurface()
+    }
+
+    private var layoutPicker: some View {
+        HStack(spacing: 3) {
+            ForEach([1, 2, 4], id: \.self) { count in
+                let selected = workspace.layout == count
+                let title = L10n.tr("\(count) 个窗格", count == 1 ? "Single pane" : "\(count) panes")
+                Button { if !selected { workspace.layout = count } } label: {
+                    Image(systemName: count == 1 ? "rectangle" : count == 2 ? "rectangle.split.2x1" : "square.grid.2x2")
+                        .font(.system(size: 14, weight: .medium))
+                        .frame(width: 35, height: 26)
+                        .foregroundStyle(selected ? .white : Color.managerMuted)
+                        .background {
+                            if selected { RoundedRectangle(cornerRadius: 8).fill(ManagerTheme.current.actionGradient) }
+                        }.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: .managerAccent))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityLabel(title).help(title)
+            }
+        }.padding(3).background(.primary.opacity(0.052), in: RoundedRectangle(cornerRadius: 11))
+        .accessibilityElement(children: .contain).accessibilityLabel(L10n.tr("窗格布局", "Pane layout"))
+    }
+
+    private var locationsPanel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.tr("常用位置", "Locations")).font(.callout.weight(.semibold))
+                        .foregroundStyle(Color.managerMuted).padding(.leading, 8).padding(.bottom, 4)
+                    ForEach(locations, id: \.0) { url, icon in
+                        location(url, symbol: icon)
+                    }
+                    Divider().padding(.vertical, 8)
+                    HStack {
+                        Text(L10n.tr("个人收藏", "Favorites")).font(.callout.weight(.semibold))
+                            .foregroundStyle(Color.managerMuted)
+                        Spacer()
+                        let saved = workspace.bookmarks.contains(workspace.active.folder.path)
+                        iconButton(saved ? "star.fill" : "star.badge.plus",
+                                   saved ? L10n.tr("取消收藏", "Unfavorite") : L10n.tr("收藏当前位置", "Favorite this folder")) {
+                            workspace.bookmark(workspace.active.folder)
+                        }
+                    }.padding(.leading, 8)
+                    if workspace.bookmarks.isEmpty {
+                        Text(L10n.tr("点星标收藏当前文件夹", "Star the active folder to save it here."))
+                            .font(.caption).foregroundStyle(Color.managerMuted)
+                            .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 8)
+                    }
+                    ForEach(workspace.bookmarks, id: \.self) { path in
+                        let url = URL(fileURLWithPath: path)
+                        location(url, symbol: "folder")
+                            .contextMenu {
+                                Button(L10n.tr("取消收藏", "Unfavorite")) { workspace.bookmark(url) }
+                            }
+                    }
+                }.padding(.horizontal, 9).padding(.vertical, 14)
+            }
+            Divider()
+            Button { NSWorkspace.shared.open(workspace.active.folder) } label: {
+                Label(L10n.tr("在访达中打开", "Open in Finder"), systemImage: "arrow.up.forward.square")
+                    .font(.callout.weight(.medium)).foregroundStyle(Color.managerAccent)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(10).contentShape(Rectangle())
+            }.buttonStyle(.plain).modifier(ToolFeedback(radius: 10, tint: .managerAccent)).padding(5)
+        }.toolSurface()
+    }
+
+    private func location(_ url: URL, symbol: String) -> some View {
+        let current = workspace.active.folder.path == url.path
+        return Button {
+            if !current { workspace.active.navigate(url) }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).frame(width: 18).foregroundStyle(Color.managerAccent)
+                Text(FileManager.default.displayName(atPath: url.path)).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+            }.font(.system(size: 13, weight: current ? .semibold : .regular))
+                .padding(.horizontal, 8).frame(height: 31)
+                .background(Color.managerAccent.opacity(current ? 0.13 : 0), in: RoundedRectangle(cornerRadius: 9))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).modifier(ToolFeedback(radius: 9, tint: .managerAccent))
+        .accessibilityAddTraits(current ? .isSelected : []).help(url.path)
+    }
+
+    private func chooseFolder() {
+        let picker = NSOpenPanel()
+        picker.canChooseDirectories = true
+        picker.canChooseFiles = false
+        picker.directoryURL = workspace.active.folder
+        if picker.runModal() == .OK, let folder = picker.url { workspace.active.navigate(folder) }
+    }
+
+    private var actionTray: some View {
+        let active = workspace.active
+        let count = active.selection.count
+        return HStack(spacing: 9) {
+            if workspace.busy { ProgressView().controlSize(.small) }
+            Text("\(active.id + 1)").font(.system(.callout, design: .rounded).weight(.bold))
+                .frame(width: 23, height: 23).foregroundStyle(Color.managerAccent)
+                .background(Color.managerAccent.opacity(0.12), in: Circle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(count > 0 ? L10n.tr("选中 \(count) 项", "\(count) selected") : active.folder.path)
+                    .font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle).help(active.folder.path)
+                Text(count > 0 ? L10n.tr("空格预览 · 回车重命名", "Space to preview · Return to rename")
+                               : L10n.tr("双击打开 · 拖动跨栏复制", "Double-click to open · Drag to copy"))
+                    .lineLimit(1).font(.caption).foregroundStyle(Color.managerMuted)
+            }
+            Spacer(minLength: 0)
+            Group {
+                iconButton("pencil", L10n.tr("重命名", "Rename")) {
+                    if active.selection.count == 1 {
+                        workspace.request = FileRequest(action: .rename, urls: active.selected, destination: active.folder)
+                    }
+                }.disabled(count != 1)
+                iconButton("archivebox", L10n.tr("压缩或解压", "Compress or extract")) {
+                    let files = active.selected
+                    ManagerStatus.shared.openTool(.archives) { $0.incomingFiles = files }
+                }
+                transferButton(.copy)
+                transferButton(.move)
+                Button {
+                    workspace.request = FileRequest(action: .trash, urls: active.selected, destination: active.folder)
+                } label: { Image(systemName: "trash") }
+                .buttonStyle(ToolIconStyle(destructive: true)).help(L10n.tr("移到废纸篓", "Move to Trash"))
+                .accessibilityLabel(L10n.tr("移到废纸篓", "Move to Trash"))
+            }
+            .menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true))
+            .disabled(workspace.busy || count == 0)
+        }.padding(.horizontal, 12).padding(.vertical, 7)
+        .toolSurface()
+    }
+
+    private var result: some View {
+        HStack {
+            Text(workspace.message).lineLimit(2).help(workspace.message).textSelection(.enabled)
+            if !workspace.failures.isEmpty {
+                Button(L10n.tr("查看错误", "Errors")) { details = true }
+                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    .popover(isPresented: $details) {
+                        ScrollView { Text(workspace.failures.joined(separator: "\n")).textSelection(.enabled).padding(16) }
+                            .frame(width: 360, height: 200)
+                    }
+            }
+            Spacer()
+            iconButton("xmark", L10n.tr("关闭", "Dismiss")) { workspace.message = "" }
+        }.font(.callout)
     }
 
     private func pane(_ index: Int) -> some View {
         BrowserPane(pane: workspace.panes[index])
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
             .toolSurface()
-            .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(workspace.focused == index ? Color.indigo.opacity(0.75) : .clear, lineWidth: 1.5).allowsHitTesting(false))
+            .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(workspace.focused == index ? Color.managerAccent.opacity(0.75) : .clear, lineWidth: 1.5).allowsHitTesting(false))
             .simultaneousGesture(TapGesture().onEnded { workspace.focused = index })
     }
 
@@ -114,7 +271,7 @@ struct FileBrowserView: View {
         } label: {
             Label(type == .copy ? L10n.tr("复制到", "Copy to") : L10n.tr("移动到", "Move to"),
                   systemImage: type == .copy ? "doc.on.doc" : "arrow.right.square")
-        }.disabled(workspace.active.selected.isEmpty)
+        }.disabled(workspace.active.selection.isEmpty)
     }
 }
 
@@ -156,7 +313,6 @@ private func iconButton(_ symbol: String, _ title: String, action: @escaping () 
 }
 
 private struct BrowserPane: View {
-    @Environment(AppState.self) private var state
     @Bindable var pane: FilePane
     private let workspace = FileWorkspace.shared
     @State private var dropping = false
@@ -168,10 +324,10 @@ private struct BrowserPane: View {
             if pane.tabs.count > 1 { tabs }
             Divider()
             List(files, selection: $pane.selection) { item in
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: item.id.path))
-                        .resizable().frame(width: 19, height: 19)
-                    Text(item.name).lineLimit(1).truncationMode(.middle).help(item.name)
+                        .resizable().frame(width: 22, height: 22)
+                    Text(item.name).font(.system(size: 13, weight: item.folder ? .medium : .regular)).lineLimit(1).truncationMode(.middle).help(item.name)
                     Spacer(minLength: 1)
                     if item.link { Image(systemName: "arrow.turn.up.right").font(.caption) }
                     if pane.order == .newest, let date = item.modified {
@@ -180,11 +336,12 @@ private struct BrowserPane: View {
                         Text(item.byteLabel).foregroundStyle(.secondary).font(.caption.monospacedDigit())
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 25).contentShape(Rectangle())
+                .frame(maxWidth: .infinity, minHeight: 27).contentShape(Rectangle())
                 .tag(item.id)
                 .draggable(item.id)
             }
             .listStyle(.plain).scrollContentBackground(.hidden)
+            .background(Color.managerPanel.opacity(0.22))
             .contextMenu(forSelectionType: URL.self) { selected in
                 if selected.isEmpty {
                     folderContext
@@ -212,14 +369,26 @@ private struct BrowserPane: View {
             .overlay {
                 if pane.loading && files.isEmpty { ProgressView().controlSize(.small).allowsHitTesting(false) }
                 else if files.isEmpty {
-                    Text(pane.error.isEmpty ? (pane.query.isEmpty ? L10n.tr("空文件夹", "Empty folder") : L10n.tr("未找到文件", "No matches")) : pane.error)
-                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(8).allowsHitTesting(false)
+                    if !pane.error.isEmpty {
+                        HStack(spacing: 8) {
+                            Text(pane.error).lineLimit(2).font(.callout).help(pane.error)
+                            Button(L10n.tr("重试", "Retry")) { pane.reload() }
+                                .buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
+                        }.padding(.horizontal, 12)
+                    } else if !pane.query.isEmpty {
+                        Button { pane.query = "" } label: {
+                            Label(L10n.tr("无匹配项，清空筛选", "No matches · Clear filter"), systemImage: "xmark.circle")
+                        }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    } else {
+                        Label(L10n.tr("空文件夹", "Empty folder"), systemImage: "folder")
+                            .font(.callout).foregroundStyle(Color.managerMuted).allowsHitTesting(false)
+                    }
                 }
             }
             Divider()
             footer(files.count)
         }
-        .overlay { if dropping { RoundedRectangle(cornerRadius: 17).strokeBorder(.indigo, lineWidth: 3).allowsHitTesting(false) } }
+        .overlay { if dropping { RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Color.managerAccent, lineWidth: 3).allowsHitTesting(false) } }
         .dropDestination(for: URL.self) { urls, _ in
             guard !workspace.busy, !urls.isEmpty, urls.allSatisfy(\.isFileURL) else { return false }
             workspace.request = FileRequest(action: .copy, urls: urls, destination: pane.folder)
@@ -241,12 +410,13 @@ private struct BrowserPane: View {
                                     .frame(maxWidth: 110, minHeight: 24)
                                     .contentShape(Rectangle())
                             }
+                            .modifier(ToolFeedback(radius: 6, tint: .managerAccent))
                             .help(tab.location.path)
                             .accessibilityAddTraits(i == pane.index ? .isSelected : [])
                             iconButton("xmark", L10n.tr("关闭标签", "Close tab")) { pane.closeTab(i) }
                         }
                         .buttonStyle(.plain).font(.caption).padding(.leading, 6)
-                        .background(Color.indigo.opacity(i == pane.index ? 0.18 : 0.03), in: RoundedRectangle(cornerRadius: 6))
+                        .background(Color.managerAccent.opacity(i == pane.index ? 0.18 : 0.03), in: RoundedRectangle(cornerRadius: 6))
                         .id(tab.id)
                     }
                 }.padding(.horizontal, 9).padding(.bottom, 5)
@@ -258,9 +428,13 @@ private struct BrowserPane: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 2) {
-            Text("\(pane.id+1)").font(.caption.bold()).foregroundStyle(.indigo)
-                .frame(width: 17,height: 20).background(.indigo.opacity(0.12),in:RoundedRectangle(cornerRadius: 5))
+        let isActive = pane.id == workspace.focused
+        return HStack(spacing: 1) {
+            Text("\(pane.id + 1)").font(.system(.callout, design: .rounded).weight(.bold))
+                .frame(width: 22, height: 22)
+                .foregroundStyle(isActive ? .white : Color.managerMuted)
+                .background(isActive ? Color.managerFill : .secondary.opacity(0.10), in: Circle())
+                .padding(.trailing, 4)
             iconButton("chevron.left", L10n.tr("后退", "Back")) { pane.travel(back: true) }
                 .disabled(pane.tabs[pane.index].back.isEmpty)
             iconButton("chevron.right", L10n.tr("前进", "Forward")) { pane.travel(back: false) }
@@ -276,7 +450,8 @@ private struct BrowserPane: View {
             } label: {
                 Text(pane.folder.path == "/" ? "/" : pane.folder.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     .fontWeight(.medium)
-            }.menuStyle(.borderlessButton).frame(maxWidth: .infinity).help(pane.folder.path)
+            }.menuStyle(.borderlessButton).frame(minWidth: 42, maxWidth: .infinity).help(pane.folder.path)
+            if pane.loading { ProgressView().controlSize(.mini).padding(.trailing, 4) }
             iconButton("plus", L10n.tr("新建标签页", "New tab")) { pane.navigate(pane.folder, tab: true) }
             Menu {
                 Picker(L10n.tr("排序", "Sort"), selection: $pane.order) {
@@ -287,12 +462,15 @@ private struct BrowserPane: View {
                 Button(workspace.bookmarks.contains(pane.folder.path) ? L10n.tr("取消收藏", "Unfavorite") : L10n.tr("收藏文件夹", "Favorite folder")) {
                     workspace.bookmark(pane.folder)
                 }
+                Button(L10n.tr("打开图片…", "Open images…")) { ImageViewer.shared.choose() }
                 Button(L10n.tr("在终端中打开", "Open in Terminal")) { openTerminal(pane.folder) }
                 Button(L10n.tr("刷新", "Refresh")) { pane.reload() }
             } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24)
                 .accessibilityLabel(L10n.tr("窗格选项", "Pane options"))
-        }.padding(.horizontal, 9).frame(height: 38)
+                .help(L10n.tr("窗格选项", "Pane options"))
+        }.padding(.horizontal, 9).frame(height: 40)
+            .background(LinearGradient(colors: [Color.managerAccent.opacity(isActive ? 0.13 : 0.03), .clear], startPoint: .leading, endPoint: .trailing))
     }
 
     private func ancestors() -> [URL] {
@@ -307,14 +485,13 @@ private struct BrowserPane: View {
 
     private func footer(_ count: Int) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(L10n.tr("筛选", "Filter"), text: $pane.query).textFieldStyle(.plain)
-            if !pane.query.isEmpty { iconButton("xmark.circle.fill", L10n.tr("清除筛选", "Clear filter")) { pane.query = "" } }
+            ToolSearchField(L10n.tr("筛选", "Filter"), text: $pane.query)
+            iconButton("arrow.clockwise", L10n.tr("刷新", "Refresh")) { pane.reload() }
             Text(pane.selection.isEmpty ? L10n.tr("\(count) 项", "\(count) items") : L10n.tr("选中 \(pane.selection.count) 项", "\(pane.selection.count) selected"))
                 .font(.caption).foregroundStyle(.secondary).fixedSize()
             iconButton("eye", L10n.tr("快速预览", "Quick Look")) { workspace.preview = pane.selected.first }
                 .disabled(pane.selection.isEmpty)
-        }.padding(.horizontal,10).frame(height: 34)
+        }.padding(.horizontal, 8).frame(height: 42)
     }
 
     private func copyLines(_ lines: [String]) {
@@ -346,6 +523,15 @@ private struct BrowserPane: View {
         if let first = urls.first {
             Button(L10n.tr("打开", "Open")) { pane.open(first) }
             Button(L10n.tr("快速预览", "Quick Look")) { workspace.preview = first }
+            let images = urls.filter { !$0.hasDirectoryPath && ImageViewer.supports($0) }
+            if !images.isEmpty {
+                Button {
+                    ImageViewer.shared.open(images)
+                } label: {
+                    Label(L10n.tr("图片预览（\(images.count) 张）", "Image Viewer (\(images.count))"),
+                          systemImage: SidebarItem.imageViewer.icon)
+                }
+            }
             if pane.items.first(where: { $0.id == first })?.folder == true {
                 Button(L10n.tr("在新标签页打开", "Open in new tab")) { pane.navigate(first, tab: true) }
                 Button(L10n.tr("在终端中打开", "Open in Terminal")) { openTerminal(first) }
@@ -363,8 +549,7 @@ private struct BrowserPane: View {
                     .disabled(workspace.busy)
             }
             Button(L10n.tr("压缩或解压", "Compress or extract")) {
-                state.incomingFiles = urls
-                ManagerStatus.shared.open(.archives)
+                ManagerStatus.shared.openTool(.archives) { $0.incomingFiles = urls }
             }.disabled(workspace.busy)
             Divider()
             Button(L10n.tr("移到废纸篓", "Move to Trash"), role: .destructive) {
@@ -380,16 +565,31 @@ private struct BrowserConfirmation: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Text(action.title).font(.headline)
+            HStack(spacing: 10) {
+                Image(systemName: action.action == .trash ? "trash" : "folder")
+                    .font(.title3).frame(width: 34, height: 34)
+                    .foregroundStyle(action.action == .trash ? Color.red : .managerAccent)
+                    .background((action.action == .trash ? Color.red : .managerAccent).opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 10))
+                Text(action.title).font(.headline)
+            }
             if action.initialName != nil {
                 TextField(L10n.tr("文件名", "File name"), text: $name).textFieldStyle(.roundedBorder)
             }
             if !action.urls.isEmpty {
                 Text(action.urls.prefix(5).map(\.lastPathComponent).joined(separator: "\n"))
                     .lineLimit(5).font(.callout).truncationMode(.middle)
+                if action.urls.count > 5 {
+                    Text(L10n.tr("共 \(action.urls.count) 项", "\(action.urls.count) items in total"))
+                        .font(.callout.monospacedDigit()).foregroundStyle(Color.managerMuted)
+                }
             }
             if action.action != .trash {
-                Label(action.destination.path, systemImage: "folder").textSelection(.enabled)
+                Label(action.destination.path, systemImage: "folder")
+                    .font(.callout.weight(.medium)).foregroundStyle(Color.managerAccent)
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.managerAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    .lineLimit(3).truncationMode(.middle).help(action.destination.path).textSelection(.enabled)
                 if action.initialName == nil {
                     Text(L10n.tr("同名时自动编号，不覆盖现有文件。", "Conflicts are numbered to keep both copies."))
                         .font(.callout).foregroundStyle(.secondary)

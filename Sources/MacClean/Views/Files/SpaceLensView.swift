@@ -9,6 +9,7 @@ import MacCleanKit
 @MainActor
 private final class SpaceLensScanProgress: ObservableObject {
     @Published var itemsScanned = 0
+    var generation = UUID()
 }
 
 struct SpaceLensView: View {
@@ -32,6 +33,7 @@ struct SpaceLensView: View {
             breadcrumbBar
             content
         }
+        .onDisappear { if isScanning { cancelScan() } }
         .respondsToModuleShortcuts(
             onScan: startScan,
             canScan: !isScanning
@@ -40,7 +42,7 @@ struct SpaceLensView: View {
 
     private var header: some View {
         HStack {
-            ToolHeader(item: .spaceLens, subtitle: nav.canGoUp ? nav.current.lastPathComponent : nav.current.path(percentEncoded: false))
+            ToolHeader(item: .spaceLens, subtitle: nav.current == MCConstants.home ? L10n.tr("个人文件夹", "Home folder") : nav.current.lastPathComponent)
                 .help(nav.current.path(percentEncoded: false))
             Spacer()
             if !totalFormattedSize.isEmpty && !isScanning {
@@ -48,9 +50,18 @@ struct SpaceLensView: View {
                     .font(.system(size: 22, weight: .semibold, design: .rounded))
                     .monospacedDigit().fixedSize()
             }
-            if !isScanning && rootNode != nil {
-                Button(L10n.tr("扫描", "Scan", "Сканировать")) { startScan() }
-                    .buttonStyle(ToolActionStyle(.primary))
+            if !isScanning {
+                Button(action: chooseFolder) {
+                    Label(L10n.tr("选择文件夹", "Choose folder"), systemImage: "folder")
+                }
+                .buttonStyle(ToolActionStyle(.secondary))
+                .fixedSize()
+                if rootNode != nil {
+                    Button(action: startScan) { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(ToolIconStyle())
+                        .help(L10n.tr("重新扫描", "Rescan"))
+                        .accessibilityLabel(L10n.tr("重新扫描", "Rescan"))
+                }
             }
         }
         .padding(.horizontal, 24)
@@ -113,9 +124,7 @@ struct SpaceLensView: View {
                     .foregroundStyle(.secondary)
                 }
                 Button(L10n.tr("取消", "Cancel", "Отмена")) {
-                    scanTask?.cancel()
-                    nav.cancelPendingNavigation()
-                    isScanning = false
+                    cancelScan()
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
                 .controlSize(.large)
@@ -128,13 +137,10 @@ struct SpaceLensView: View {
                              "Самые крупные объекты: \(treemapRects.count)"))
                     .font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                Picker(SidebarItem.spaceLens.title, selection: $showList) {
-                    Image(systemName: "rectangle.split.3x3")
-                        .accessibilityLabel(L10n.tr("矩形图", "Treemap", "Карта")).tag(false)
-                    Image(systemName: "list.bullet")
-                        .accessibilityLabel(L10n.tr("列表", "List", "Список")).tag(true)
-                }
-                .labelsHidden().pickerStyle(.segmented).frame(width: 82)
+                ToolFilter(title: SidebarItem.spaceLens.title, selection: $showList, options: [
+                    .init(false, L10n.tr("矩形图", "Treemap", "Карта"), "rectangle.split.3x3"),
+                    .init(true, L10n.tr("列表", "List", "Список"), "list.bullet")
+                ])
             }
             .padding(.horizontal, 24).padding(.bottom, 8)
             if showList {
@@ -155,15 +161,11 @@ struct SpaceLensView: View {
         } else {
             Spacer()
             VStack(spacing: 19) {
-                Image(systemName: "rectangle.split.3x3.fill")
-                    .font(.system(size: 76))
-                    .foregroundStyle(ModuleTheme.files.buttonGradient)
-                    .frame(width: 136, height: 136)
-                    .background(.cyan.opacity(0.09), in: Circle())
+                ScanArtwork(item: .spaceLens).accessibilityHidden(true)
                 Text(L10n.tr("哪些文件占用了空间？", "What’s taking up space?", "Что занимает место?"))
                     .font(.title.bold())
-                Text(L10n.tr("查看个人文件夹的空间分布，逐层查找大文件。",
-                             "Map your home folder and drill into folders to find large files.",
+                Text(L10n.tr("扫描个人文件夹，或选择其他目录查看占用分布。",
+                             "Scan your home folder or choose a different folder to explore its contents.",
                              "Проверьте домашнюю папку и найдите крупные файлы в подпапках."))
                     .foregroundStyle(.secondary).multilineTextAlignment(.center)
                 ScanButton(theme: .files, action: startScan).padding(.top, 6)
@@ -177,12 +179,7 @@ struct SpaceLensView: View {
             let node = item.node
             HStack(spacing: 12) {
                 Button {
-                    if node.isDirectory {
-                        nav.drillInto(node.url)
-                        startScan()
-                    } else {
-                        NSWorkspace.shared.activateFileViewerSelecting([node.url])
-                    }
+                    inspect(node)
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: node.isDirectory ? "folder.fill" : "doc.fill")
@@ -251,6 +248,15 @@ struct SpaceLensView: View {
         }
     }
 
+    private func inspect(_ node: TreemapNode) {
+        if node.isDirectory {
+            nav.drillInto(node.url)
+            startScan()
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting([node.url])
+        }
+    }
+
     private func treemapCell(_ item: TreemapRect) -> some View {
         let cat = item.node.fileTypeCategory
         let cellColor = color(for: cat)
@@ -274,12 +280,11 @@ struct SpaceLensView: View {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture {
-                if item.node.isDirectory {
-                    nav.drillInto(item.node.url)
-                    startScan()
-                }
-            }
+            .onTapGesture { inspect(item.node) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(item.node.name + " · " + item.node.formattedSize)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { inspect(item.node) }
             .help(item.node.name + " · " + item.node.formattedSize + " · " + item.node.fileTypeCategory.label)
             .position(x: item.rect.midX, y: item.rect.midY)
     }
@@ -303,22 +308,48 @@ struct SpaceLensView: View {
         }
     }
 
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = nav.current
+        panel.prompt = L10n.tr("扫描", "Scan", "Сканировать")
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        nav.changeRoot(to: folder)
+        startScan()
+    }
+
+    private func cancelScan() {
+        scanProgress.generation = UUID()
+        scanTask?.cancel()
+        nav.cancelPendingNavigation()
+        isScanning = false
+    }
+
     private func startScan() {
         scanTask?.cancel()
         isScanning = true
         scanProgress.itemsScanned = 0
         let root = nav.current
         let progress = scanProgress
+        let generation = UUID()
+        progress.generation = generation
         scanTask = Task {
             // Size only the immediate children (all the treemap shows), each
             // aggregated into one running total. Flat memory, so a full home
             // folder can no longer swap and appear to hang (issue #184).
             let children = await scanner.topLevelSizes(root: root) { count in
-                Task { @MainActor in progress.itemsScanned = count }
+                Task { @MainActor in
+                    if progress.generation == generation { progress.itemsScanned = count }
+                }
             }
             guard !Task.isCancelled else { return }
 
-            let total = children.reduce(UInt64(0)) { $0 + $1.totalSize }
+            let total = children.reduce(UInt64(0)) {
+                let sum = $0.addingReportingOverflow($1.totalSize)
+                return sum.overflow ? UInt64.max : sum.partialValue
+            }
             rootNode = FileNode(url: root, name: root.lastPathComponent, size: total, isDirectory: true)
 
             let treemapNodes = children

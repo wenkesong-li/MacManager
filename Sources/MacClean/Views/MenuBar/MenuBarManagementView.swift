@@ -3,47 +3,74 @@ import SwiftUI
 
 struct MenuBarManagementView: View {
     @Bindable private var tools = DesktopTools.shared
+    private enum Section { case layout, visibility, metrics, hotkeys }
+    @State private var section = Section.layout
     @State private var showDock = false
     @State private var expandedShortcuts: Set<ShortcutCategory> = [.menu]
     @State private var layoutNote = ""
     @Environment(\.moduleIsSelected) private var visible
+    @State private var observerID = UUID()
+    @State private var editingQuickTools = false
     private let launcher = MenuBarLauncher.shared
+    @AppStorage(MenuQuickTools.key, store: SharedAppState.defaults) private var shortcutsValue = MenuQuickTools.defaults
     @AppStorage("showMenuBarWidget") private var widget = false
     @AppStorage(MenuReadout.hoverKey, store: SharedAppState.defaults) private var hoverStatus = true
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 12) {
             HStack {
-                ToolHeader(item: .menuBar, subtitle: L10n.tr("整理顶部图标，设置常用工具的全局快捷键", "Organize status items and set up global shortcuts"))
+                ToolHeader(item: .menuBar, subtitle: L10n.tr("整理图标，自定义 M 面板和快捷键", "Arrange icons, customize M and set shortcuts"))
                 ShortcutSettingsLink()
                 Button { showDock = true } label: {
                     Label(L10n.tr("管理程序坞", "Manage Dock"), systemImage: "dock.rectangle")
                 }.buttonStyle(ToolActionStyle(.secondary))
             }
-            ScrollView {
+            ToolFilter(title: L10n.tr("菜单栏设置", "Menu bar settings"), selection: $section, options: [
+                .init(.layout, L10n.tr("图标布局", "Layout"), "menubar.rectangle"),
+                .init(.visibility, MenuVisibility.native ? L10n.tr("显示开关", "Visibility") : L10n.tr("折叠设置", "Collapse"),
+                      MenuVisibility.native ? "eye" : "rectangle.compress.vertical"),
+                .init(.metrics, L10n.tr("M 面板与指标", "M & metrics"), "waveform.path.ecg"),
+                .init(.hotkeys, L10n.tr("快捷键", "Shortcuts"), "command")
+            ])
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DirectionalScrollView {
                 VStack(spacing: 14) {
-                    MenuShelfView().toolSurface()
-                    if MenuVisibility.native { MenuVisibilityView() }
-                    else { dividerSettings }
-                    widgetSettings
-                    shortcuts
-                }
-                .padding(1)
+                    switch section {
+                    case .layout: MenuShelfView().toolSurface()
+                    case .visibility:
+                        if MenuVisibility.native { MenuVisibilityView() }
+                        else { dividerSettings }
+                    case .metrics: widgetSettings
+                    case .hotkeys: shortcuts
+                    }
+                }.padding(1)
             }
+            .id(section)
         }
-        .onChange(of: visible, initial: true) { _, selected in
-            MenuShelf.shared.observe(page: selected)
+        .onChange(of: needsShelf, initial: true) { _, selected in
+            MenuShelfPages.set(observerID, active: selected)
             if selected { tools.checkLayout() } else { layoutNote = "" }
         }
-        .onDisappear { MenuShelf.shared.observe(page: false) }
+        .onAppear { MenuShelfPages.set(observerID, active: needsShelf) }
+        .onDisappear { MenuShelfPages.set(observerID, active: false) }
         .onChange(of: tools.enabled) { _, _ in layoutNote = "" }
         .onChange(of: tools.collapsed) { _, _ in
             layoutNote = ""
-            if visible { MenuShelf.shared.refresh() }
+            if needsShelf { MenuShelf.shared.refresh() }
         }
         .sheet(isPresented: $showDock) { RunningAppsView() }
+        .sheet(isPresented: $editingQuickTools) {
+            MenuToolEditor { editingQuickTools = false }
+                .padding(16).frame(width: 388, height: 440)
+                .background(MenuDashboardGlass()).tint(.managerAccent)
+        }
         .toggleStyle(.switch)
-        .padding(24)
+        .tint(.managerAccent)
+        .padding(.horizontal, 22).padding(.vertical, 17)
+    }
+
+    private var needsShelf: Bool {
+        visible && (section == .layout || section == .visibility)
     }
 
     private var dividerSettings: some View {
@@ -57,7 +84,7 @@ struct MenuBarManagementView: View {
             Picker(L10n.tr("单击菜单栏控制图标", "Click the control to"), selection: $tools.shelfMode) {
                 Text(L10n.tr("展开或收起", "Show or hide")).tag(false)
                 Text(L10n.tr("打开聚合浮窗", "Open shelf")).tag(true)
-            }.pickerStyle(.segmented).disabled(!tools.enabled)
+            }.pickerStyle(.menu).fixedSize().disabled(!tools.enabled)
             if tools.misplacedDivider {
                 HStack {
                     Label(L10n.tr("箭头位于竖线左侧。请按住 ⌘ 拖动竖线至箭头左边，调整后重试。",
@@ -167,30 +194,55 @@ struct MenuBarManagementView: View {
     }
 
     private var widgetSettings: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            MenuReadoutControls()
-            Divider()
-            Toggle(isOn: $hoverStatus) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("悬停预览", "Hover preview")).fontWeight(.medium)
-                    Text(L10n.tr("悬停 M 查看 CPU、内存、磁盘、网速和废纸篓占用。移入面板可清理废纸篓。",
-                                 "Hover over M to see CPU, memory, disk, network speed and Trash size. Move into the panel to empty Trash."))
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }.frame(maxWidth: .infinity, alignment: .leading)
+        VStack(spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    LiveMenuOverview().frame(width: 342)
+                    Divider().frame(height: 188)
+                    panelSettings.frame(minWidth: 210, idealWidth: 222, maxWidth: .infinity)
+                }
+                VStack(spacing: 13) {
+                    LiveMenuOverview().frame(maxWidth: 390)
+                    Divider()
+                    panelSettings
+                }
             }
-            Divider()
+            .padding(16).frame(maxWidth: .infinity)
+            .background(MenuDashboardGlass())
+            MenuReadoutControls().padding(.horizontal, 17).padding(.vertical, 12).toolSurface()
+        }
+    }
+
+    private var panelSettings: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            title("menubar.rectangle", L10n.tr("M 面板", "M panel"))
+            Text(L10n.tr("单击查看状态，双击打开主窗口，右键打开功能列表。",
+                         "Click for status, double-click for the main window, right-click for tools."))
+                .font(.callout).foregroundStyle(Color.managerMuted).fixedSize(horizontal: false, vertical: true)
+            Toggle(isOn: $hoverStatus) {
+                Text(L10n.tr("悬停预览", "Hover preview")).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .help(L10n.tr("悬停查看状态与废纸篓占用，移入面板可清理。", "Hover for stats and Trash size. Move into the panel to empty Trash."))
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("独立监控小组件", "Standalone monitor")).fontWeight(.medium)
-                    Text(L10n.tr("单击 M 查看状态，双击打开主窗口，右键查看功能列表。开启小组件后随登录启动，单击显示详细面板。",
-                                 "Click M for stats, double-click for the main window, right-click for tools. The standalone monitor starts at login and shows a detailed dashboard."))
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }.frame(maxWidth: .infinity, alignment: .leading)
                 if launcher.isBusy { ProgressView().controlSize(.small) }
-                Toggle(L10n.tr("独立监控小组件", "Standalone monitor"), isOn: $widget).labelsHidden().disabled(launcher.isBusy)
+                Toggle(isOn: launcher.toggle($widget)) {
+                    Text(L10n.tr("独立监控小组件", "Standalone monitor"))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .disabled(launcher.isBusy)
+                .help(L10n.tr("随登录启动，单击 M 查看详细面板。", "Starts at login. Click M for a detailed dashboard."))
             }
             if let error = launcher.lastError { Text(error.localizedDescription).foregroundStyle(.red) }
-        }.padding(18).toolSurface()
+            Button { editingQuickTools = true } label: {
+                HStack {
+                    Label(L10n.tr("编辑快捷功能", "Edit quick tools"), systemImage: "square.grid.2x2")
+                    Spacer(minLength: 5)
+                    Text("\(MenuQuickTools.items(shortcutsValue).count)").monospacedDigit()
+                    Image(systemName: "chevron.right").font(.caption)
+                }
+            }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+        }
+        .controlSize(.small)
     }
 
     private var shortcuts: some View {
@@ -217,8 +269,41 @@ struct MenuBarManagementView: View {
 
     private func title(_ symbol: String, _ label: String) -> some View {
         HStack(spacing: 9) {
-            Image(systemName: symbol).foregroundStyle(.indigo).frame(width: 19)
+            Image(systemName: symbol).foregroundStyle(Color.managerAccent).frame(width: 19)
             Text(label).font(.system(size: 15, weight: .semibold))
         }
+    }
+}
+
+// MenuShelf observes one flag, even when the page is open in more than one
+// window. Only start or stop polling at the first/last visible page boundary.
+@MainActor private enum MenuShelfPages {
+    private static var activePages = Set<UUID>()
+
+    static func set(_ id: UUID, active: Bool) {
+        let wasEmpty = activePages.isEmpty
+        if active { activePages.insert(id) } else { activePages.remove(id) }
+        if wasEmpty != activePages.isEmpty {
+            MenuShelf.shared.observe(page: !activePages.isEmpty)
+        }
+    }
+}
+
+private struct LiveMenuOverview: View {
+    @Environment(\.moduleIsSelected) private var visible
+    @Environment(\.scenePhase) private var phase
+    @State private var sample: LiveSystemStats.Reading?
+
+    var body: some View {
+        MenuOverview(stats: sample?.stats, speed: sample?.network)
+            .task(id: visible && phase != .background) {
+                guard visible, phase != .background else { return }
+                while !Task.isCancelled {
+                    let value = await LiveSystemStats.shared.read()
+                    guard !Task.isCancelled else { return }
+                    sample = value
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                }
+            }
     }
 }

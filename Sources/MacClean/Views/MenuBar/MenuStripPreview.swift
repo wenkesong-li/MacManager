@@ -59,7 +59,7 @@ struct MenuStripPreview: View {
                         } isTargeted: { acceptingCard = $0 }
                         .overlay {
                             if acceptingCard {
-                                RoundedRectangle(cornerRadius: 7).strokeBorder(.cyan, lineWidth: 2)
+                                RoundedRectangle(cornerRadius: 7).strokeBorder(Color.managerAccent, lineWidth: 2)
                                     .allowsHitTesting(false)
                             }
                         }
@@ -67,13 +67,15 @@ struct MenuStripPreview: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: 46, alignment: .trailing)
+                .padding(4)
+                .background(Color.managerMuted.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
                 .accessibilityLabel(L10n.tr("当前显示器菜单栏实时预览", "Live menu bar on this display"))
             if shelf.accessible {
                 Label(shelf.overflow == nil
                       ? L10n.tr("在预览中拖动图标，或将下方卡片拖到预览中的目标位置。", "Drag in the preview, or drop a tile onto the strip.")
                       : L10n.tr("展开双箭头，将普通图标拖到右侧。直接在屏幕顶部拖动时请按住 ⌘。", "Expand the double arrow and drag an app icon to the right. Hold ⌘ when dragging on the actual menu bar."),
                       systemImage: "arrow.left.and.right")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption).foregroundStyle(Color.managerMuted).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

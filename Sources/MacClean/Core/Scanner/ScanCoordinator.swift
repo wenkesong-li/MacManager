@@ -1,4 +1,5 @@
 import Foundation
+import os
 import MacCleanKit
 
 public protocol ScanModule: Sendable {
@@ -21,8 +22,8 @@ public enum ModuleCategory: String, CaseIterable, Sendable {
     case files = "文件"
 }
 
-@Observable
-public final class ScanCoordinator: @unchecked Sendable {
+@MainActor @Observable
+public final class ScanCoordinator {
     public enum ScanState: Sendable {
         case idle
         case scanning(progress: Double, currentModule: String, filesScanned: Int, sizeFound: UInt64)
@@ -34,99 +35,94 @@ public final class ScanCoordinator: @unchecked Sendable {
     public private(set) var filesScanned: Int = 0
     public private(set) var totalSizeFound: UInt64 = 0
 
-    private var scanTask: Task<Void, Never>?
-    private var modules: [ScanModule] = []
+    // AppState registers modules during synchronous initialization. Only the
+    // immutable snapshot of the registry travels into the running job.
+    private nonisolated let registry = OSAllocatedUnfairLock(initialState: [any ScanModule]())
+    @ObservationIgnored private var active: Task<Void, Never>?
 
-    public init() {}
+    public nonisolated init() {}
 
-    public func registerModule(_ module: ScanModule) {
-        modules.append(module)
+    public nonisolated func registerModule(_ module: ScanModule) {
+        registerModules([module])
     }
 
-    public func registerModules(_ newModules: [ScanModule]) {
-        modules.append(contentsOf: newModules)
+    public nonisolated func registerModules(_ newModules: [ScanModule]) {
+        registry.withLock { $0.append(contentsOf: newModules) }
     }
 
-    public func scanAll() {
-        scanModules(modules.filter { $0.includedInSmartScan })
-    }
-
-    public func scanAllIncludingHeavy() {
-        scanModules(modules)
-    }
-
-    public func scanCategory(_ category: ModuleCategory) {
-        let filtered = modules.filter { $0.category == category }
-        scanModules(filtered)
-    }
-
-    public func scanSingle(_ moduleID: String) {
-        let filtered = modules.filter { $0.id == moduleID }
-        scanModules(filtered)
-    }
+    public func scanAll() { start(where: { $0.includedInSmartScan }) }
+    public func scanAllIncludingHeavy() { start(where: { _ in true }) }
+    public func scanCategory(_ category: ModuleCategory) { start(where: { $0.category == category }) }
+    public func scanSingle(_ moduleID: String) { start(where: { $0.id == moduleID }) }
 
     public func cancel() {
-        scanTask?.cancel()
+        active?.cancel()
+        active = nil
         state = .idle
     }
 
-    private func scanModules(_ modulesToScan: [ScanModule]) {
-        scanTask?.cancel()
-
+    private func start(where include: (any ScanModule) -> Bool) {
+        active?.cancel()
         filesScanned = 0
         totalSizeFound = 0
+        let plan = registry.withLock { $0 }.filter(include)
+        guard let first = plan.first else {
+            active = nil
+            state = .completed(results: [])
+            return
+        }
 
-        scanTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-
-            var results: [ModuleScanResult] = []
-            let totalModules = modulesToScan.count
-
-            for (index, module) in modulesToScan.enumerated() {
-                if Task.isCancelled { break }
-
-                let progress = Double(index) / Double(totalModules)
-                self.state = .scanning(
-                    progress: progress,
-                    currentModule: module.name,
-                    filesScanned: self.filesScanned,
-                    sizeFound: self.totalSizeFound
-                )
-
-                let start = Date()
-                let rawResults = await module.scan()
-                if Task.isCancelled { break }
-                // Drop items the current process couldn't trash even if it
-                // tried — root-owned children, data-vaulted Apple caches,
-                // stale paths — and anything under a user-excluded folder
-                // (issue #141). Users never see them, never click them,
-                // never see "X errors" on the completion screen for things
-                // nothing on this machine could clean anyway. See
-                // CleanFilter for the syscall-level reasoning.
-                let scanResults: [ScanResult] = rawResults.map { result in
-                    ScanResult(
-                        category: result.category,
-                        items: result.items.filter { CleanFilter.isActionable($0.url) },
-                        autoSelect: result.autoSelect
+        // A synchronous transition prevents a second scan seeing the previous
+        // run's completion during its first UI poll.
+        state = .scanning(progress: 0, currentModule: first.name, filesScanned: 0, sizeFound: 0)
+        active = Task { [weak self] in
+            let worker = ModuleWorker()
+            var completed: [ModuleScanResult] = []
+            for module in plan {
+                guard !Task.isCancelled, self != nil else { return }
+                let output = await worker.run(module)
+                guard let self, !Task.isCancelled, let output else { return }
+                completed.append(output)
+                filesScanned += output.totalFileCount
+                totalSizeFound.addFileBytes(output.totalSize)
+                if completed.count == plan.count {
+                    active = nil
+                    state = .completed(results: completed)
+                } else {
+                    state = .scanning(
+                        progress: Double(completed.count) / Double(plan.count),
+                        currentModule: plan[completed.count].name,
+                        filesScanned: filesScanned, sizeFound: totalSizeFound
                     )
                 }
-                let duration = Date().timeIntervalSince(start)
-
-                let moduleResult = ModuleScanResult(
-                    moduleID: module.id,
-                    moduleName: module.name,
-                    categories: scanResults,
-                    scanDuration: duration
-                )
-                results.append(moduleResult)
-
-                self.filesScanned += moduleResult.totalFileCount
-                self.totalSizeFound += moduleResult.totalSize
-            }
-
-            if !Task.isCancelled {
-                self.state = .completed(results: results)
             }
         }
+    }
+}
+
+/// File system permission probes run off the UI actor. Preserve category order
+/// and selection policy even when a category contains no actionable files.
+private actor ModuleWorker {
+    func run(_ module: any ScanModule) async -> ModuleScanResult? {
+        guard !Task.isCancelled else { return nil }
+        let start = ContinuousClock.now
+        var categories = await module.scan()
+        guard !Task.isCancelled else { return nil }
+        let exclusions = FolderExclusionPreferences.paths
+        for index in categories.indices {
+            var allowed: [FileItem] = []
+            for candidate in categories[index].items {
+                guard !Task.isCancelled else { return nil }
+                if CleanFilter.isActionable(candidate.url, excludedFolders: exclusions) {
+                    allowed.append(candidate)
+                }
+            }
+            categories[index].items = allowed
+        }
+        let elapsed = start.duration(to: .now).components
+        return ModuleScanResult(
+            moduleID: module.id, moduleName: module.name, categories: categories,
+            scanDuration: Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+        )
     }
 }

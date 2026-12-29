@@ -231,7 +231,7 @@ public struct BrowserExtensionsClient: Sendable {
     private static func safari(pluginKitOutput: String) async -> [BrowserExtensionRecord] {
         var client = ManagedExtensionsClient.live()
         client.pluginKitOutput = { pluginKitOutput }
-        let items = await client.load()
+        let items = await client.load(.safariApps)
         return BrowserExtensionManifest.safari(items) { url in
             (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         }

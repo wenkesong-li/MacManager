@@ -53,12 +53,12 @@ struct ArchivesView: View {
                 .accessibilityLabel(L10n.tr("压缩与解压选项", "Archive options"))
                 .disabled(progress != nil)
                 ShortcutSettingsLink()
-                Picker("", selection: $extracting) {
-                    Text(L10n.tr("压缩", "Compress")).tag(false)
-                    Text(L10n.tr("解压", "Extract")).tag(true)
-                }.labelsHidden().pickerStyle(.segmented).frame(width: 170)
-                    .disabled(progress != nil)
-                    .onChange(of: extracting) { _, _ in resetOutput() }
+                ToolFilter(title: L10n.tr("操作", "Operation"), selection: $extracting, options: [
+                    .init(false, L10n.tr("压缩", "Compress"), "archivebox"),
+                    .init(true, L10n.tr("解压", "Extract"), "square.and.arrow.up")
+                ])
+                .disabled(progress != nil)
+                .onChange(of: extracting) { _, _ in resetOutput() }
             }
             Group {
                 if let progress {
@@ -78,8 +78,8 @@ struct ArchivesView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .toolSurface()
             .overlay {
-                if !ready || targeted {
-                    RoundedRectangle(cornerRadius: 17).strokeBorder(SidebarItem.archives.theme.accentColor.opacity(targeted ? 1 : 0.4),
+                if progress == nil && (!ready || targeted) {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color.managerAccent.opacity(targeted ? 1 : 0.4),
                         style: StrokeStyle(lineWidth: targeted ? 2 : 1, dash: [6, 5]))
                         .allowsHitTesting(false)
                 }
@@ -130,10 +130,11 @@ struct ArchivesView: View {
         VStack(spacing: 13) {
             Image(systemName: extracting ? "archivebox.fill" : "folder.badge.plus")
                 .font(.system(size: 44, weight: .medium))
-                .foregroundStyle(SidebarItem.archives.theme.buttonGradient)
+                .foregroundStyle(Color.managerAccent)
                 .frame(width: 90, height: 78)
-                .background(SidebarItem.archives.theme.accentColor.opacity(targeted ? 0.19 : 0.09), in: RoundedRectangle(cornerRadius: 23))
-            Text(extracting ? L10n.tr("拖入一个或多个压缩包", "Drop one or more archives")
+                .background(Color.managerAccent.opacity(targeted ? 0.19 : 0.09), in: RoundedRectangle(cornerRadius: 23))
+            Text(targeted ? L10n.tr("松开以添加文件", "Release to add files")
+                 : extracting ? L10n.tr("拖入一个或多个压缩包", "Drop one or more archives")
                             : L10n.tr("拖入文件或文件夹", "Drop files or folders here"))
                 .font(.title2.bold())
             Text(extracting ? "ZIP · 7z · TAR · TAR.GZ · TAR.BZ2 · TAR.XZ · RAR" : "ZIP · 7z · TAR.GZ")
@@ -160,18 +161,19 @@ struct ArchivesView: View {
                         HStack(spacing: 12) {
                             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 32, height: 32)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(verbatim: url.lastPathComponent).fontWeight(.medium).lineLimit(1)
+                                Text(verbatim: url.lastPathComponent).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                                 Text(verbatim: abbreviated(url.deletingLastPathComponent()))
                                     .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             }
                             Spacer()
                         }.padding(.vertical, 6).contentShape(Rectangle())
-                    }.buttonStyle(.plain).help(url.path)
+                    }.buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: .managerAccent)).help(url.path)
                     Button {
                         sources.removeAll { $0 == url }
                         if sources.isEmpty { resetOutput() }
                     } label: { Image(systemName: "xmark") }
                         .buttonStyle(ToolIconStyle()).help(L10n.tr("移出列表", "Remove from list"))
+                        .accessibilityLabel(L10n.tr("移出列表", "Remove from list"))
                 }
             }.listStyle(.inset).scrollContentBackground(.hidden)
         }
@@ -181,7 +183,7 @@ struct ArchivesView: View {
         let rows = search.isEmpty ? archive.items : archive.items.filter { $0.path.localizedCaseInsensitiveContains(search) }
         return VStack(spacing: 0) {
             HStack {
-                Image(systemName: archive.encrypted ? "lock.fill" : "doc.zipper").foregroundStyle(SidebarItem.archives.theme.accentColor)
+                Image(systemName: archive.encrypted ? "lock.fill" : "doc.zipper").foregroundStyle(Color.managerAccent)
                 Text(verbatim: archive.url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Text(FileSizeFormatter.format(archive.packedBytes) + " → " + FileSizeFormatter.format(archive.bytes))
@@ -196,8 +198,10 @@ struct ArchivesView: View {
                 Button(L10n.tr("更换", "Change")) { choose() }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true)).padding(12)
             HStack {
-                TextField(L10n.tr("筛选文件路径", "Filter paths"), text: $search).textFieldStyle(.roundedBorder)
-                Text("\(selected.count) / \(archive.items.count)").monospacedDigit().foregroundStyle(.secondary)
+                ToolSearchField(L10n.tr("筛选文件路径", "Filter paths"), text: $search)
+                Text(L10n.tr("已选 \(selected.count) / \(archive.items.count)", "\(selected.count) / \(archive.items.count) selected"))
+                    .font(.callout.monospacedDigit()).foregroundStyle(Color.managerMuted)
+                    .help(L10n.tr("包含筛选后隐藏的已选条目", "Includes selected entries hidden by the filter"))
                 Button(search.isEmpty ? L10n.tr("全选", "Select all") : L10n.tr("仅选结果", "Only results")) {
                     selected = Set(rows.map(\.id))
                 }.disabled(rows.isEmpty)
@@ -209,7 +213,7 @@ struct ArchivesView: View {
                     updateSelection(item, on: on, in: archive)
                 })) {
                     HStack(spacing: 9) {
-                        Image(systemName: item.directory ? "folder.fill" : item.encrypted ? "lock.fill" : "doc").foregroundStyle(SidebarItem.archives.theme.accentColor).frame(width: 18)
+                        Image(systemName: item.directory ? "folder.fill" : item.encrypted ? "lock.fill" : "doc").foregroundStyle(Color.managerAccent).frame(width: 18)
                         Text(verbatim: item.path).lineLimit(1).truncationMode(.middle).help(item.path)
                         Spacer()
                         if !item.directory {
@@ -219,7 +223,19 @@ struct ArchivesView: View {
                 }.toggleStyle(ToolRowToggleStyle())
             }
             .listStyle(.inset).scrollContentBackground(.hidden)
-            .overlay { if rows.isEmpty { Text(L10n.tr("没有匹配的条目", "No matching entries")).foregroundStyle(.secondary) } }
+            .overlay {
+                if rows.isEmpty {
+                    VStack(spacing: 10) {
+                        if search.isEmpty {
+                            Label(L10n.tr("压缩包中没有文件", "This archive is empty"), systemImage: "archivebox")
+                        } else {
+                            Label(L10n.tr("没有匹配的条目", "No matching entries"), systemImage: "magnifyingglass")
+                            Button(L10n.tr("清空筛选", "Clear filter")) { search = "" }
+                                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                        }
+                    }.foregroundStyle(Color.managerMuted)
+                }
+            }
         }
     }
 
@@ -384,7 +400,12 @@ struct ArchivesView: View {
                         .lineLimit(1).truncationMode(.middle)
                 }.padding(.horizontal, 22)
             }
-            Button(L10n.tr("停止", "Stop")) { job.cancel() }.buttonStyle(ToolActionStyle(.secondary))
+            Button(job.isCancelled ? L10n.tr("正在停止…", "Stopping…") : L10n.tr("停止", "Stop")) {
+                job.cancel()
+                status = L10n.tr("正在停止…", "Stopping…")
+            }
+            .buttonStyle(ToolActionStyle(.secondary))
+            .disabled(job.isCancelled)
         }
     }
 
@@ -579,15 +600,16 @@ private struct ArchiveQueueRow: View {
                 HStack(spacing: 12) {
                     Image(systemName: icon).font(.title2).foregroundStyle(tint).frame(width: 26)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: entry.source.lastPathComponent).fontWeight(.medium).lineLimit(1)
+                        Text(verbatim: entry.source.lastPathComponent).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                         Text(verbatim: detail).font(.callout).foregroundStyle(tint).lineLimit(2).truncationMode(.middle)
                     }
                     Spacer()
                     Image(systemName: "folder").foregroundStyle(.secondary)
                 }.padding(.vertical, 7).contentShape(Rectangle())
-            }.buttonStyle(.plain).help(entry.source.path + "\n" + detail)
+            }.buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: .managerAccent)).help(entry.source.path + "\n" + detail)
             Button(action: remove) { Image(systemName: "xmark") }
                 .buttonStyle(ToolIconStyle()).help(L10n.tr("移出列表", "Remove from list"))
+                .accessibilityLabel(L10n.tr("移出列表", "Remove from list"))
         }
     }
 

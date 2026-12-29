@@ -13,73 +13,24 @@ struct FinderActionsView: View {
     private var others: [FinderService] { store.existing.filter { $0.applicationID == nil && $0.templateID == nil } }
     @Environment(\.moduleIsSelected) private var visible
 
+    private enum Section: Hashable { case commands, templates, applications, services }
+    @State private var tab: Section = .commands
+    @State private var folderPreview = true
+    @State private var showPreview = false
+
     var body: some View {
-        VStack(spacing: 16) {
-            HStack {
-                ToolHeader(item: .finderActions, subtitle: L10n.tr("选择要在访达右键菜单中使用的操作", "Manage actions in the Finder context menu"))
-                ShortcutSettingsLink()
-                Button { ManagerStatus.shared.open(.fileBrowser) } label: {
-                    Label(L10n.tr("访达增强", "File browser"), systemImage: "rectangle.split.2x1")
-                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
-                Button { refresh() } label: {
-                    Label(L10n.tr("刷新", "Refresh"), systemImage: "arrow.clockwise")
-                }.buttonStyle(ToolActionStyle(.secondary))
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 13) {
-                        Image(systemName: extensionEnabled ? "checkmark.circle.fill" : "puzzlepiece.extension")
-                            .font(.title).foregroundStyle(extensionEnabled ? Color.green : .orange)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(extensionEnabled
-                                 ? L10n.tr("访达右键菜单已启用", "Finder menu enabled")
-                                 : L10n.tr("需要启用访达扩展", "Enable the Finder extension"))
-                                .font(.headline)
-                            Text(extensionEnabled
-                                 ? L10n.tr("在文件夹空白处或选中文件后右键，打开「Mac Manager」。下方开关控制菜单内容。",
-                                           "Right-click a file or folder background and choose Mac Manager. Choose your actions below.")
-                                 : L10n.tr("在系统设置的「访达扩展」中打开 Mac Manager。未启用时，只能选中文件或文件夹后从「服务」使用已安装的操作。",
-                                           "Enable Mac Manager in Finder Extensions. Until then, installed actions are in Services after selecting files or folders."))
-                                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer()
-                        Button { FIFinderSyncController.showExtensionManagementInterface() } label: {
-                            Label(extensionEnabled ? L10n.tr("管理扩展", "Manage") : L10n.tr("启用扩展", "Enable"),
-                                  systemImage: "arrow.up.forward")
-                        }.buttonStyle(ToolActionStyle(extensionEnabled ? .secondary : .primary, compact: true))
-                    }.padding(16).toolSurface()
-                    templateActions
-                    openWith
-                    sectionHeader(L10n.tr("内置操作", "Built-in actions"), store.enabled.count, FinderAction.allCases.count)
-                    VStack(spacing: 0) {
-                        ForEach(FinderAction.allCases) { action in
-                            row(action.title, detail: action.detail, symbol: action.icon,
-                                enabled: Binding(get: { store.enabled.contains(action) },
-                                                 set: { store.set(action, enabled: $0) }))
-                            if action != FinderAction.allCases.last { Divider().padding(.leading, 60) }
-                        }
-                    }.toolSurface()
-                    sectionHeader(L10n.tr("本机服务", "Local services"), others.filter(\.enabled).count, others.count)
-                    if others.isEmpty {
-                        Text(L10n.tr("在个人「资源库 / Services」中未找到其他服务。", "No other services in your personal Library/Services folder."))
-                            .foregroundStyle(.secondary).padding(.horizontal, 6)
-                    } else {
-                        VStack(spacing: 0) {
-                            ForEach(others) { entry in
-                                row(entry.title, detail: entry.enabled ? L10n.tr("已安装", "Installed") : L10n.tr("已停用，可恢复", "Paused · restorable"),
-                                    symbol: "puzzlepiece.extension", url: entry.url, enabled: Binding(get: { entry.enabled }, set: { value in
-                                        if value { store.toggle(entry) } else { pending = entry }
-                                    }))
-                                if entry.id != others.last?.id { Divider().padding(.leading, 60) }
-                            }
-                        }.toolSurface()
+        GeometryReader { proxy in
+            let wide = proxy.size.width >= 755
+            VStack(spacing: 14) {
+                titleBar(wide: wide)
+                HStack(alignment: .top, spacing: 14) {
+                    editor
+                    if wide {
+                        preview.frame(width: min(310, max(242, proxy.size.width * 0.33)))
                     }
-                    Text(L10n.tr("只列出个人目录中的工作流程和服务包。系统菜单、扩展与快捷指令由 macOS 另行管理。",
-                                "Only user workflows and service bundles are listed. macOS manages system commands, extensions and Shortcuts separately."))
-                        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 6)
-                }.padding(.horizontal, 1)
-            }
-        }.padding(24)
+                }
+            }.padding(16)
+        }
         .onChange(of: visible, initial: true) { _, selected in if selected { refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if visible { refresh() }
@@ -116,6 +67,187 @@ struct FinderActionsView: View {
         store.refresh()
     }
 
+    private func titleBar(wide: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "cursorarrow.click.2")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(.white).frame(width: 42, height: 42)
+                .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.27)))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(SidebarItem.finderActions.title)
+                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 5) {
+                    Image(systemName: extensionEnabled ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                        .foregroundStyle(extensionEnabled ? Color.green : .orange)
+                    Text(extensionEnabled ? L10n.tr("访达扩展已启用", "Finder extension enabled")
+                                          : L10n.tr("访达扩展未启用", "Finder extension disabled"))
+                        .foregroundStyle(Color.managerMuted)
+                }.font(.callout)
+            }
+            Spacer(minLength: 0)
+            if !wide {
+                Button { showPreview.toggle() } label: {
+                    Label(L10n.tr("预览", "Preview"), systemImage: "eye")
+                }.buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .popover(isPresented: $showPreview) { preview.frame(width: 297, height: 358) }
+            }
+            ShortcutSettingsLink()
+            iconButtonForHeader("rectangle.split.2x1", SidebarItem.fileBrowser.title) {
+                ManagerStatus.shared.open(.fileBrowser)
+            }
+            iconButtonForHeader("arrow.clockwise", L10n.tr("刷新", "Refresh"), refresh)
+            Button { FIFinderSyncController.showExtensionManagementInterface() } label: {
+                Label(extensionEnabled ? L10n.tr("管理扩展", "Manage") : L10n.tr("启用扩展", "Enable"),
+                      systemImage: "arrow.up.forward")
+            }.buttonStyle(ToolActionStyle(extensionEnabled ? .secondary : .primary, compact: true))
+        }
+    }
+
+    private func iconButtonForHeader(_ symbol: String, _ title: String, _ perform: @escaping () -> Void) -> some View {
+        Button(action: perform) { Image(systemName: symbol) }
+            .buttonStyle(ToolIconStyle()).help(title).accessibilityLabel(title)
+    }
+
+    private var editor: some View {
+        VStack(spacing: 0) {
+            HStack {
+                ToolFilter(title: L10n.tr("操作分类", "Action group"), selection: $tab, options: [
+                    .init(.commands, L10n.tr("内置", "Built-in"), "switch.2"),
+                    .init(.templates, L10n.tr("模板", "Templates"), "doc.text"),
+                    .init(.applications, L10n.tr("打开方式", "Open with"), "app"),
+                    .init(.services, L10n.tr("服务", "Services"), "puzzlepiece.extension")
+                ])
+                Spacer(minLength: 0)
+            }.padding(11)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !extensionEnabled {
+                        Label(L10n.tr("请在系统设置的「访达扩展」中打开 Mac Manager。启用前可从「服务」使用已安装的操作。",
+                                      "Enable Mac Manager in Finder Extensions. Installed actions remain available in Services."),
+                              systemImage: "info.circle")
+                            .font(.callout).foregroundStyle(Color.managerMuted)
+                            .fixedSize(horizontal: false, vertical: true).padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.orange.opacity(0.09))
+                    }
+                    switch tab {
+                    case .commands:
+                        commandGroup(L10n.tr("文件与文件夹", "Files and folders"), folderOnly: false)
+                        commandGroup(L10n.tr("仅文件夹或空白处", "Folder or background only"), folderOnly: true)
+                    case .templates:
+                        templateActions
+                    case .applications:
+                        openWith
+                    case .services:
+                        localServices
+                    }
+                }.padding(.bottom, 8)
+            }.id(tab)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .toolSurface()
+    }
+
+    private func commandGroup(_ title: String, folderOnly: Bool) -> some View {
+        let commands = FinderAction.allCases.filter { ($0.fileExtension != nil) == folderOnly }
+        return VStack(spacing: 0) {
+            sectionHeader(title, commands.filter { store.enabled.contains($0) }.count, commands.count)
+            ForEach(commands) { action in
+                row(action.title, detail: action.detail, symbol: action.icon,
+                    enabled: Binding(get: { store.enabled.contains(action) },
+                                     set: { store.set(action, enabled: $0) }))
+                if action != commands.last { Divider().padding(.leading, 60) }
+            }
+        }
+    }
+
+    private var localServices: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader(L10n.tr("本机服务", "Local services"), others.filter(\.enabled).count, others.count)
+            Text(L10n.tr("这里只显示个人资源库中的服务，不会加入 Mac Manager 子菜单。系统操作和快捷指令由 macOS 管理。",
+                         "Personal workflows stay in Services, outside the Mac Manager submenu. macOS manages system commands and Shortcuts."))
+                .font(.callout).foregroundStyle(Color.managerMuted).fixedSize(horizontal: false, vertical: true).padding(15)
+            if others.isEmpty {
+                Label(L10n.tr("个人资源库中没有其他服务", "No other services in Library/Services"), systemImage: "puzzlepiece.extension")
+                    .foregroundStyle(.secondary).padding(16)
+            }
+            ForEach(others) { entry in
+                row(entry.title, detail: entry.enabled ? L10n.tr("已安装", "Installed") : L10n.tr("已停用，可恢复", "Paused · restorable"),
+                    symbol: "puzzlepiece.extension", url: entry.url, enabled: Binding(get: { entry.enabled }, set: { value in
+                        if value { store.toggle(entry) } else { pending = entry }
+                    }))
+                if entry.id != others.last?.id { Divider().padding(.leading, 60) }
+            }
+        }
+    }
+
+    private var preview: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                Label(L10n.tr("菜单预览", "Menu preview"), systemImage: "eye")
+                    .font(.headline)
+                Spacer()
+                Text(extensionEnabled ? L10n.tr("已启用", "Enabled") : L10n.tr("待启用", "Inactive"))
+                    .font(.caption.weight(.medium)).foregroundStyle(Color.managerMuted)
+            }
+            ToolFilter(title: L10n.tr("右键位置", "Context"), selection: $folderPreview, options: [
+                .init(true, L10n.tr("文件夹", "Folder"), "folder"),
+                .init(false, L10n.tr("文件", "File"), "doc")
+            ])
+            ScrollView {
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "rectangle.split.2x1")
+                        Text("Mac Manager").fontWeight(.semibold)
+                        Spacer()
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                    .padding(.horizontal, 11).frame(height: 33)
+                    .foregroundStyle(.white)
+                    .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 9))
+                    previewItem(L10n.tr("在访达增强中打开", "Open in File Browser"), icon: "rectangle.split.2x1")
+                    if folderPreview { previewGroup(folderOnly: true, entries: templates) }
+                    previewGroup(folderOnly: false, entries: custom)
+                    Divider().padding(4)
+                    previewItem(L10n.tr("右键管理…", "Manage Actions…"), icon: "gearshape")
+                }.padding(5)
+                    .background(Color.managerPanel.opacity(0.85), in: RoundedRectangle(cornerRadius: 13))
+                    .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(.primary.opacity(0.08)))
+            }
+            Text(folderPreview
+                 ? L10n.tr("在文件夹或空白处点右键，选择 Mac Manager。", "Right-click a folder or its background and choose Mac Manager.")
+                 : L10n.tr("选中文件时不显示新建文件和模板。", "New file commands and templates only appear on folders."))
+                .font(.callout).foregroundStyle(Color.managerMuted).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .background(LinearGradient(colors: [.managerAccent.opacity(0.11), .clear],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 17))
+        .toolSurface()
+    }
+
+    @ViewBuilder private func previewGroup(folderOnly: Bool, entries: [FinderService]) -> some View {
+        let commands = FinderAction.allCases.filter { store.enabled.contains($0) && ($0.fileExtension != nil) == folderOnly }
+        let extras = entries.filter(\.enabled)
+        if !commands.isEmpty || !extras.isEmpty {
+            Divider().padding(4)
+            ForEach(commands) { action in previewItem(action.title, icon: action.icon) }
+            ForEach(extras) { action in previewItem(action.title, icon: folderOnly ? "doc.badge.plus" : "app") }
+        }
+    }
+
+    private func previewItem(_ text: String, icon: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: icon).foregroundStyle(Color.managerMuted).frame(width: 17)
+            Text(text).lineLimit(1).truncationMode(.middle).help(text)
+            Spacer(minLength: 0)
+        }.padding(.horizontal, 9).frame(minHeight: 27).font(.callout)
+    }
+
     private var templateActions: some View {
         customActions(templates, title: L10n.tr("新建文件模板", "File templates"),
             detail: L10n.tr("用常用内容新建周报、配置文件或代码，在访达中右键点选目标文件夹。",
@@ -139,9 +271,27 @@ struct FinderActionsView: View {
                     Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                Button(action: add) { Label(button, systemImage: "plus") }
-                    .buttonStyle(ToolActionStyle(.primary, compact: true))
+                if !entries.isEmpty {
+                    Button(action: add) { Label(button, systemImage: "plus") }
+                        .buttonStyle(ToolActionStyle(.primary, compact: true)).fixedSize()
+                }
             }.padding(16)
+            if entries.isEmpty {
+                Divider().padding(.horizontal, 16)
+                Button(action: add) {
+                    VStack(spacing: 8) {
+                        Image(systemName: tab == .templates ? "doc.badge.plus" : "plus.app")
+                            .font(.system(size: 26, weight: .light))
+                        Text(button).font(.callout.weight(.semibold))
+                    }
+                    .foregroundStyle(Color.managerAccent)
+                    .frame(maxWidth: .infinity, minHeight: 106)
+                    .background(Color.managerAccent.opacity(0.04), in: RoundedRectangle(cornerRadius: 13))
+                    .overlay(RoundedRectangle(cornerRadius: 13)
+                        .strokeBorder(Color.managerAccent.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).modifier(ToolFeedback(radius: 13, tint: .managerAccent)).padding(16)
+            }
             ForEach(entries) { entry in
                 Divider().padding(.leading, 16)
                 HStack(spacing: 0) {
@@ -150,20 +300,21 @@ struct FinderActionsView: View {
                         symbol: entry.templateID == nil ? "app.dashed" : "doc.text",
                         enabled: Binding(get: { entry.enabled }, set: { _ in store.toggle(entry) }))
                     Button { removing = entry } label: { Image(systemName: "trash") }
-                        .buttonStyle(ToolIconStyle()).padding(.trailing, 12)
+                        .buttonStyle(ToolIconStyle(destructive: true)).padding(.trailing, 12)
+                        .accessibilityLabel(L10n.tr("移除 \(entry.title)", "Remove \(entry.title)"))
                         .help(L10n.tr("移除右键操作", "Remove action"))
                 }
             }
-        }.toolSurface()
+        }
     }
-
 
     private func sectionHeader(_ title: String, _ count: Int, _ total: Int) -> some View {
         HStack {
             Text(title).font(.headline)
             Spacer()
             Text("\(count) / \(total)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-        }.padding(.horizontal, 6)
+        }.padding(.horizontal, 16).frame(height: 36)
+            .background(Color.managerAccent.opacity(0.065))
     }
 
     private func row(_ title: String, detail: String, symbol: String, url: URL? = nil, enabled: Binding<Bool>) -> some View {
@@ -171,22 +322,25 @@ struct FinderActionsView: View {
             Button { enabled.wrappedValue.toggle() } label: {
                 HStack(spacing: 12) {
                     Image(systemName: symbol).font(.system(size: 16, weight: .medium))
-                        .frame(width: 34, height: 34).foregroundStyle(Color.indigo)
-                        .background(.indigo.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                        .frame(width: 34, height: 34).foregroundStyle(Color.managerAccent)
+                        .background(Color.managerAccent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(title).fontWeight(.medium).lineLimit(1)
+                        Text(title).fontWeight(.medium).lineLimit(2).truncationMode(.middle).help(title)
                         Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
-                }.contentShape(Rectangle())
+                }.padding(.vertical, 9).contentShape(Rectangle())
             }.buttonStyle(.plain)
+            .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
+            .accessibilityHidden(true)
             if let url {
                 Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
                     Image(systemName: "folder")
                 }.buttonStyle(ToolIconStyle()).help(L10n.tr("在访达中显示", "Reveal in Finder"))
             }
-            Toggle(title, isOn: enabled).toggleStyle(.switch).labelsHidden()
-        }.padding(.horizontal, 16).padding(.vertical, 11)
+            Toggle(title, isOn: enabled).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Color.managerAccent)
+                .accessibilityHint(detail)
+        }.padding(.horizontal, 16)
     }
 }
 
@@ -202,14 +356,24 @@ private struct FinderTemplateSheet: View {
     var body: some View {
         let template = FinderTextTemplate(stem: stem, suffix: suffix, body: text)
         VStack(alignment: .leading, spacing: 14) {
-            Label(L10n.tr("添加文件模板", "Add a file template"), systemImage: "doc.badge.plus")
-                .font(.title2.bold())
+            HStack(spacing: 10) {
+                Image(systemName: "doc.badge.plus")
+                    .font(.title2).foregroundStyle(.white).frame(width: 39, height: 39)
+                    .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.tr("添加文件模板", "Add a file template")).font(.headline)
+                    Text(stem.isEmpty ? L10n.tr("在访达中快速新建文件", "Create a file directly in Finder") : template.title)
+                        .font(.callout).lineLimit(1).truncationMode(.middle).foregroundStyle(Color.managerMuted)
+                }
+            }
             HStack {
                 TextField(L10n.tr("文件名，例如 周报", "File name, e.g. Weekly report"), text: $stem)
                     .focused($enteredName)
                 Text(".").foregroundStyle(.secondary)
                 TextField(L10n.tr("扩展名", "Extension"), text: $suffix).frame(width: 90)
-            }.textFieldStyle(.roundedBorder)
+            }.textFieldStyle(.plain).padding(11)
+                .background(Color.managerPanel.opacity(0.56), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.managerAccent.opacity(0.25)))
             HStack {
                 Text(L10n.tr("初始内容", "Initial contents")).font(.headline)
                 Spacer()
@@ -233,7 +397,8 @@ private struct FinderTemplateSheet: View {
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                Text(stem.isEmpty ? "" : template.title).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                Text("UTF-8   \(text.utf8.count) / \(FinderTextTemplate.byteLimit) B")
+                    .font(.caption.monospacedDigit()).foregroundStyle(Color.managerMuted)
                 Spacer()
                 Button(L10n.tr("取消", "Cancel")) { dismiss() }
                     .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
@@ -253,7 +418,8 @@ private struct FinderTemplateSheet: View {
                 .disabled(template.validation != nil)
             }
         }
-        .padding(22).frame(width: 460)
+        .padding(22).frame(width: 474)
+        .background(LinearGradient(colors: [Color.managerAccent.opacity(0.10), .clear], startPoint: .topLeading, endPoint: .bottomTrailing))
         .onAppear { enteredName = true }
         .onChange(of: stem) { _, _ in issue = "" }
         .onChange(of: suffix) { _, _ in issue = "" }

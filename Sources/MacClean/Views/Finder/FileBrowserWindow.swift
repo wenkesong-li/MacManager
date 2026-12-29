@@ -24,8 +24,7 @@ final class FileBrowserWindow: NSWindow {
     func present() {
         title = SidebarItem.fileBrowser.title
         if !FileWorkspace.shared.visible { FileWorkspace.shared.visible = true }
-        if isMiniaturized { deminiaturize(nil) }
-        makeKeyAndOrderFront(nil)
+        ToolWindow.present(self)
     }
 
     override func close() {

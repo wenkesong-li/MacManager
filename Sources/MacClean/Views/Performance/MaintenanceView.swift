@@ -66,7 +66,7 @@ struct MaintenanceView: View {
         return VStack(alignment: .leading, spacing: 9) {
             Label(title, systemImage: severity == .safe ? "checkmark.shield" : "exclamationmark.triangle")
                 .font(.headline)
-                .foregroundStyle(severity == .safe ? Color.teal : Color.orange)
+                .foregroundStyle(severity == .safe ? Color.managerAccent : Color.orange)
             VStack(spacing: 0) {
                 ForEach(tasks) { task in
                     if task != tasks.first { Divider().padding(.leading, 64) }
@@ -82,18 +82,18 @@ struct MaintenanceView: View {
         HStack(spacing: 12) {
             Image(systemName: task.icon)
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(task.severity == .safe ? Color.teal : Color.orange)
+                .foregroundStyle(task.severity == .safe ? Color.managerAccent : Color.orange)
                 .frame(width: 36, height: 36)
-                .background((task.severity == .safe ? Color.teal : Color.orange).opacity(0.12),
+                .background((task.severity == .safe ? Color.managerAccent : Color.orange).opacity(0.12),
                             in: RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(task.title).font(.headline)
                 if case .failed(let message) = taskStates[task] {
                     Text(message)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.orange.opacity(0.8))
-                        .lineLimit(2)
+                        .font(.callout)
+                        .foregroundStyle(Color.managerMuted)
+                        .lineLimit(2).help(message).textSelection(.enabled)
                 } else {
                     Text(task.description)
                         .font(.callout)
@@ -119,6 +119,7 @@ struct MaintenanceView: View {
             }
             .buttonStyle(ToolIconStyle())
             .disabled(batchProgress != nil || isRunning(task))
+            .accessibilityLabel(L10n.tr("运行 \(task.title)", "Run \(task.title)", "Запустить \(task.title)"))
             .help(task.severity == .advanced
                   ? L10n.tr("可能带来持续数小时的影响——将打开确认窗口", "Has multi-hour side effects — opens a confirmation", "Может влиять на систему несколько часов — откроется окно подтверждения")
                   : L10n.tr("运行此任务", "Run this task", "Запустить эту задачу"))
@@ -135,9 +136,12 @@ struct MaintenanceView: View {
             ProgressView()
                 .controlSize(.small)
                 .tint(.primary)
-        case .completed:
+                .accessibilityLabel(L10n.tr("运行中", "Running", "Выполнение"))
+        case .completed(let output):
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(.green)
+                .accessibilityLabel(L10n.tr("已完成", "Completed", "Готово"))
+                .help(output.isEmpty ? L10n.tr("已完成", "Completed", "Готово") : output)
         case .failed(let message):
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)

@@ -12,7 +12,7 @@ public struct ScanResult: Sendable {
     }
 
     public var totalSize: UInt64 {
-        items.reduce(0) { $0 + $1.size }
+        items.reduce(into: UInt64.zero) { $0.addFileBytes($1.size) }
     }
 
     public var fileCount: Int {
@@ -20,7 +20,7 @@ public struct ScanResult: Sendable {
     }
 
     public var formattedSize: String {
-        ByteCountFormatter.string(fromByteCount: Int64(totalSize), countStyle: .file)
+        ByteCountFormatter.string(fromByteCount: Int64(clamping: totalSize), countStyle: .file)
     }
 }
 
@@ -38,7 +38,7 @@ public struct ModuleScanResult: Sendable {
     }
 
     public var totalSize: UInt64 {
-        categories.reduce(0) { $0 + $1.totalSize }
+        categories.reduce(into: UInt64.zero) { $0.addFileBytes($1.totalSize) }
     }
 
     public var totalFileCount: Int {
@@ -46,15 +46,20 @@ public struct ModuleScanResult: Sendable {
     }
 
     public var formattedSize: String {
-        ByteCountFormatter.string(fromByteCount: Int64(totalSize), countStyle: .file)
+        ByteCountFormatter.string(fromByteCount: Int64(clamping: totalSize), countStyle: .file)
     }
 }
 
 public extension Array where Element == ScanResult {
-    /// What a results screen checks when a scan finishes: every item of the
-    /// categories that ask for it (`autoSelect`) and nothing else, so items
-    /// listed for review start unchecked.
     var preselectedURLs: Set<URL> {
-        Set(filter(\.autoSelect).flatMap { $0.items.map(\.url) })
+        CleanupSelectionPolicy.initialURLs(in: self)
+    }
+}
+
+extension UInt64 {
+    // Sparse files can overflow the aggregate even if each size is valid.
+    package mutating func addFileBytes(_ bytes: UInt64) {
+        let (value, overflow) = addingReportingOverflow(bytes)
+        self = overflow ? .max : value
     }
 }

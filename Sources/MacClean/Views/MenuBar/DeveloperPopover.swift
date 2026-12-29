@@ -3,7 +3,7 @@ import MacCleanKit
 import SwiftUI
 
 struct DeveloperPopover: View {
-    static let width: CGFloat = 324
+    static let width: CGFloat = 356
     let maxHeight: CGFloat
     private let control = DeveloperControl.shared
     private let menu = DeveloperStatusItem.shared
@@ -12,9 +12,7 @@ struct DeveloperPopover: View {
 
     private var scanning: Bool { control.scanning || launchers.scanning }
     private var locked: Bool { control.scanning || control.busy || ManagedUpgradeCenter.shared.busy }
-    private var ink: Color {
-        scheme == .dark ? Color(red: 0.9, green: 0.94, blue: 1) : Color(red: 0.1, green: 0.19, blue: 0.32)
-    }
+    private var ink: Color { .primary }
     private var pinned: [DeveloperLaunchers.App] {
         let paths = UserDefaults.standard.stringArray(forKey: "developerPinnedApps") ?? []
         return paths.compactMap { id in launchers.apps.first { $0.id == id && $0.available } }
@@ -22,7 +20,7 @@ struct DeveloperPopover: View {
 
     var body: some View {
         let rows = control.runtimes.map { ($0, control.control(for: $0)) }
-        let available = max(80, maxHeight - 108)
+        let available = max(80, maxHeight - 128)
         VStack(spacing: 0) {
             header(running: rows.filter { $0.1.running }.count)
             Divider()
@@ -38,11 +36,6 @@ struct DeveloperPopover: View {
         .foregroundStyle(ink)
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
-        .background {
-            RoundedRectangle(cornerRadius: 19, style: .continuous)
-                .fill(scheme == .dark ? Color(red: 0.10, green: 0.13, blue: 0.18).opacity(0.86)
-                                       : Color(red: 0.966, green: 0.979, blue: 1).opacity(0.9))
-        }
         .onChange(of: LocalDeveloperServices.shared.revision) {
             if !control.busy { control.refresh() }
         }
@@ -50,11 +43,18 @@ struct DeveloperPopover: View {
 
     private func header(running: Int) -> some View {
         HStack(spacing: 7) {
-            Text(L10n.tr("环境控制", "Services")).font(.system(size: 16, weight: .semibold))
-            Circle().fill(running > 0 ? Color.green : .secondary).frame(width: 6, height: 6)
-                .padding(.leading, 3)
-            Text(L10n.tr("\(running) 个运行中", "\(running) running"))
-                .font(.system(size: 12).monospacedDigit()).foregroundStyle(ink.opacity(0.7))
+            Image(systemName: "terminal.fill")
+                .font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
+                .frame(width: 37, height: 37)
+                .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L10n.tr("环境控制", "Services")).font(.system(size: 16, weight: .semibold))
+                HStack(spacing: 4) {
+                    Circle().fill(running > 0 ? DeveloperPalette.aqua : Color.secondary).frame(width: 6, height: 6)
+                    Text(L10n.tr("\(running) 个运行中", "\(running) running"))
+                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(Color.managerMuted)
+                }
+            }
             Spacer(minLength: 0)
             Button(action: control.refresh) {
                 if scanning || control.busy { ProgressView().controlSize(.small).frame(width: 29, height: 29) }
@@ -73,11 +73,11 @@ struct DeveloperPopover: View {
             .help(L10n.tr("服务控制、隐藏图标或退出", "Manage services, hide icon or quit"))
         }
         .font(.system(size: 15, weight: .medium)).buttonStyle(.plain)
-        .padding(.leading, 19).padding(.trailing, 13).frame(height: 56)
+        .padding(.leading, 19).padding(.trailing, 13).frame(height: 68)
     }
 
     private func services(_ rows: [(DeveloperRuntime, DeveloperControl.State)]) -> some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 5) {
             if let message = launchers.message ?? control.message, !message.isEmpty {
                 HStack {
                     Text(message).lineLimit(2).help(message).font(.callout).foregroundStyle(.secondary)
@@ -121,18 +121,22 @@ struct DeveloperPopover: View {
         return HStack(spacing: 10) {
             Button { menu.showActions(for: item) } label: {
                 HStack(spacing: 11) {
-                    DeveloperServiceIcon(name: item.name)
-                    Text(item.name).font(.system(size: 15, weight: .medium)).layoutPriority(1)
-                    if let version = item.version {
-                        Text(version.hasPrefix("RELEASE.") ? String(version.dropFirst(8).prefix(10)) : version)
-                            .font(.system(size: 11).monospacedDigit()).foregroundStyle(ink.opacity(0.7))
+                    DeveloperServiceIcon(name: item.name, size: 25)
+                        .frame(width: 34, height: 34)
+                        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.name).font(.system(size: 14, weight: .semibold)).layoutPriority(1)
+                        Text([item.version.map { $0.hasPrefix("RELEASE.") ? String($0.dropFirst(8).prefix(10)) : $0 }, state.status]
+                            .compactMap { $0 }.joined(separator: "  ·  "))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(state.running ? DeveloperPalette.aqua : Color.managerMuted)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: state.reason != nil ? "info.circle" : "ellipsis")
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                         .frame(width: 22)
                 }
-                .lineLimit(1).frame(height: 46).contentShape(Rectangle())
+                .lineLimit(1).frame(height: 52).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(hint)
             .accessibilityLabel(item.name + " · " + state.status + " · " + L10n.tr("更多操作", "More actions"))
@@ -145,13 +149,15 @@ struct DeveloperPopover: View {
             .help(state.reason ?? (action.title + " " + item.name))
         }
         .padding(.horizontal, 11)
-        .modifier(ToolFeedback(radius: 10, tint: ink))
+        .background(Color.managerPanel.opacity(state.running ? 0.85 : 0.53), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.06)).allowsHitTesting(false))
+        .modifier(ToolFeedback(radius: 12, tint: Color.managerAccent))
     }
 
     private var footer: some View {
         HStack {
             Button { menu.perform(.show) } label: {
-                Label(L10n.tr("显示主界面", "Show main window"), systemImage: "macwindow")
+                Label(L10n.tr("环境与部署", "Environments"), systemImage: "macwindow")
                     .padding(.horizontal, 7).frame(height: 32).contentShape(Rectangle())
             }.modifier(ToolFeedback(radius: 8, tint: ink))
             Spacer()
@@ -175,7 +181,7 @@ private struct ServiceSwitchStyle: ToggleStyle {
         let off = scheme == .dark ? Color.white.opacity(0.2) : Color(red: 0.83, green: 0.88, blue: 0.94)
         Button { configuration.isOn.toggle() } label: {
             Capsule()
-                .fill(configuration.isOn ? Color(red: 0.16, green: 0.41, blue: 0.95) : off)
+                .fill(configuration.isOn ? Color.managerFill : off)
                 .overlay(alignment: configuration.isOn ? .trailing : .leading) {
                     Circle().fill(.white).padding(2.5)
                 }

@@ -1,75 +1,67 @@
 import SwiftUI
 import MacCleanKit
 
-/// Keep the selection and its action together, with a stacked layout when
-/// longer localized labels cannot fit alongside the button.
+/// Shared footer for smart scan, individual tools and the duplicate manager.
+/// Confirmation always stays with the owner of the action.
 struct CleanupActionBar: View {
     let selectedCount: Int
-    let totalCount: Int
+    let totalCount: Int?
     let selectedSize: UInt64
-    let gradient: LinearGradient
+    var actionLabel: String? = nil
+    var permanent = false
     let action: () -> Void
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 20) {
-                selectionSummary.fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 8)
-                cleanButton
+            HStack(spacing: 12) {
+                selection.fixedSize()
+                Spacer(minLength: 6)
+                cleanButton.fixedSize()
             }
-            VStack(alignment: .leading, spacing: 12) {
-                selectionSummary
-                HStack {
-                    Spacer(minLength: 0)
-                    cleanButton
-                }
+            VStack(alignment: .leading, spacing: 10) {
+                selection
+                cleanButton.frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .padding(16)
-        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.top, 2)
     }
 
-    private var selectionSummary: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(CleanupStrings.selectionSummary(selected: selectedCount, total: totalCount))
-                .font(.callout.weight(.medium)).monospacedDigit()
-            ProgressView(value: Double(min(selectedCount, totalCount)), total: Double(max(1, totalCount)))
-                .frame(width: 146).tint(.teal).accessibilityHidden(true)
+    private var selection: some View {
+        HStack(spacing: 10) {
+            if let totalCount, totalCount > 0 {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(CleanupStrings.selectionSummary(selected: selectedCount, total: totalCount))
+                    ProgressView(value: min(1, Double(selectedCount) / Double(totalCount)))
+                        .progressViewStyle(.linear)
+                        .tint(Color.managerAccent)
+                        .accessibilityHidden(true)
+                }
+                .fixedSize(horizontal: true, vertical: true)
+            } else {
+                Label(L10n.tr("已选 \(selectedCount) 项", "\(selectedCount) selected", "Выбрано объектов: \(selectedCount)"),
+                      systemImage: "doc.on.doc")
+            }
+            Rectangle().fill(Color.managerMuted.opacity(0.3)).frame(width: 1, height: 20)
+            Text(FileSizeFormatter.format(selectedSize))
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.primary)
         }
+        .font(.callout).monospacedDigit().foregroundStyle(Color.managerMuted)
+        .accessibilityElement(children: .combine)
     }
 
     private var cleanButton: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Text(L10n.tr("清理", "Clean", "Очистить"))
-                Text(FileSizeFormatter.format(selectedSize))
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.85))
-            }
+        let label = actionLabel ?? (permanent ? L10n.tr("永久删除…", "Delete permanently…") :
+                                    L10n.tr("清理所选", "Clean selected", "Очистить выбранное"))
+        return Button(action: action) {
+            Label(label, systemImage: permanent ? "trash.slash" : actionLabel == nil ? "trash" : "square.stack.3d.up")
+                .padding(.horizontal, 4).frame(minHeight: 25)
         }
-        .buttonStyle(CleanupButtonStyle(gradient: gradient))
+        .buttonStyle(ToolActionStyle(permanent ? .destructive : .primary, compact: true))
         .disabled(selectedCount == 0)
-        .opacity(selectedCount == 0 ? 0.5 : 1)
         .help(selectedCount == 0
               ? L10n.tr("请至少勾选一个要清理的项目", "Select at least one item to clean", "Выберите хотя бы один объект для очистки")
-              : L10n.tr("清理所选项目", "Clean selected items", "Очистить выбранные объекты"))
-    }
-}
-
-private struct CleanupButtonStyle: ButtonStyle {
-    let gradient: LinearGradient
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 20)
-            .frame(minHeight: 44)
-            .background(gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .brightness(configuration.isPressed ? -0.08 : 0)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+              : label)
     }
 }
 

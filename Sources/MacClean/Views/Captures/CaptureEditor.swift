@@ -66,7 +66,7 @@ final class CaptureEditor: NSObject, NSWindowDelegate {
 
 private final class EditorPanel: NSPanel {
     var handle: ((String) -> Void)?
-    override var canBecomeKey: Bool { true }
+    nonisolated override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { close() }
     override func keyDown(with event: NSEvent) {
         if isDropShortcut(event) { handle?("drop"); return }
@@ -104,25 +104,23 @@ private final class EditorPanel: NSPanel {
 struct MarkupEditor: View {
     @Bindable var document: MarkupDocument
     let close: () -> Void
-    private let accent = Color(red: 0.32, green: 0.31, blue: 0.86)
+    var viewer: ImageViewer? = nil
+    @AppStorage(ManagerTheme.key) private var theme: ManagerTheme = .polar
     @Environment(\.colorScheme) private var scheme
     private let manager = CaptureManager.shared
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 3) {
-                ForEach(MarkupTool.allCases) { tool in
-                    toolButton(tool)
-                }
-                Divider().frame(height: 26).padding(.horizontal, 6)
-                editButton("arrow.uturn.backward", L10n.tr("撤销", "Undo") + " ⌘Z", action: document.undo)
-                    .disabled(document.pending == nil && document.strokes.isEmpty)
-                editButton("arrow.uturn.forward", L10n.tr("重做", "Redo") + " ⌘⇧Z", action: document.redo)
-                    .disabled(document.redoStack.isEmpty || document.pending != nil)
+            ViewThatFits(in: .horizontal) {
+                tools
+                ScrollView(.horizontal) { tools.fixedSize(horizontal: true, vertical: false) }
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             Divider()
-            attributes.padding(.horizontal, 15).frame(height: 44)
+            ViewThatFits(in: .horizontal) {
+                attributes
+                ScrollView(.horizontal) { attributes.fixedSize(horizontal: true, vertical: false) }
+            }.padding(.horizontal, 15).frame(height: 44)
             Divider()
             GeometryReader { proxy in
                 let scale = document.magnification
@@ -131,13 +129,26 @@ struct MarkupEditor: View {
                         .frame(width: max(1,proxy.size.width-30)*scale, height: max(1,proxy.size.height-28)*scale)
                         .padding(.horizontal, 15).padding(.vertical, 14)
                 }
-                .background(scheme == .dark ? Color(white: 0.095) : Color(red: 0.89, green: 0.91, blue: 0.95))
+                .background(scheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.30))
             }
             Divider()
             footer.padding(.horizontal, 14).frame(height: 54)
         }
         .disabled(document.saving)
-        .background(.regularMaterial)
+        .background(GradientBackgroundView(theme: .files).ignoresSafeArea())
+    }
+
+    private var tools: some View {
+        HStack(spacing: 3) {
+            ForEach(MarkupTool.allCases) { tool in
+                toolButton(tool)
+            }
+            Divider().frame(height: 26).padding(.horizontal, 6)
+            editButton("arrow.uturn.backward", L10n.tr("撤销", "Undo") + " ⌘Z", action: document.undo)
+                .disabled(document.pending == nil && document.strokes.isEmpty)
+            editButton("arrow.uturn.forward", L10n.tr("重做", "Redo") + " ⌘⇧Z", action: document.redo)
+                .disabled(document.redoStack.isEmpty || document.pending != nil)
+        }
     }
 
     private func toolButton(_ tool: MarkupTool) -> some View {
@@ -149,8 +160,10 @@ struct MarkupEditor: View {
                 Text(tool.title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(active ? Color.white : .primary)
-            .frame(minWidth: 40, maxWidth: 72, minHeight: 46)
-            .background(active ? accent : .clear, in: RoundedRectangle(cornerRadius: 9))
+            .frame(minWidth: 34, maxWidth: 72, minHeight: 46)
+            .background {
+                if active { RoundedRectangle(cornerRadius: 9).fill(theme.actionGradient) }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(tool.hint)
@@ -231,27 +244,38 @@ struct MarkupEditor: View {
             }
             editButton("text.viewfinder", L10n.tr("识别文字", "Recognize text")) {
                 document.finishText()
-                CaptureTextResult.shared.show(document.image)
+                CaptureTextResult.shared.show(document.image, filename: viewer?.current?.lastPathComponent)
             }
             if #available(macOS 15, *) {
                 editButton(DesktopShortcut.translate.icon, L10n.tr("翻译图片文字", "Translate image text")) {
                     document.finishText()
-                    CaptureTextResult.shared.show(document.image, translate: true)
+                    CaptureTextResult.shared.show(document.image, translate: true, filename: viewer?.current?.lastPathComponent)
                 }
             }
-            Button(action: pin) { Label(L10n.tr("钉图", "Pin"), systemImage: "pin.fill") }
-                .help(L10n.tr("钉在桌面", "Pin to desktop") + " ⌘P")
-            if manager.directory != nil {
-                Button(action: copy) { Label(L10n.tr("复制", "Copy"), systemImage: "doc.on.doc") }
-                    .help(L10n.tr("只复制标注结果", "Copy edited image only") + " ⌘C")
+            if let viewer {
+                editButton("pin", L10n.tr("钉图", "Pin") + " ⌘P", action: pin)
+                editButton("doc.on.doc", L10n.tr("复制", "Copy") + " ⌘C", action: copy)
+                Divider().frame(height: 20)
+                Button(L10n.tr("取消", "Cancel"), action: close)
+                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                Button(L10n.tr("完成", "Done")) { viewer.leaveEditor(apply: true) }
+                    .buttonStyle(ToolActionStyle(.primary, compact: true))
+                    .help(L10n.tr("应用到预览，原文件保持不变", "Apply to the preview without changing the original"))
+            } else {
+                Button(action: pin) { Label(L10n.tr("钉图", "Pin"), systemImage: "pin.fill") }
+                    .help(L10n.tr("钉在桌面", "Pin to desktop") + " ⌘P")
+                if manager.directory != nil {
+                    Button(action: copy) { Label(L10n.tr("复制", "Copy"), systemImage: "doc.on.doc") }
+                        .help(L10n.tr("只复制标注结果", "Copy edited image only") + " ⌘C")
+                }
+                Button(action: save) { Label(L10n.tr("另存为", "Save as"), systemImage: "square.and.arrow.down") }
+                    .help(L10n.tr("另存为 PNG", "Save as PNG") + " ⌘S")
+                Button(action: done) {
+                    Label(manager.directory == nil ? L10n.tr("复制并完成", "Copy & close") :
+                            L10n.tr("保存并完成", "Save & close"), systemImage: "checkmark")
+                }.buttonStyle(ToolActionStyle(.primary, compact: true))
+                    .help(L10n.tr("按截图设置完成", "Use your screenshot output preferences") + " ↩")
             }
-            Button(action: save) { Label(L10n.tr("另存为", "Save as"), systemImage: "square.and.arrow.down") }
-                .help(L10n.tr("另存为 PNG", "Save as PNG") + " ⌘S")
-            Button(action: done) {
-                Label(manager.directory == nil ? L10n.tr("复制并完成", "Copy & close") :
-                        L10n.tr("保存并完成", "Save & close"), systemImage: "checkmark")
-            }.buttonStyle(.borderedProminent).tint(accent)
-                .help(L10n.tr("按截图设置完成", "Use your screenshot output preferences") + " ↩")
         }
         .controlSize(.large)
     }
@@ -259,12 +283,15 @@ struct MarkupEditor: View {
     func pin() {
         document.finishText()
         CapturePins.shared.show(document.image)
-        close()
+        if viewer == nil { close() }
     }
 
     func copy() {
         document.finishText()
-        if manager.copyToClipboard(document.image) { close() }
+        if manager.copyToClipboard(document.image) {
+            if viewer == nil { close() }
+            else { document.message = L10n.tr("已复制图片", "Copied image") }
+        }
         else { document.message = L10n.tr("复制失败，请重试。", "Copy failed. Try again.") }
     }
 

@@ -9,7 +9,7 @@ private extension BuildKind {
     var title: String {
         switch self {
         case .package: L10n.tr("版本包", "Releases")
-        case .build: L10n.tr("构建产物", "Build outputs")
+        case .build: L10n.tr("构建产物", "Builds")
         case .cache: L10n.tr("AI 缓存", "AI caches")
         }
     }
@@ -24,30 +24,92 @@ private extension BuildKind {
 
     var tint: Color {
         switch self {
-        case .package: .indigo
-        case .build: .orange
-        case .cache: .teal
+        case .package: DeveloperPalette.violet
+        case .build: .managerAccent
+        case .cache: DeveloperPalette.aqua
         }
     }
 }
 
 private extension Array where Element == BuildEntry {
-    var total: String { FileSizeFormatter.format(reduce(0) { $0 + $1.bytes }) }
+    var total: String {
+        let bytes = reduce(UInt64(0)) { $0 + $1.bytes }
+        return (contains(where: \.partial) ? "≥ " : "") + FileSizeFormatter.format(bytes)
+    }
+}
+
+/// Group by the actual project directory. Identically named repos or worktrees
+/// stay independent, and app-wide caches never inherit a project's selection.
+private struct BuildGroup: Identifiable {
+    enum Key: Hashable {
+        case project(String)
+        case globalCache(String)
+        case other(String)
+
+        init(_ entry: BuildEntry) {
+            let item = entry.candidate
+            if let root = item.projectRoot { self = .project(root.path) }
+            else if item.kind == .cache { self = .globalCache(item.project) }
+            else { self = .other(item.project) }
+        }
+    }
+
+    let id: Key
+    let entries: [BuildEntry]
+    let bytes: UInt64
+    let eligible: Set<String>
+    let removable: UInt64
+
+    var root: URL? { entries.first?.candidate.projectRoot }
+
+    var title: String {
+        switch id {
+        case .project(let path): (path as NSString).lastPathComponent
+        case .globalCache(let name), .other(let name): name
+        }
+    }
+
+    var detail: String {
+        switch id {
+        case .project(let path): (path as NSString).abbreviatingWithTildeInPath
+        case .globalCache: L10n.tr("全局 AI 缓存", "Global AI caches")
+        case .other: L10n.tr("未关联项目", "No linked project")
+        }
+    }
+
+    static func groups(for rows: [BuildEntry]) -> [BuildGroup] {
+        Dictionary(grouping: rows, by: Key.init).map { key, items in
+            let available = items.filter(\.canMove)
+            return BuildGroup(id: key, entries: items, bytes: items.reduce(0) { $0 + $1.bytes },
+                              eligible: Set(available.map(\.id)), removable: available.reduce(0) { $0 + $1.bytes })
+        }.sorted { lhs, rhs in
+            if lhs.bytes != rhs.bytes { return lhs.bytes > rhs.bytes }
+            return (lhs.entries.first?.id ?? "") < (rhs.entries.first?.id ?? "")
+        }
+    }
 }
 
 struct AIBuildsView: View {
     @Environment(AppState.self) private var state
-    @State private var entries: [BuildEntry] = []
+    @State private var report: AIBuildInventory.Report?
     @State private var selected: Set<String> = []
+    @State private var expanded: Set<BuildGroup.Key> = []
     @State private var folders = UserDefaults.standard.stringArray(forKey: "aiBuildFolders") ?? []
     @State private var kind: BuildKind?
     @State private var query = ""
     @State private var age = 0
+    private enum Scope { case all, projects, global }
+    private enum SortOrder { case size, removable, title }
+    @State private var scope = Scope.all
+    @State private var order = SortOrder.size
     @State private var showScope = false
-    @State private var scanned = false
     @State private var task: Task<Void, Never>?
+    @State private var waitingForUpgrade = false
     @State private var scanID = UUID()
+    @State private var fullResults = false
+    @State private var scanningFull = false
     @State private var status = ""
+    @State private var progress: Double?
     @State private var moving = false
     @State private var message: String?
     @State private var review: Review?
@@ -60,32 +122,45 @@ struct AIBuildsView: View {
 
     private var roots: [URL] { folders.map { URL(fileURLWithPath: $0, isDirectory: true) } }
     private var busy: Bool { task != nil || moving || upgrades.busy }
+    private var entries: [BuildEntry] { report?.entries ?? [] }
     private var matches: [BuildEntry] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let cutoff = Date().addingTimeInterval(-Double(age) * 86400)
         return entries.filter { item in
             let c = item.candidate
+            if scope == .projects && c.projectRoot == nil { return false }
+            if scope == .global && (c.projectRoot != nil || c.kind != .cache) { return false }
             return (kind == nil || kind == c.kind) && (age == 0 || item.modified < cutoff)
-                && (term.isEmpty || [item.name, c.source, c.project, c.url.path, c.version ?? ""]
+                && (term.isEmpty || [item.name, c.source, c.project, c.url.path, c.projectRoot?.path ?? "", c.version ?? ""]
                     .contains { $0.localizedCaseInsensitiveContains(term) })
         }
     }
 
+    private func grouped(_ rows: [BuildEntry]) -> [BuildGroup] {
+        let groups = BuildGroup.groups(for: rows)
+        switch order {
+        case .size: return groups
+        case .removable: return groups.sorted { $0.removable > $1.removable }
+        case .title: return groups.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        }
+    }
+
     var body: some View {
-        let rows = matches
+        let rows = task == nil && !moving ? matches : []
         let available = rows.filter(\.canMove)
         let chosen = available.filter { selected.contains($0.id) }
-        let old = available.filter(\.oldPackage)
-        VStack(spacing: 13) {
+        VStack(spacing: 12) {
             header
-            DeveloperNavigation(page: .aiBuilds)
-            HStack(spacing: 9) {
-                summary(nil, L10n.tr("可清理", "Removable"), "internaldrive", .blue)
-                ForEach(BuildKind.allCases, id: \.self) { type in
-                    summary(type, type.title, type.symbol, type.tint)
+            if report != nil && task == nil && !moving {
+                let total = entries.reduce(0.0) { $0 + Double($1.bytes) }
+                DeveloperDeck {
+                    summary(nil, L10n.tr("总占用", "Total size"), "internaldrive", .managerAccent, total)
+                    ForEach([BuildKind.cache, .build, .package], id: \.self) { type in
+                        summary(type, type.title, type.symbol, type.tint, total)
+                    }
                 }
+                .disabled(busy)
             }
-            .disabled(busy)
             if let message {
                 HStack {
                     Text(message).font(.callout).lineLimit(4).textSelection(.enabled)
@@ -95,36 +170,60 @@ struct AIBuildsView: View {
                 }.padding(10).toolSurface()
             }
             VStack(spacing: 0) {
-                filters(old)
-                Divider()
-                if moving || task != nil {
-                    VStack(spacing: 10) {
-                        ProgressView().controlSize(.regular)
-                        Text(status).foregroundStyle(.secondary)
-                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if rows.isEmpty {
-                    empty
-                } else {
-                    List(rows) { entry in
-                        BuildRow(entry: entry, checked: selected.contains(entry.id)) {
-                            if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
-                        }
-                        .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+                if waitingForUpgrade {
+                    ContentUnavailableView {
+                        Label(L10n.tr("等待软件升级完成", "Waiting for software updates"), systemImage: "clock")
+                    } description: {
+                        Text(L10n.tr("升级结束后将自动开始快速扫描。", "A quick scan will start when the update finishes."))
+                    } actions: {
+                        Button(L10n.tr("取消等待", "Cancel wait")) { stop() }
+                            .buttonStyle(ToolActionStyle(.secondary))
                     }
-                    .listStyle(.inset).scrollContentBackground(.hidden)
+                } else if moving || task != nil {
+                    progressView
+                } else {
+                    let groups = grouped(rows)
+                    filters(available.filter(\.oldPackage), groups: groups)
+                    if let report, report.incompleteCount > 0 {
+                        let count = report.incompleteCount
+                        let notice = fullResults
+                            ? L10n.tr("\(count) 处统计不完整，实际占用可能更高。", "\(count) incomplete items. Actual usage may be higher.")
+                            : L10n.tr("\(count) 处未完整检查，可使用全量扫描。", "\(count) locations not fully checked. Try a full scan.")
+                        Label(notice, systemImage: fullResults ? "exclamationmark.triangle" : "info.circle")
+                            .font(.caption).foregroundStyle(fullResults ? Color.orange : .secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14).padding(.bottom, 8)
+                    }
+                    Divider()
+                    if groups.isEmpty {
+                        empty
+                    } else {
+                        results(groups)
+                    }
+                    Divider()
+                    footer(available, chosen)
                 }
-                Divider()
-                footer(available, chosen)
             }
             .toolSurface()
         }
         .padding(.horizontal, 22).padding(.vertical, 17)
-        .onAppear { if !scanned { scan() } }
+        .onAppear {
+            guard report == nil, task == nil else { return }
+            if upgrades.busy { waitingForUpgrade = true }
+            else { scan(full: false) }
+        }
+        .onChange(of: upgrades.busy) { _, busy in
+            if !busy && waitingForUpgrade { scan(full: false) }
+        }
         .onDisappear { stop() }
         .onChange(of: query) { selected.removeAll() }
         .onChange(of: kind) { selected.removeAll() }
         .onChange(of: age) { selected.removeAll() }
-        .respondsToModuleShortcuts(onScan: scan, onClean: { review = Review(items: chosen) },
+        .onChange(of: scope) { _, value in
+            selected.removeAll()
+            if value == .global { kind = nil }
+        }
+        .respondsToModuleShortcuts(onScan: { scan(full: fullResults) }, onClean: { review = Review(items: chosen) },
             canScan: !busy && review == nil && !showScope,
             canClean: !busy && !chosen.isEmpty && review == nil && !showScope)
         .sheet(item: $review) { snapshot in
@@ -140,97 +239,179 @@ struct AIBuildsView: View {
                 UserDefaults.standard.set(updated, forKey: "aiBuildFolders")
                 query = ""
                 age = 0
+                scope = .all
                 kind = nil
-                entries = []
-                scanned = false
-                scan()
+                report = nil
+                scan(full: fullResults)
             }
         }
+    }
+
+    private var subtitle: String {
+        if task != nil {
+            return scanningFull ? L10n.tr("全量扫描中", "Full scan in progress") : L10n.tr("快速扫描中", "Quick scan in progress")
+        }
+        guard let report else { return L10n.tr("按项目查看 AI 缓存和构建产物", "Explore caches and builds by project") }
+        let mode = fullResults ? L10n.tr("全量扫描", "Full scan") : L10n.tr("快速扫描", "Quick scan")
+        let projects = Set(report.entries.compactMap { $0.candidate.projectRoot?.path }).count
+        let tools = Set(report.entries.compactMap { entry -> String? in
+            let c = entry.candidate
+            return c.kind == .cache && c.projectRoot == nil ? c.project : nil
+        }).count
+        let stats = L10n.tr("\(projects) 个项目 · \(tools) 个全局工具 · \(report.directoryCount) 个目录",
+                            "\(projects) projects · \(tools) global tools · \(report.directoryCount) folders")
+        return mode + " · " + stats
     }
 
     private var header: some View {
-        HStack {
-            ToolHeader(item: .diskHogs, subtitle: L10n.tr("按项目查找旧版本、编译产物和 AI 工具缓存。",
-                                                         "Find previous releases, build outputs and AI tool caches."))
+        HStack(spacing: 8) {
+            ToolHeader(item: .aiBuilds, subtitle: subtitle)
             Button { showScope = true } label: {
-                Label(L10n.tr("扫描范围", "Locations"), systemImage: "folder.badge.gearshape")
-            }.buttonStyle(ToolActionStyle(.secondary)).disabled(busy)
+                Image(systemName: "folder.badge.gearshape")
+            }
+            .buttonStyle(ToolIconStyle()).disabled(busy)
+            .accessibilityLabel(L10n.tr("扫描范围", "Scan locations"))
+            .help(L10n.tr("查看扫描范围或添加项目目录", "View scan locations or add projects"))
             if task != nil {
-                Button(L10n.tr("停止扫描", "Stop scan"), action: stop)
-                    .buttonStyle(ToolActionStyle(.secondary))
+                Button(L10n.tr("停止扫描", "Stop scan")) {
+                    stop()
+                    if report != nil { message = L10n.tr("已停止扫描，仍显示上次结果。", "Scan stopped. Showing previous results.") }
+                }.buttonStyle(ToolActionStyle(.secondary)).fixedSize()
             } else {
-                Button(action: scan) {
-                    Label(scanned ? L10n.tr("重新扫描", "Rescan") : L10n.tr("扫描", "Scan"),
-                          systemImage: "arrow.clockwise")
-                }.buttonStyle(ToolActionStyle(.primary)).disabled(busy)
+                Button(L10n.tr("快速扫描", "Quick scan")) { scan(full: false) }
+                    .buttonStyle(ToolActionStyle(.secondary)).fixedSize().disabled(busy)
+            }
+            if task == nil || !scanningFull {
+                Button {
+                    // Let the user switch straight from the initial quick scan.
+                    if task != nil { stop() }
+                    scan(full: true)
+                } label: {
+                    Label(L10n.tr("全量扫描", "Full scan"), systemImage: "viewfinder")
+                }
+                .buttonStyle(ToolActionStyle(.primary)).fixedSize()
+                .disabled(moving || upgrades.busy)
+                .help(L10n.tr("递归检查项目和常用开发目录，查找更多 AI 缓存。", "Search project and development folders recursively for AI caches."))
             }
         }
     }
 
-    private func summary(_ value: BuildKind?, _ title: String, _ icon: String, _ color: Color) -> some View {
-        let items = entries.filter { $0.canMove && ($0.candidate.kind == value || value == nil) }
-        let current = value == kind
-        return Button {
-            kind = current ? nil : value
-        } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 5) {
-                    Image(systemName: icon).foregroundStyle(color)
-                    Text(title).font(.system(size: 12, weight: .medium))
-                    Spacer(minLength: 0)
-                    if scanned { Text("\(items.count)").font(.caption).foregroundStyle(.secondary) }
-                }
-                Text(scanned ? items.total : "—")
-                    .font(.system(size: 16, weight: .bold, design: .rounded)).monospacedDigit()
+    private var progressView: some View {
+        VStack(spacing: 12) {
+            if let progress {
+                ProgressView(value: progress).progressViewStyle(.linear).tint(Color.managerAccent).frame(maxWidth: 280)
+            } else {
+                ProgressView().controlSize(.regular)
             }
-            .lineLimit(1).minimumScaleFactor(0.75)
-            .padding(.horizontal, 11)
-            .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-            .background(color.opacity(current ? 0.13 : 0.025), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(color.opacity(current ? 0.65 : 0.13),
-                                                                      lineWidth: current ? 1.5 : 1))
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(title)
-            .accessibilityValue(scanned ? items.total : "—")
-            .accessibilityAddTraits(current ? .isSelected : [])
-            .help(L10n.tr("仅统计可选项目，列表同时显示保留项。", "Totals include eligible items. The list also shows protected items."))
+            Text(status).font(.callout.weight(.medium)).monospacedDigit().foregroundStyle(Color.managerMuted)
+            if !moving && scanningFull {
+                Text(L10n.tr("仅统计文件占用，跳过会话、模型和排除目录。", "Measuring sizes only. Sessions, models and excluded folders are skipped."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func filters(_ old: [BuildEntry]) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(L10n.tr("搜索项目、版本或路径", "Project, version or path"), text: $query)
-                .textFieldStyle(.plain)
-            if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).accessibilityLabel(L10n.tr("清除搜索", "Clear search"))
+    private func results(_ groups: [BuildGroup]) -> some View {
+        List {
+            ForEach(groups) { group in
+                BuildGroupHeader(group: group, expanded: expanded.contains(group.id), selected: $selected) {
+                    if !expanded.insert(group.id).inserted { expanded.remove(group.id) }
+                }
+                .listRowInsets(EdgeInsets(top: 3, leading: 6, bottom: 3, trailing: 6))
+                if expanded.contains(group.id) {
+                    ForEach(group.entries) { entry in
+                        BuildRow(entry: entry, checked: selected.contains(entry.id)) {
+                            if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
+                        }
+                        .listRowInsets(EdgeInsets(top: 1, leading: 22, bottom: 1, trailing: 6))
+                    }
+                }
             }
+        }
+        .listStyle(.inset).scrollContentBackground(.hidden)
+    }
+
+    private func summary(_ value: BuildKind?, _ title: String, _ icon: String, _ color: Color, _ total: Double) -> some View {
+        let items = value.map { type in entries.filter { $0.candidate.kind == type } } ?? entries
+        let measured = value == nil ? items.filter(\.canMove) : items
+        let fraction = measured.reduce(0.0) { $0 + Double($1.bytes) } / max(total, 1)
+        let ratio = fraction.formatted(.percent.precision(.fractionLength(1)))
+        let tip = value == nil
+            ? L10n.tr("共 \(items.count) 项，可清理 \(measured.total)（\(ratio)）", "\(items.count) total · \(measured.total) removable (\(ratio))")
+            : L10n.tr("\(items.count) 项，占已统计空间的 \(ratio)，含保留项", "\(items.count) items · \(ratio) of measured storage, including protected items")
+        return DeveloperMetric(title: title, icon: icon, tint: color, value: items.total,
+                               share: fraction, selected: kind == value, hint: tip) {
+            if value != .cache { scope = .all }
+            kind = kind == value ? nil : value
+        }
+    }
+
+    private func filters(_ old: [BuildEntry], groups: [BuildGroup]) -> some View {
+        let open = !groups.isEmpty && groups.allSatisfy { expanded.contains($0.id) }
+        let toggle = open ? L10n.tr("全部折叠", "Collapse all") : L10n.tr("全部展开", "Expand all")
+        return HStack(spacing: 8) {
+            Button {
+                let keys = groups.map(\.id)
+                if open { expanded.subtract(keys) } else { expanded.formUnion(keys) }
+            } label: {
+                Image(systemName: open ? "chevron.up.chevron.down" : "chevron.down")
+            }
+            .buttonStyle(ToolIconStyle(compact: true)).disabled(groups.isEmpty)
+            .accessibilityLabel(toggle).help(toggle)
+            ToolSearchField(L10n.tr("搜索项目、版本或路径", "Project, version or path"), text: $query)
+            Menu {
+                Picker(L10n.tr("来源", "Location"), selection: $scope) {
+                    Text(L10n.tr("全部来源", "All locations")).tag(Scope.all)
+                    Text(L10n.tr("项目目录", "Projects")).tag(Scope.projects)
+                    Text(L10n.tr("全局 AI 缓存", "Global AI caches")).tag(Scope.global)
+                }
+                Divider()
+                Picker(L10n.tr("排序", "Sort by"), selection: $order) {
+                    Text(L10n.tr("总占用", "Total size")).tag(SortOrder.size)
+                    Text(L10n.tr("可清理空间", "Removable space")).tag(SortOrder.removable)
+                    Text(L10n.tr("名称", "Name")).tag(SortOrder.title)
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                    if scope != .all {
+                        Text(scope == .projects ? L10n.tr("项目", "Projects") : L10n.tr("全局", "Global"))
+                    }
+                }.foregroundStyle(scope == .all && order == .size ? Color.secondary : Color.managerAccent)
+                    .frame(minWidth: 24, minHeight: 25).contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel(L10n.tr("来源与排序", "Location and sort"))
+            .help(L10n.tr("按项目或全局缓存筛选，按占用、可清理空间或名称排序", "Filter by location and sort by size, removable space or name"))
             Picker(L10n.tr("最后修改", "Last modified"), selection: $age) {
                 Text(L10n.tr("全部时间", "Any time")).tag(0)
                 ForEach([7, 30, 90], id: \.self) { days in
                     Text(L10n.tr("\(days) 天前", "Older than \(days) days")).tag(days)
                 }
-            }.labelsHidden().frame(width: 125)
-            if kind == nil || kind == .package {
+            }.labelsHidden().frame(width: 114)
+            if (kind == nil || kind == .package) && !old.isEmpty {
                 Button { review = Review(items: old) } label: {
-                    Label(L10n.tr("清理旧版", "Review old versions") + " (\(old.count))…",
-                          systemImage: "clock.arrow.circlepath")
+                    ViewThatFits(in: .horizontal) {
+                        Label(L10n.tr("清理旧版", "Old releases") + " (\(old.count))…", systemImage: "clock.arrow.circlepath")
+                        Label("\(old.count)", systemImage: "clock.arrow.circlepath")
+                    }
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
-                .disabled(old.isEmpty)
+                .accessibilityLabel(L10n.tr("清理旧版", "Old releases") + " (\(old.count))")
                 .help(L10n.tr("仅复核当前筛选中的旧版本，保留每组最新版本。",
                               "Review filtered previous versions. Keep the newest in each group."))
             }
-        }.padding(12).disabled(busy)
+        }.padding(.horizontal, 12).padding(.vertical, 9).disabled(busy)
+            .background(Color.managerAccent.opacity(0.025))
     }
 
     private var empty: some View {
         ContentUnavailableView {
-            Label(scanned ? L10n.tr("没有匹配的项目", "No matching items") : L10n.tr("扫描已停止", "Scan stopped"),
+            Label(report != nil ? L10n.tr("没有匹配的项目", "No matching items") : L10n.tr("扫描已停止", "Scan stopped"),
                   systemImage: "folder.badge.questionmark")
         } actions: {
-            if !query.isEmpty || age != 0 || kind != nil {
-                Button(L10n.tr("清除筛选", "Clear filters")) { query = ""; age = 0; kind = nil }
+            if !query.isEmpty || age != 0 || kind != nil || scope != .all {
+                Button(L10n.tr("清除筛选", "Clear filters")) { query = ""; age = 0; kind = nil; scope = .all }
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
             } else {
                 Button(L10n.tr("添加项目目录", "Add project folder")) { showScope = true }
@@ -246,8 +427,8 @@ struct AIBuildsView: View {
                 selected = all ? [] : Set(available.map(\.id))
             }.buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(available.isEmpty)
             if chosen.isEmpty {
-                Text(L10n.tr("保留最新版本，清理前复核占用。", "Latest versions kept. In-use files checked before removal."))
-                    .foregroundStyle(.secondary)
+                Text(L10n.tr("可清理 ", "Removable ") + available.total)
+                    .foregroundStyle(Color.managerAccent).fontWeight(.semibold).monospacedDigit()
             } else {
                 Text(L10n.tr("已选 \(chosen.count) 项", "\(chosen.count) selected") + " · " + chosen.total)
                     .fontWeight(.medium).monospacedDigit()
@@ -259,27 +440,41 @@ struct AIBuildsView: View {
         .disabled(busy).font(.callout).padding(12)
     }
 
-    private func scan() {
+    private func scan(full: Bool, keepingMessage: Bool = false) {
         guard !busy else { return }
+        waitingForUpgrade = false
         let token = UUID()
         scanID = token
+        scanningFull = full
+        progress = nil
         selected.removeAll()
-        status = L10n.tr("正在查找构建目录和版本包…", "Finding build folders and releases…")
+        if !keepingMessage { message = nil }
+        status = L10n.tr("正在查找项目和缓存…", "Finding projects and caches…")
+        let locations = roots
         task = Task {
-            let result = await AIBuildInventory.scan(folders: roots) { count, total in
+            let result = await AIBuildInventory.scan(folders: locations, full: full) { count, total in
                 Task { @MainActor in
                     guard scanID == token, task != nil else { return }
-                    status = L10n.tr("正在统计占用", "Measuring size") + " · \(count) / \(total)"
+                    if total > 0 {
+                        progress = Double(count) / Double(total)
+                        status = L10n.tr("正在统计占用", "Measuring size") + " · \(count) / \(total)"
+                    } else if progress == nil {
+                        status = L10n.tr("正在查找项目和缓存 · 已检查 \(count) 个目录", "Finding projects and caches · \(count) folders checked")
+                    }
                 }
             }
             guard !Task.isCancelled, scanID == token else { return }
-            entries = result
-            scanned = true
+            report = result
+            fullResults = full
+            let keys = Set(result.entries.map(BuildGroup.Key.init))
+            expanded.formIntersection(keys)
+            if keys.count == 1 { expanded = keys }
             task = nil
         }
     }
 
     private func stop() {
+        waitingForUpgrade = false
         scanID = UUID()
         task?.cancel()
         task = nil
@@ -289,20 +484,132 @@ struct AIBuildsView: View {
         guard !busy, !items.isEmpty else { return }
         message = nil
         moving = true
+        progress = nil
         status = L10n.tr("正在复核文件和版本…", "Rechecking files and versions…")
         Task {
-            message = await AIBuildInventory.moveToTrash(items, folders: roots, engine: state.cleaningEngine) { count in
+            message = await AIBuildInventory.moveToTrash(items, folders: roots, full: fullResults, engine: state.cleaningEngine) { count in
                 Task { @MainActor in
                     guard moving else { return }
+                    progress = Double(count) / Double(items.count)
                     status = L10n.tr("复核并移到废纸篓", "Checking and moving to Trash") + " · \(count) / \(items.count)"
                 }
             }
             moving = false
             state.localTrashRevision &+= 1
-            entries = []
-            scanned = false
-            scan()
+            report = nil
+            scan(full: fullResults, keepingMessage: true)
         }
+    }
+}
+
+private struct BuildGroupHeader: View {
+    let group: BuildGroup
+    let expanded: Bool
+    @Binding var selected: Set<String>
+    let toggle: () -> Void
+
+    private var selectedCount: Int { selected.intersection(group.eligible).count }
+    private var allSelected: Bool { !group.eligible.isEmpty && selectedCount == group.eligible.count }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button {
+                if allSelected { selected.subtract(group.eligible) }
+                else { selected.formUnion(group.eligible) }
+            } label: {
+                Image(systemName: group.eligible.isEmpty ? "lock" : allSelected ? "checkmark.square.fill" :
+                        (selectedCount > 0 ? "minus.square.fill" : "square"))
+                    .font(.system(size: 15))
+                    .foregroundStyle(selectedCount > 0 ? Color.accentColor : .secondary)
+            }
+            .buttonStyle(ToolIconStyle(compact: true))
+            .disabled(group.eligible.isEmpty)
+            .accessibilityLabel(group.title + " · " + L10n.tr("选择组内可清理项", "Select eligible items in group"))
+            .accessibilityValue("\(selectedCount) / \(group.eligible.count)")
+            .help(L10n.tr("仅选择这组中符合筛选条件的可清理项", "Select eligible matches in this group only"))
+            Button(action: toggle) {
+                HStack(spacing: 9) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.forward")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 10)
+                    let tint: Color = group.root == nil ? DeveloperPalette.aqua : .managerAccent
+                    Image(systemName: group.root != nil ? "folder.fill" : "square.stack.3d.up.fill")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(tint)
+                        .frame(width: 30, height: 30)
+                        .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 7) {
+                            Text(group.title).font(.headline).truncationMode(.middle).layoutPriority(1)
+                            Text("\(group.entries.count)").font(.caption.weight(.medium))
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(.primary.opacity(0.07), in: Capsule()).fixedSize()
+                        }
+                        Text(group.detail).font(.caption).foregroundStyle(.secondary)
+                            .truncationMode(.middle)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(group.entries.total).fontWeight(.semibold)
+                        DeveloperUsageLine(amount: group.removable, total: group.bytes)
+                            .help(L10n.tr("组内可清理空间占比", "Removable share of this group"))
+                        Text(group.removable == 0 ? L10n.tr("已保留", "Kept")
+                            : L10n.tr("可清理 ", "Removable ") + FileSizeFormatter.format(group.removable))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }.monospacedDigit().fixedSize()
+                }
+                .lineLimit(1).padding(.vertical, 8).padding(.horizontal, 5).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .modifier(ToolFeedback(radius: 8))
+            .help(group.root?.path ?? group.detail)
+            .accessibilityValue(expanded ? L10n.tr("已展开", "Expanded") : L10n.tr("已折叠", "Collapsed"))
+            finderButton
+        }
+        .padding(.horizontal, 4)
+    }
+
+    @ViewBuilder
+    private var finderButton: some View {
+        let title = L10n.tr("在访达中打开项目", "Open project in Finder")
+        if let root = group.root {
+            Button { openBuildFolder(root) } label: { Image(systemName: "folder") }
+                .buttonStyle(ToolIconStyle()).help(title + " · " + root.path)
+                .accessibilityLabel(title + " · " + group.title)
+        } else if group.entries.count == 1, let item = group.entries.first {
+            Button(action: item.showInFinder) { Image(systemName: "folder") }
+                .buttonStyle(ToolIconStyle()).help(item.finderTitle + " · " + item.id)
+                .accessibilityLabel(item.finderTitle + " · " + group.title)
+        } else {
+            // App caches can span several directories. Don't launch a separate
+            // Finder window for every profile or reveal the user's entire home.
+            let choose = L10n.tr("选择要在访达中显示的位置", "Choose a location in Finder")
+            Menu {
+                ForEach(group.entries) { item in
+                    Button((item.id as NSString).abbreviatingWithTildeInPath, action: item.showInFinder)
+                }
+            } label: {
+                Image(systemName: "folder.badge.gearshape").frame(width: 28, height: 28)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help(choose).accessibilityLabel(choose + " · " + group.title)
+        }
+    }
+}
+
+private extension BuildEntry {
+    var finderTitle: String {
+        file.isDirectory ? L10n.tr("在访达中打开", "Open in Finder") : L10n.tr("在访达中显示", "Reveal in Finder")
+    }
+
+    @MainActor func showInFinder() {
+        if file.isDirectory { openBuildFolder(candidate.url) }
+        else { NSWorkspace.shared.activateFileViewerSelecting([candidate.url]) }
+    }
+}
+
+@MainActor
+private func openBuildFolder(_ url: URL) {
+    if !NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: url.path) {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 }
 
@@ -327,7 +634,7 @@ private struct BuildRow: View {
                         .background(candidate.kind.tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Text(entry.name).fontWeight(.semibold).truncationMode(.middle)
+                            Text(candidate.url.lastPathComponent).fontWeight(.semibold).truncationMode(.middle)
                             if entry.oldPackage, let keep = candidate.latestVersion {
                                 Text(L10n.tr("保留 \(keep)", "Keep \(keep)"))
                                     .font(.caption.weight(.medium)).foregroundStyle(.indigo).fixedSize()
@@ -346,14 +653,14 @@ private struct BuildRow: View {
             }.buttonStyle(.plain).help(entry.lock ?? entry.id)
                 .accessibilityAddTraits(checked ? .isSelected : [])
             Button(action: reveal) { Image(systemName: "folder") }
-                .buttonStyle(ToolIconStyle()).help(L10n.tr("在访达中显示", "Reveal in Finder"))
-                .accessibilityLabel(L10n.tr("在访达中显示", "Reveal in Finder"))
+                .buttonStyle(ToolIconStyle()).help(entry.finderTitle)
+                .accessibilityLabel(entry.finderTitle + " · " + candidate.url.lastPathComponent)
             Button { details.toggle() } label: { Image(systemName: "info.circle") }
                 .buttonStyle(ToolIconStyle()).accessibilityLabel(L10n.tr("查看详情", "Details"))
                 .popover(isPresented: $details, arrowEdge: .trailing) { detail }
         }
         .padding(.horizontal, 7)
-        .background(checked ? Color.indigo.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .background(checked ? Color.managerAccent.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var detail: some View {
@@ -368,14 +675,14 @@ private struct BuildRow: View {
                 Text(keep.path).textSelection(.enabled)
             }
             if let lock = entry.lock { Text(lock).foregroundStyle(.secondary) }
-            Button(L10n.tr("在访达中显示", "Reveal in Finder"), action: reveal)
+            Button(entry.finderTitle, action: reveal)
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
         }.frame(width: 345, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(16)
     }
 
     private func reveal() {
         details = false
-        NSWorkspace.shared.activateFileViewerSelecting([candidate.url])
+        entry.showInFinder()
     }
 }
 
@@ -443,13 +750,16 @@ private struct BuildScope: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label(L10n.tr("扫描范围", "Scan locations"), systemImage: "folder.badge.gearshape").font(.title2.bold())
-            Text(L10n.tr("默认扫描本机项目、Codex 工作目录、临时构建、Xcode 中间文件和 AI 工具缓存。按文件结构识别构建产物，无法判断由谁编译。",
-                         "Scans local projects, Codex workspaces, temporary builds, Xcode intermediates and AI app caches. Build outputs are identified by structure, not by author."))
+            Text(L10n.tr("快速扫描检查默认项目、Codex 工作区、临时构建、Xcode 中间文件和常见 AI 应用缓存。",
+                         "Quick scan checks default project folders, Codex workspaces, temporary builds, Xcode intermediates and common AI app caches."))
                 .fixedSize(horizontal: false, vertical: true)
             Text("~/Documents/project · ~/Documents/Codex · ~/.codex/worktrees")
                 .font(.caption.monospaced()).foregroundStyle(.secondary)
-            Text(L10n.tr("每个项目目录最多向下查找 6 层。不会整体移除项目、会话或模型目录。",
-                         "Searches up to six levels deep. Project, session and model folders are kept."))
+            Text(L10n.tr("全量扫描还会深入检查 ~/Projects、~/Developer、~/Code 等常用开发目录和更多 AI 工具工作区、命令行缓存。可在下方添加其他位置。",
+                         "Full scan also searches nested projects under ~/Projects, ~/Developer, ~/Code and other common development folders, additional AI workspaces and CLI caches. Add other locations below."))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(L10n.tr("按已知目录规则识别缓存，跳过会话、模型和排除目录。全局缓存按工具分组。构建产物按项目列出，无法判断是否由 AI 编译。",
+                         "Uses known cache locations and skips sessions, models and excluded folders. Global caches are grouped by tool. Project build outputs cannot be attributed to AI."))
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
                 Text(L10n.tr("其他项目目录", "Additional project folders")).fontWeight(.semibold)
