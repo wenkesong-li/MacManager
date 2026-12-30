@@ -55,7 +55,7 @@ struct AwakeDial: View {
                         .animation(reduced ? nil : .easeOut(duration: 0.35), value: awake.end)
                 }
                 VStack(spacing: 4) {
-                    Image(systemName: awake.active ? "cup.and.saucer.fill" : "cup.and.saucer")
+                    ManagerSymbol(awake.active ? "cup.and.saucer.fill" : "cup.and.saucer")
                         .font(.system(size: compact ? 23 : 18, weight: .medium))
                         .foregroundStyle(Color.managerAccent)
                     if !compact {
@@ -100,7 +100,7 @@ struct AwakeDuration: View {
     var body: some View {
         VStack(spacing: 7) {
             HStack {
-                Label(L10n.tr("持续时间", "Duration"), systemImage: "timer")
+                Label(L10n.tr("持续时间", "Duration"), managerSymbol: "timer")
                     .font(.callout.weight(.semibold)).foregroundStyle(Color.managerMuted)
                 Spacer(minLength: 3)
                 Button {
@@ -109,7 +109,7 @@ struct AwakeDuration: View {
                 } label: {
                     Label(editing ? L10n.tr("取消", "Cancel") :
                             (custom ? KeepAwake.label(awake.selectedMinutes) : L10n.tr("自定义", "Custom")),
-                          systemImage: editing ? "xmark" : "slider.horizontal.3")
+                          managerSymbol: editing ? "xmark" : "slider.horizontal.3")
                 }
                 .buttonStyle(ToolActionStyle(custom && !editing ? .primary : .secondary, compact: true))
                 .accessibilityLabel(editing ? L10n.tr("取消", "Cancel") : L10n.tr("自定义分钟数", "Custom duration in minutes"))
@@ -161,7 +161,7 @@ struct AwakeDuration: View {
         let tile = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Button { awake.chooseDuration(minutes) } label: {
             Group {
-                if minutes == 0 { Image(systemName: "infinity") }
+                if minutes == 0 { ManagerSymbol("infinity") }
                 else { Text(title).lineLimit(1).minimumScaleFactor(0.8) }
             }
             .font(.system(size: 12, weight: .semibold, design: .rounded))
@@ -215,7 +215,7 @@ struct AwakeSetting: View {
     var body: some View {
         Toggle(isOn: $value) {
             HStack(spacing: 9) {
-                Image(systemName: icon)
+                ManagerSymbol(icon)
                     .frame(width: compact ? 20 : 26, height: compact ? 20 : 26)
                     .foregroundStyle(value ? Color.managerAccent : .managerMuted)
                     .background(value ? Color.managerAccent.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 7))
@@ -238,7 +238,7 @@ struct AwakeBadge: View {
     var body: some View {
         let color = warning ? Color.orange : Color.managerAccent
         let side: CGFloat = compact ? 24 : 30
-        Image(systemName: symbol)
+        ManagerSymbol(symbol)
             .symbolRenderingMode(.hierarchical)
             .font(.system(size: compact ? 12 : 15, weight: .semibold))
             .foregroundStyle(color)

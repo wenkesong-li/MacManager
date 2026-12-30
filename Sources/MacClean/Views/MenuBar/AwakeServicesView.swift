@@ -36,11 +36,11 @@ struct AwakeServicesView: View {
                         .foregroundStyle(Color.managerAccent)
                         .padding(.horizontal, 7).frame(minHeight: 21)
                         .background(Color.managerAccent.opacity(0.10), in: Capsule())
-                        .accessibilityLabel(L10n.tr("\(services.count) 个运行中", "\(services.count) running"))
+                        .accessibilityLabel(L10n.format("\(services.count) 个运行中", "\(services.count) running"))
                 }
                 Spacer(minLength: 0)
                 Button(action: control.refresh) {
-                    Image(systemName: "arrow.clockwise")
+                    ManagerSymbol("arrow.clockwise")
                 }
                 .buttonStyle(ToolIconStyle(compact: true))
                 .accessibilityLabel(L10n.tr("刷新服务状态", "Refresh service status"))
@@ -48,8 +48,8 @@ struct AwakeServicesView: View {
                 .disabled(control.scanning || control.busy || ManagedUpgradeCenter.shared.busy)
                 Button { ManagerStatus.shared.open(.devControl) } label: {
                     ViewThatFits(in: .horizontal) {
-                        Label(SidebarItem.devControl.title, systemImage: "arrow.up.right").fixedSize()
-                        Image(systemName: "arrow.up.right")
+                        Label(SidebarItem.devControl.title, managerSymbol: "arrow.up.right").fixedSize()
+                        ManagerSymbol("arrow.up.right")
                     }
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -89,7 +89,7 @@ struct AwakeServicesView: View {
                 }
                 Label(L10n.tr("Mac 睡眠时服务会暂停。退出 Mac Manager 会停止由它托管的服务。",
                               "Services pause when your Mac sleeps. Quitting Mac Manager stops the services it manages."),
-                      systemImage: "info.circle")
+                      managerSymbol: "info.circle")
                     .font(.callout).foregroundStyle(Color.managerMuted).fixedSize(horizontal: false, vertical: true)
             }
         }

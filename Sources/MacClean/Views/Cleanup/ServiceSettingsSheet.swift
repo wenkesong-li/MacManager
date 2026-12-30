@@ -69,7 +69,7 @@ struct ServiceSettingsSheet: View {
                     Spacer()
                     if loading { ProgressView().controlSize(.small) }
                     else {
-                        Button { generation += 1 } label: { Image(systemName: "arrow.clockwise") }
+                        Button { generation += 1 } label: { ManagerSymbol("arrow.clockwise") }
                             .buttonStyle(ToolIconStyle()).help(L10n.tr("重新读取", "Reload"))
                             .accessibilityLabel(L10n.tr("重新读取", "Reload"))
                     }
@@ -82,7 +82,7 @@ struct ServiceSettingsSheet: View {
                 if !loading { guidance }
             }
             if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle")
+                Label(failure, managerSymbol: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
@@ -127,7 +127,7 @@ struct ServiceSettingsSheet: View {
             passwordMode = password
             generation += 1
         } label: {
-            Label(title, systemImage: symbol)
+            Label(title, managerSymbol: symbol)
         }.buttonStyle(ToolActionStyle(passwordMode == password ? .primary : .secondary, compact: true))
     }
 

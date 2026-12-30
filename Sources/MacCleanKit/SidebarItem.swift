@@ -106,17 +106,17 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         case .cleanHistory: L10n.tr("操作记录", "Cleanup log")
         case .extensions: L10n.tr("系统扩展", "System extensions", "Системные расширения")
         case .diskHogs: L10n.tr("开发资源", "Developer resources")
-        case .skills: L10n.tr(rawValue, "Skills")
-        case .aiBuilds: L10n.tr(rawValue, "AI Cache & Builds")
+        case .skills: L10n.tr("Skill 管理", "Skills")
+        case .aiBuilds: L10n.tr("AI 缓存与构建", "AI Cache & Builds")
         case .devControl: L10n.tr("环境与部署", "Environments")
-        case .menuBar: L10n.tr(rawValue, "Menu Bar & Dock")
-        case .awake: L10n.tr(rawValue, "Keep Awake")
+        case .menuBar: L10n.tr("菜单栏与程序坞", "Menu Bar & Dock")
+        case .awake: L10n.tr("保持唤醒", "Keep Awake")
         case .captures: L10n.tr("截图与录屏", "Capture & Record")
         case .clips: L10n.tr("剪贴板", "Clipboard")
-        case .archives: L10n.tr(rawValue, "Archives")
-        case .fileBrowser: L10n.tr(rawValue, "File Browser")
-        case .imageViewer: L10n.tr(rawValue, "Image Viewer")
-        case .finderActions: L10n.tr(rawValue, "Finder Actions")
+        case .archives: L10n.tr("压缩与解压", "Archives")
+        case .fileBrowser: L10n.tr("访达增强", "File Browser")
+        case .imageViewer: L10n.tr("图片预览", "Image Viewer")
+        case .finderActions: L10n.tr("右键管理", "Finder Actions")
         default: L10n.tr(rawValue)
         }
     }
@@ -288,7 +288,7 @@ public enum SidebarSection: String, CaseIterable, Identifiable, Sendable {
     case files = "文件"
 
     public var id: String { rawValue }
-    public var title: String { self == .utilities ? L10n.tr(rawValue, "Utilities") : L10n.tr(rawValue) }
+    public var title: String { self == .utilities ? L10n.tr("效率工具", "Utilities") : L10n.tr(rawValue) }
 
     public var items: [SidebarItem] {
         shortcutItems.filter { $0.sidebarParent == $0 }

@@ -54,7 +54,7 @@ struct SkillReviewSheet: View {
                 }
             }.listStyle(.inset).scrollContentBackground(.hidden).toolSurface()
             Button { NSWorkspace.shared.open(review.folder) } label: {
-                Label(L10n.tr("在访达中检查来源文件", "Inspect source files in Finder"), systemImage: "folder")
+                Label(L10n.tr("在访达中检查来源文件", "Inspect source files in Finder"), managerSymbol: "folder")
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
             Text(L10n.tr("更新会备份并替换整个目录，包括本地改动。来源内容可能包含脚本和 AI 指令。需要恢复时，从备份文件夹更新即可。",
                          "This backs up and replaces the entire folder, including local edits. Sources may include scripts and AI instructions. To restore, update from the backup folder."))
@@ -90,7 +90,7 @@ struct SkillReviewSheet: View {
             Text(verbatim: entry.path).lineLimit(1).truncationMode(.middle).help(entry.path)
             Spacer()
             if canCompare {
-                Label(L10n.tr("对照", "Compare"), systemImage: "rectangle.split.2x1")
+                Label(L10n.tr("对照", "Compare"), managerSymbol: "rectangle.split.2x1")
                     .font(.callout.weight(.medium)).foregroundStyle(Color.accentColor)
             }
         }

@@ -7,7 +7,7 @@ struct CleanupPermissionsView: View {
     var body: some View {
         DirectionalScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Label(L10n.tr("清理权限", "Cleanup permissions", "Разрешения для очистки"), systemImage: "lock.shield")
+                Label(L10n.tr("清理权限", "Cleanup permissions", "Разрешения для очистки"), managerSymbol: "lock.shield")
                     .font(.title.bold()).symbolRenderingMode(.hierarchical)
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -57,7 +57,7 @@ struct CleanupPermissionsButton: View {
         Button {
             isPresented = true
         } label: {
-            Label(L10n.tr("权限", "Permissions", "Разрешения"), systemImage: "lock.shield")
+            Label(L10n.tr("权限", "Permissions", "Разрешения"), managerSymbol: "lock.shield")
         }
         .sheet(isPresented: $isPresented) {
             VStack(spacing: 0) {

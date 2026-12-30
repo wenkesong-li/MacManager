@@ -135,7 +135,7 @@ public actor CleaningEngine {
         defer { isCleaning = false }
         // Upper bound: refuse genuinely runaway selections cleanly.
         if items.count > MCConstants.maxTotalItemsPerCleanOperation {
-            let msg = L10n.tr("操作超过 \(MCConstants.maxTotalItemsPerCleanOperation) 项上限（尝试处理：\(items.count) 项）。这通常表示扫描器存在异常。", "Operation exceeds limit of \(MCConstants.maxTotalItemsPerCleanOperation) items (attempted: \(items.count)). This usually indicates a scanner bug.", "Операция превышает лимит в \(MCConstants.maxTotalItemsPerCleanOperation) \(L10n.russianPlural(MCConstants.maxTotalItemsPerCleanOperation, one: "объект", few: "объекта", many: "объектов")) (запрошено: \(items.count)). Обычно это указывает на ошибку сканера.")
+            let msg = L10n.format("操作超过 \(MCConstants.maxTotalItemsPerCleanOperation) 项上限（尝试处理：\(items.count) 项）。这通常表示扫描器存在异常。", "Operation exceeds limit of \(MCConstants.maxTotalItemsPerCleanOperation) items (attempted: \(items.count)). This usually indicates a scanner bug.", "Операция превышает лимит в \(MCConstants.maxTotalItemsPerCleanOperation) \(L10n.russianPlural(MCConstants.maxTotalItemsPerCleanOperation, one: "объект", few: "объекта", many: "объектов")) (запрошено: \(items.count)). Обычно это указывает на ошибку сканера.")
             logger.error("\(msg, privacy: .public)")
             return CleanResult(
                 removedCount: 0,
@@ -464,7 +464,7 @@ public actor CleaningEngine {
     }
 
     private nonisolated func logOperation(path: URL, size: UInt64, dryRun: Bool) {
-        let sizeStr = ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
+        let sizeStr = FileSizeFormatter.format(Int64(size))
         let prefix = dryRun ? "[DRY-RUN]" : "[REMOVED]"
         appendLogLine("\(prefix) \(path.path(percentEncoded: false)) (\(sizeStr))")
     }

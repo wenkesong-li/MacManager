@@ -107,7 +107,7 @@ private final class PinWindow: NSPanel {
     }
 
     private func addButton(_ symbol: String, _ title: String, _ action: Selector) {
-        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: title) ?? NSImage(),
+        let button = NSButton(image: NSImage.managerSymbol(symbol, accessibilityDescription: title) ?? NSImage(),
                               target: self, action: action)
         button.isBordered = false
         button.toolTip = title

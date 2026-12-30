@@ -98,7 +98,7 @@ struct DeveloperMetric: View {
                         style: StrokeStyle(lineWidth: diameter * 0.095, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(reduced ? nil : .easeOut(duration: 0.32), value: share)
-            Image(systemName: icon).font(.system(size: diameter * 0.4, weight: .semibold)).foregroundStyle(tint)
+            ManagerSymbol(icon).font(.system(size: diameter * 0.4, weight: .semibold)).foregroundStyle(tint)
         }.frame(width: diameter, height: diameter).accessibilityHidden(true)
     }
 }
@@ -176,7 +176,7 @@ struct DeveloperDataView: View {
                     } else {
                         Button { scan() } label: {
                             Label(scanned ? L10n.tr("重新扫描", "Rescan") : L10n.tr("扫描", "Scan"),
-                                  systemImage: "arrow.clockwise")
+                                  managerSymbol: "arrow.clockwise")
                         }
                         .buttonStyle(ToolActionStyle(.primary)).fixedSize().disabled(moving || upgrades.busy)
                     }
@@ -203,7 +203,7 @@ struct DeveloperDataView: View {
                     HStack {
                         Text(feedback).font(.callout).lineLimit(5).textSelection(.enabled)
                         Spacer()
-                        Button { self.feedback = nil } label: { Image(systemName: "xmark.circle.fill") }
+                        Button { self.feedback = nil } label: { ManagerSymbol("xmark.circle.fill") }
                             .buttonStyle(ToolIconStyle(compact: true))
                             .help(L10n.tr("关闭提示", "Dismiss")).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
                     }.padding(10).toolSurface()
@@ -246,7 +246,7 @@ struct DeveloperDataView: View {
         let label = (rows.contains(where: \.partial) ? "≥ " : "") + FileSizeFormatter.format(bytes)
         let share = Double(bytes) / max(1, total)
         let ratio = share.formatted(.percent.precision(.fractionLength(1)))
-        let tip = L10n.tr("\(rows.count) 项，占已统计空间的 \(ratio)", "\(rows.count) items · \(ratio) of measured storage")
+        let tip = L10n.format("\(rows.count) 项，占已统计空间的 \(ratio)", "\(rows.count) items · \(ratio) of measured storage")
         return DeveloperMetric(title: title, icon: icon, tint: color, value: scanned ? label : "—",
                                share: share, selected: value == kind, hint: scanned ? tip : title) {
             kind = value
@@ -267,12 +267,12 @@ struct DeveloperDataView: View {
             if task != nil {
                 VStack(spacing: 12) {
                     ProgressView().controlSize(.regular)
-                    Text(L10n.tr("正在扫描，已统计 \(measured) 项", "Scanning · \(measured) measured"))
+                    Text(L10n.format("正在扫描，已统计 \(measured) 项", "Scanning · \(measured) measured"))
                         .foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if items.isEmpty {
                 ContentUnavailableView {
-                    Label(emptyTitle, systemImage: query.isEmpty ? "externaldrive" : "magnifyingglass")
+                    Label(emptyTitle, managerSymbol: query.isEmpty ? "externaldrive" : "magnifyingglass")
                 } actions: {
                     if !query.isEmpty {
                         Button(L10n.tr("清除搜索", "Clear search")) { query = "" }
@@ -327,7 +327,7 @@ struct DeveloperDataView: View {
                 if chosen.isEmpty {
                     Text(scopeNote).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 } else {
-                    Text(L10n.tr("已选 \(chosen.count) 项 · \(size)", "\(chosen.count) selected · \(size)"))
+                    Text(L10n.format("已选 \(chosen.count) 项 · \(size)", "\(chosen.count) selected · \(size)"))
                         .monospacedDigit()
                 }
                 Spacer(minLength: 1)
@@ -426,7 +426,7 @@ private struct DeveloperDataRow: View {
             } label: {
                 HStack(spacing: 10) {
                     if entry.kind != .installed {
-                        Image(systemName: !entry.canMove ? "lock" : checked ? "checkmark.square.fill" : "square")
+                        ManagerSymbol(!entry.canMove ? "lock" : checked ? "checkmark.square.fill" : "square")
                             .font(.system(size: 15)).frame(width: 17)
                             .foregroundStyle(checked ? Color.accentColor : Color.secondary)
                     }
@@ -434,7 +434,7 @@ private struct DeveloperDataRow: View {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: entry.url.path))
                             .resizable().frame(width: 32, height: 32)
                     } else {
-                        Image(systemName: icon).foregroundStyle(Color.managerAccent)
+                        ManagerSymbol(icon).foregroundStyle(Color.managerAccent)
                             .frame(width: 32, height: 32)
                             .background(Color.managerAccent.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
                     }
@@ -470,11 +470,11 @@ private struct DeveloperDataRow: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(checked ? .isSelected : [])
             .help(entry.url.path)
-            Button(action: reveal) { Image(systemName: "folder") }
+            Button(action: reveal) { ManagerSymbol("folder") }
                 .buttonStyle(ToolIconStyle())
                 .accessibilityLabel(L10n.tr("在访达中显示", "Show in Finder"))
                 .help(L10n.tr("在访达中显示", "Show in Finder"))
-            Button { showingDetail.toggle() } label: { Image(systemName: "info.circle") }
+            Button { showingDetail.toggle() } label: { ManagerSymbol("info.circle") }
                 .buttonStyle(ToolIconStyle())
                 .help(L10n.tr("版本、路径与管理", "Version, path and actions"))
                 .accessibilityLabel(L10n.tr("管理 ", "Manage ") + entry.name)
@@ -503,9 +503,9 @@ private struct DeveloperDataRow: View {
                 }
                 detail(L10n.tr("磁盘占用", "On disk"), entry.sizeText)
                 if let modified = entry.modified {
-                    detail(L10n.tr("修改时间", "Modified"), modified.formatted(date: .abbreviated, time: .shortened))
+                    detail(L10n.tr("修改时间", "Modified"), modified.displayString(date: .abbreviated, time: .shortened))
                 }
-                if let id = entry.bundleID { detail("Bundle ID", id) }
+                if let id = entry.bundleID { detail(L10n.tr("应用标识符", "Bundle ID"), id) }
                 detail(L10n.tr("路径", "Path"), entry.url.path)
             }
             .textSelection(.enabled)
@@ -557,12 +557,12 @@ private struct DeveloperRemovalReview: View {
     var body: some View {
         let size = FileSizeFormatter.format(items.reduce(0) { $0 + $1.bytes })
         VStack(alignment: .leading, spacing: 14) {
-            Label(L10n.tr("将 \(items.count) 项移到废纸篓？", "Move \(items.count) items to Trash?"), systemImage: "trash")
+            Label(L10n.format("将 \(items.count) 项移到废纸篓？", "Move \(items.count) items to Trash?"), managerSymbol: "trash")
                 .font(.title3.bold())
             let warning = items.first?.kind == .installer
-                ? L10n.tr("合计 \(size)。只移动以下安装包，已安装的应用会保留。请确认磁盘映像已推出，且不再需要这些文件。",
+                ? L10n.format("合计 \(size)。只移动以下安装包，已安装的应用会保留。请确认磁盘映像已推出，且不再需要这些文件。",
                           "\(size) total. Installed apps are kept. Eject mounted images and check you no longer need these installers.")
-                : L10n.tr("合计 \(size)。请先停止相关构建和包管理命令，清理缓存后可能需要重新下载依赖或编译。",
+                : L10n.format("合计 \(size)。请先停止相关构建和包管理命令，清理缓存后可能需要重新下载依赖或编译。",
                           "\(size) in total. Stop related builds and package managers first. Caches may need to be downloaded or rebuilt.")
             Text(warning).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {

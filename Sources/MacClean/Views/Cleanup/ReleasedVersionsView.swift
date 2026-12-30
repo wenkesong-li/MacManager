@@ -8,7 +8,7 @@ struct ReleasedVersionsButton: View {
 
     var body: some View {
         Button { selection = tool } label: {
-            Label(L10n.tr("全部版本", "All versions"), systemImage: "list.bullet.rectangle")
+            Label(L10n.tr("全部版本", "All versions"), managerSymbol: "list.bullet.rectangle")
         }
         .buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
         .disabled(ToolchainCenter.shared.saving)
@@ -104,7 +104,7 @@ struct ReleasedVersionsView: View {
                 if let website = catalog.website {
                     Link(destination: website) {
                         Label(catalog.sourceName.isEmpty ? L10n.tr("官网", "Official site") : catalog.sourceName,
-                              systemImage: "arrow.up.right.square")
+                              managerSymbol: "arrow.up.right.square")
                             .font(.callout.weight(.medium)).lineLimit(1)
                     }.help(website.absoluteString)
                 } else if !catalog.sourceName.isEmpty {
@@ -114,11 +114,11 @@ struct ReleasedVersionsView: View {
                     warning = nil
                     wroteProfile = false
                     refreshID += 1
-                } label: { Label(L10n.tr("刷新", "Refresh"), systemImage: "arrow.clockwise") }
+                } label: { Label(L10n.tr("刷新", "Refresh"), managerSymbol: "arrow.clockwise") }
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
                     .disabled(busy || scanning).accessibilityIdentifier("versions.refresh")
             }
-            Button { dismiss() } label: { Image(systemName: "xmark") }
+            Button { dismiss() } label: { ManagerSymbol("xmark") }
                 .buttonStyle(ToolIconStyle()).disabled(local.saving)
                 .keyboardShortcut(review == nil && pending == nil && !showingLog ? .cancelAction : nil)
                 .accessibilityLabel(L10n.tr("关闭", "Close")).help(L10n.tr("关闭", "Close"))
@@ -147,7 +147,7 @@ struct ReleasedVersionsView: View {
             term.isEmpty || $0.localizedCaseInsensitiveContains(term) || "Homebrew".localizedCaseInsensitiveContains(term)
         }
         return VStack(spacing: 9) {
-            HStack(spacing: 12) {
+            FilterToolbar(spacing: 12) {
                 ToolFilter(title: L10n.tr("版本范围", "Show versions"), selection: $scope, options: [
                     .init(.all, L10n.tr("全部", "All"), "list.bullet"),
                     .init(.installed, L10n.tr("已安装", "Installed"), "checkmark.circle", count: installed.count + packages.count),
@@ -203,7 +203,7 @@ struct ReleasedVersionsView: View {
             ProgressView(L10n.tr("正在读取版本目录…", "Loading releases…"))
         } else {
             VStack(spacing: 10) {
-                Label(L10n.tr("没有匹配的版本", "No matching versions"), systemImage: "magnifyingglass")
+                Label(L10n.tr("没有匹配的版本", "No matching versions"), managerSymbol: "magnifyingglass")
                     .font(.headline)
                 if scope != .all || !term.isEmpty {
                     Button(L10n.tr("显示全部版本", "Show all versions")) { scope = .all; query = "" }
@@ -230,7 +230,7 @@ struct ReleasedVersionsView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     Text(item.version).font(.headline.monospacedDigit()).layoutPriority(1)
-                    Label(L10n.tr("已安装", "Installed"), systemImage: "checkmark.circle.fill")
+                    Label(L10n.tr("已安装", "Installed"), managerSymbol: "checkmark.circle.fill")
                         .foregroundStyle(Color.managerAccent)
                     Text(item.source).foregroundStyle(Color.managerMuted)
                     if let state = runningState(item) {
@@ -242,7 +242,7 @@ struct ReleasedVersionsView: View {
                     .lineLimit(1).truncationMode(.middle).help(item.executable.path)
             }.frame(maxWidth: .infinity, alignment: .leading)
             if managed {
-                Label(L10n.tr("终端默认", "Terminal default"), systemImage: "pin.fill")
+                Label(L10n.tr("终端默认", "Terminal default"), managerSymbol: "pin.fill")
                     .font(.callout.weight(.medium)).foregroundStyle(Color.managerAccent)
             } else {
                 Button(L10n.tr("设为默认", "Set default")) {
@@ -256,7 +256,7 @@ struct ReleasedVersionsView: View {
                 .accessibilityIdentifier("versions.default." + item.id)
             }
             Button { NSWorkspace.shared.activateFileViewerSelecting([item.executable]) } label: {
-                Image(systemName: "folder")
+                ManagerSymbol("folder")
             }
             .buttonStyle(ToolIconStyle(compact: true)).help(item.executable.path)
             .accessibilityLabel(L10n.tr("在访达中显示", "Reveal in Finder") + " · " + item.version)
@@ -305,11 +305,11 @@ struct ReleasedVersionsView: View {
                 .accessibilityLabel(L10n.tr("安装", "Install") + " · " + tool.title + " " + version)
                 .accessibilityIdentifier("versions.install." + version)
             } else if catalog.packageInstalled(version) {
-                Label(L10n.tr("软件包已安装", "Package installed"), systemImage: "checkmark.circle.fill")
+                Label(L10n.tr("软件包已安装", "Package installed"), managerSymbol: "checkmark.circle.fill")
                     .font(.callout).foregroundStyle(Color.managerAccent)
             } else if let website = catalog.website {
                 Link(destination: website) {
-                    Label(L10n.tr("官网", "Website"), systemImage: "arrow.up.right.square")
+                    Label(L10n.tr("官网", "Website"), managerSymbol: "arrow.up.right.square")
                 }
                 .help(website.absoluteString).fixedSize()
             } else {
@@ -325,7 +325,7 @@ struct ReleasedVersionsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 13) {
                     Text(tool.title + " " + item.version).font(.title2.bold())
-                    Label(item.plan.title, systemImage: "shippingbox").font(.headline)
+                    Label(item.plan.title, managerSymbol: "shippingbox").font(.headline)
                     Text(item.plan.detail)
                         .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(Color.managerMuted)
@@ -387,7 +387,7 @@ struct ReleasedVersionsView: View {
     }
 
     private func notice(_ text: String, caution: Bool) -> some View {
-        Label(text, systemImage: caution ? "exclamationmark.triangle" : "checkmark.circle.fill")
+        Label(text, managerSymbol: caution ? "exclamationmark.triangle" : "checkmark.circle.fill")
             .font(.callout).foregroundStyle(caution ? Color.orange : Color.managerAccent)
             .lineLimit(2).help(text).textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)

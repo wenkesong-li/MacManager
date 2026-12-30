@@ -109,7 +109,7 @@ struct SmartScanView: View {
             HStack(spacing: 12) {
                 ToolHeader(item: .smartScan, subtitle: step == nil
                     ? L10n.tr("正在准备扫描…", "Preparing scan…")
-                    : L10n.tr("已完成 \(completed) / \(checks.count) 项检查", "Completed \(completed) of \(checks.count) checks"))
+                    : L10n.format("已完成 \(completed) / \(checks.count) 项检查", "Completed \(completed) of \(checks.count) checks"))
                 Button(L10n.tr("取消", "Cancel", "Отмена")) { cancelScan() }
                     .buttonStyle(ToolActionStyle(.secondary))
             }
@@ -154,7 +154,7 @@ struct SmartScanView: View {
                 ProgressView().controlSize(.small)
             } else if finished {
                 Text(L10n.tr("已完成", "Completed"))
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                ManagerSymbol("checkmark.circle.fill").foregroundStyle(.green)
             } else {
                 Text(L10n.tr("等待中", "Waiting"))
                 Image(systemName: "circle")
@@ -171,7 +171,7 @@ struct SmartScanView: View {
 
     private var scanAgain: some View {
         Button(action: startScan) {
-            Label(L10n.tr("重新扫描", "Scan again", "Повторить сканирование"), systemImage: "arrow.clockwise")
+            Label(L10n.tr("重新扫描", "Scan again", "Повторить сканирование"), managerSymbol: "arrow.clockwise")
         }
         .buttonStyle(ToolActionStyle(.secondary))
         .fixedSize()
@@ -244,7 +244,7 @@ struct SmartScanView: View {
     private func scanMessage(error: String?) -> some View {
         FitOrScroll {
             VStack(spacing: 14) {
-                Image(systemName: error == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                ManagerSymbol(error == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .font(.system(size: 46))
                     .foregroundStyle(error == nil ? Color.managerAccent : .orange)
                 Text(error == nil ? L10n.tr("本次未发现可清理项目", "No items to clean")
@@ -274,7 +274,7 @@ struct SmartScanView: View {
             // CleanActions reports independent groups for Trash and permanent deletion.
             if let progress, progress.totalItems > 0 {
                 ScanProgressRing(progress: progress.fraction, phase: phase,
-                    detail: L10n.tr("当前组 \(progress.processedItems) / \(progress.totalItems) 项",
+                    detail: L10n.format("当前组 \(progress.processedItems) / \(progress.totalItems) 项",
                                     "Current group · \(progress.processedItems) / \(progress.totalItems)"))
             } else {
                 ProgressView(phase)
@@ -304,7 +304,7 @@ struct SmartScanView: View {
     private func doneContent(summary: CleanSummary, skipped: Int, breakdown: [SmartScanCleanup.RecentlyCleanedRow]) -> some View {
         VStack(spacing: 20) {
             Spacer()
-            Image(systemName: summary.wasCancelled ? "pause.circle.fill" : (summary.errorCount > 0 || skipped > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"))
+            ManagerSymbol(summary.wasCancelled ? "pause.circle.fill" : (summary.errorCount > 0 || skipped > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"))
                 .font(.system(size: 52))
                 .foregroundStyle(summary.errorCount > 0 || skipped > 0 || summary.wasCancelled ? Color.orange : Color.managerAccent)
             Text(summary.wasCancelled
@@ -335,7 +335,7 @@ struct SmartScanView: View {
                         .textCase(.uppercase)
                     ForEach(breakdown, id: \.moduleID) { row in
                         HStack(spacing: 10) {
-                            Image(systemName: "checkmark.circle.fill")
+                            ManagerSymbol("checkmark.circle.fill")
                                 .font(.system(size: 14))
                                 .foregroundStyle(.green)
                             Text(row.moduleName)

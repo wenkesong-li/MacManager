@@ -441,14 +441,14 @@ private struct PictureWorkspace: View {
             ProgressView().controlSize(.small)
         } else {
             VStack(spacing: 15) {
-                Image(systemName: "photo.on.rectangle.angled").font(.system(size: 56, weight: .light))
+                ManagerSymbol("photo.on.rectangle.angled").font(.system(size: 56, weight: .light))
                     .foregroundStyle(theme.accent)
                 Text(viewer.error ?? L10n.tr("将图片或文件夹拖到这里", "Drop images or a folder here"))
                     .font(.title2.bold()).multilineTextAlignment(.center)
                 Text(L10n.tr("方向键切图，双击查看原大，滚轮或双指缩放。", "Use arrows to browse, double-click for actual size, pinch or scroll to zoom."))
                     .foregroundStyle(.secondary)
                 Button(action: viewer.choose) {
-                    Label(L10n.tr("打开图片或文件夹", "Open images or folder"), systemImage: "folder")
+                    Label(L10n.tr("打开图片或文件夹", "Open images or folder"), managerSymbol: "folder")
                 }.buttonStyle(ToolActionStyle(.primary)).keyboardShortcut("o")
                 Button(L10n.tr("默认看图设置", "Default image viewer")) { viewer.sheet = .associations }
                     .buttonStyle(ToolActionStyle(.secondary))
@@ -459,7 +459,7 @@ private struct PictureWorkspace: View {
     private var editRow: some View {
         HStack(spacing: 8) {
             Button { viewer.perform(.markup) } label: {
-                Label(L10n.tr("编辑", "Edit"), systemImage: "pencil.tip")
+                Label(L10n.tr("编辑", "Edit"), managerSymbol: "pencil.tip")
             }.buttonStyle(ToolActionStyle(.primary, compact: true)).fixedSize()
                 .help(L10n.tr("编辑和标注", "Edit and annotate") + " ⌘E")
             ViewThatFits(in: .horizontal) {
@@ -481,7 +481,7 @@ private struct PictureWorkspace: View {
             }.layoutPriority(-0.5)
             Button {
                 viewer.select(viewer.index)
-            } label: { Image(systemName: "arrow.uturn.backward") }
+            } label: { ManagerSymbol("arrow.uturn.backward") }
             .buttonStyle(ToolIconStyle(compact: true))
             .disabled(!viewer.edited && viewer.rotation == 0 && !viewer.mirrored)
             .help(L10n.tr("还原原图", "Reset to original"))
@@ -500,7 +500,7 @@ private struct PictureWorkspace: View {
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
             }
             Button { viewer.perform(.save) } label: {
-                Label(L10n.tr("另存", "Save a copy"), systemImage: "square.and.arrow.down")
+                Label(L10n.tr("另存", "Save a copy"), managerSymbol: "square.and.arrow.down")
             }.buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
                 .help(L10n.tr("另存", "Save a copy") + " ⌘S")
         }
@@ -519,7 +519,7 @@ private struct PictureWorkspace: View {
     }
 
     private func editButton(_ symbol: String, _ title: String, _ tool: ImageViewer.Tool) -> some View {
-        Button { viewer.perform(tool) } label: { Label(title, systemImage: symbol) }
+        Button { viewer.perform(tool) } label: { Label(title, managerSymbol: symbol) }
             .buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
             .accessibilityLabel(title).help(title)
     }
@@ -609,9 +609,9 @@ private struct PictureWorkspace: View {
     private func action(_ symbol: String, _ title: String, selected: Bool = false, _ perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             if selected {
-                Image(systemName: symbol).foregroundStyle(theme.accent)
+                ManagerSymbol(symbol).foregroundStyle(theme.accent)
             } else {
-                Image(systemName: symbol)
+                ManagerSymbol(symbol)
             }
         }
         .buttonStyle(ToolIconStyle(compact: true))
@@ -646,7 +646,7 @@ private struct PictureResize: View {
                         guard (1...32768).contains(value) else { return }
                         height = max(1, Int((Double(value) * Double(image.height) / Double(image.width)).rounded()))
                     }
-                Image(systemName: "link").foregroundStyle(.secondary)
+                ManagerSymbol("link").foregroundStyle(.secondary)
                 TextField(L10n.tr("高度", "Height"), value: $height, format: .number.grouping(.never))
                     .onChange(of: height) { _, value in
                         guard (1...32768).contains(value) else { return }

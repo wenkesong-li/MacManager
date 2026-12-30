@@ -161,7 +161,7 @@ final class DesktopTools: NSObject {
             let entry = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
             entry.target = self
             entry.state = selected ? .on : .off
-            entry.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            entry.image = NSImage.managerSymbol(symbol, accessibilityDescription: nil)
         }
         add(L10n.tr("聚合浮窗", "Menu bar shelf"), "menubar.rectangle", #selector(openShelf))
         if MenuVisibility.native {
@@ -269,7 +269,7 @@ final class DesktopTools: NSObject {
 
     private func updateIcons() {
         let action = (MenuVisibility.native || shelfMode) ? L10n.tr("聚合浮窗", "Menu bar shelf") : toggleLabel
-        arrow?.button?.image = NSImage(systemSymbolName: arrowSymbol, accessibilityDescription: action)
+        arrow?.button?.image = NSImage.managerSymbol(arrowSymbol, accessibilityDescription: action)
         arrow?.button?.setAccessibilityLabel(action)
         arrow?.button?.toolTip = action + (MenuVisibility.native
             ? L10n.tr(" · 右键打开选项 · ⌥ 点击管理菜单栏", " · Right-click for options · Option-click to manage")

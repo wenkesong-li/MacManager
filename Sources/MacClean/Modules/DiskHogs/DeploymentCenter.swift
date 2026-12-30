@@ -76,20 +76,20 @@ final class DeploymentCenter {
             let volumes = try await DeploymentCLI.run(.docker, ["volume", "ls", "--format", "{{.Name}}"], timeout: 10)
             guard !names.split(whereSeparator: \.isNewline).contains(Substring(spec.name)),
                   !volumes.split(whereSeparator: \.isNewline).contains(Substring(spec.volume)) else {
-                throw ToolchainProfile.Problem("已有同名容器或数据卷，请换一个名称。", "Container or volume already exists. Choose another name.")
+                throw ToolchainProfile.Problem(L10n.tr("已有同名容器或数据卷，请换一个名称。", "Container or volume already exists. Choose another name."))
             }
             guard let port = UInt16(spec.port), await LocalServiceEndpoint.portsFree([Int(port)]) else {
-                throw ToolchainProfile.Problem("本机端口已占用或不可用。", "Local port in use or unavailable.")
+                throw ToolchainProfile.Problem(L10n.tr("本机端口已占用或不可用。", "Local port in use or unavailable."))
             }
             output += L10n.tr("\n正在拉取镜像并创建容器…", "\nPulling the image and creating the container…")
             let id = try await DeploymentCLI.run(.docker, spec.arguments, environment: spec.environment)
             guard id.range(of: #"\A[0-9a-f]{64}\z"#, options: .regularExpression) != nil else {
-                throw ToolchainProfile.Problem("未得到有效的容器标识。", "Invalid container ID.")
+                throw ToolchainProfile.Problem(L10n.tr("未得到有效的容器标识。", "Invalid container ID."))
             }
             try await Task.sleep(for: .seconds(2))
             let state = try await DeploymentCLI.run(.docker, ["inspect", "--format", "{{.State.Status}}", id], timeout: 10)
             guard state == "running" else {
-                throw ToolchainProfile.Problem("容器已创建但未运行，请检查 Docker 日志。", "Container created but not running. Check Docker logs.")
+                throw ToolchainProfile.Problem(L10n.tr("容器已创建但未运行，请检查 Docker 日志。", "Container created but not running. Check Docker logs."))
             }
             return spec.name + L10n.tr(" · 容器运行中  ", " · Container running  ") + "127.0.0.1:" + spec.port
         }
@@ -110,7 +110,7 @@ final class DeploymentCenter {
             }
             installed = try await Self.installedNames()
             guard installed.contains(formula) else {
-                throw ToolchainProfile.Problem("安装结果未能确认，请刷新检查。", "Installation could not be confirmed. Refresh to check.")
+                throw ToolchainProfile.Problem(L10n.tr("安装结果未能确认，请刷新检查。", "Installation could not be confirmed. Refresh to check."))
             }
             return formula + L10n.tr(" 已安装，服务与自启动设置未改变。", " installed. Service and login preferences are unchanged.")
         }

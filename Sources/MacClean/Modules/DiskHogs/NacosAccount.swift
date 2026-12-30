@@ -12,19 +12,47 @@ enum NacosAccount {
         let pid: pid_t
     }
 
-    private enum Failure: String, LocalizedError {
-        case unavailable = "仅支持 Mac Manager 已托管且就绪的本机 Nacos 3.3.1。其他实例请在原控制台管理。"
-        case changed = "控制台端口或托管进程已变化，请刷新后重试。"
-        case unsupported = "仅支持已开启 Nacos 内置认证的单机实例。请在控制台或原身份服务中管理账户。"
-        case busy = "正在执行其他操作，请稍后重试。"
-        case input = "请输入管理员用户名和当前密码。新密码须与原密码不同，长度为 8–72 个 UTF-8 字节，不能包含控制字符或首尾空格。"
-        case denied = "身份验证失败，请检查当前管理员账号和密码，或在 Nacos 控制台登录。"
-        case administrator = "请使用拥有全局管理权限的当前账户，仅可修改该账户自身的密码。"
-        case rejected = "Nacos 未接受修改。请核对管理员权限和新密码，或前往控制台处理。"
-        case connection = "无法安全连接到本机 Nacos 控制台，请检查服务状态。"
-        case uncertain = "未能确认改密结果。请先在 Nacos 控制台核实新密码是否生效，避免重复提交。"
-        case cancelled = "操作已取消。"
-        var errorDescription: String? { rawValue }
+    private enum Failure: LocalizedError {
+        case unavailable, changed, unsupported, busy, input, denied
+        case administrator, rejected, connection, uncertain, cancelled
+
+        var errorDescription: String? {
+            switch self {
+            case .unavailable:
+                L10n.tr("仅支持 Mac Manager 已托管且就绪的本机 Nacos 3.3.1。其他实例请在原控制台管理。",
+                        "Only a ready, local Nacos 3.3.1 instance managed by Mac Manager is supported. Manage other instances in their own console.")
+            case .changed:
+                L10n.tr("控制台端口或托管进程已变化，请刷新后重试。",
+                        "The console port or managed process changed. Refresh and try again.")
+            case .unsupported:
+                L10n.tr("仅支持已开启 Nacos 内置认证的单机实例。请在控制台或原身份服务中管理账户。",
+                        "Only standalone servers with built-in Nacos authentication enabled are supported. Manage accounts in the console or through the original identity provider.")
+            case .busy:
+                L10n.tr("正在执行其他操作，请稍后重试。",
+                        "Another operation is in progress. Try again later.")
+            case .input:
+                L10n.tr("请输入管理员用户名和当前密码。新密码须与原密码不同，长度为 8–72 个 UTF-8 字节，不能包含控制字符或首尾空格。",
+                        "Enter the administrator username and current password. The new password must differ from the current one and contain 8–72 UTF-8 bytes, with no control characters or leading or trailing spaces.")
+            case .denied:
+                L10n.tr("身份验证失败，请检查当前管理员账号和密码，或在 Nacos 控制台登录。",
+                        "Authentication failed. Check the current administrator credentials or sign in to the Nacos console.")
+            case .administrator:
+                L10n.tr("请使用拥有全局管理权限的当前账户，仅可修改该账户自身的密码。",
+                        "Use the current account with global administrator privileges. You can change only this account’s password.")
+            case .rejected:
+                L10n.tr("Nacos 未接受修改。请核对管理员权限和新密码，或前往控制台处理。",
+                        "Nacos rejected the change. Check your administrator privileges and new password or make the change in the console.")
+            case .connection:
+                L10n.tr("无法安全连接到本机 Nacos 控制台，请检查服务状态。",
+                        "Could not connect securely to the local Nacos console. Check the service status.")
+            case .uncertain:
+                L10n.tr("未能确认改密结果。请先在 Nacos 控制台核实新密码是否生效，避免重复提交。",
+                        "The password change could not be verified. Check the new password in the Nacos console before trying again.")
+            case .cancelled:
+                L10n.tr("操作已取消。",
+                        "Operation cancelled.")
+            }
+        }
     }
 
     private static var changing = false

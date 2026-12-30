@@ -24,7 +24,7 @@ struct ViewerCrop: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 7) {
-                Image(systemName: "crop").font(.title2).foregroundStyle(Color.managerAccent)
+                ManagerSymbol("crop").font(.title2).foregroundStyle(Color.managerAccent)
                 Text(L10n.tr("裁剪", "Crop")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
                 ForEach(CropRatio.allCases, id: \.self) { item in
@@ -41,7 +41,7 @@ struct ViewerCrop: View {
                     ratio = .free
                     failed = false
                 } label: {
-                    Label(L10n.tr("重置", "Reset"), systemImage: "arrow.counterclockwise")
+                    Label(L10n.tr("重置", "Reset"), managerSymbol: "arrow.counterclockwise")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
             }

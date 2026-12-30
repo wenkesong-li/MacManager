@@ -97,11 +97,11 @@ private struct ColorDesk: View {
             Divider()
             HStack {
                 Button { colors.pick() } label: {
-                    Label(L10n.tr("继续取色", "Pick again"), systemImage: "eyedropper")
+                    Label(L10n.tr("继续取色", "Pick again"), managerSymbol: "eyedropper")
                 }.disabled(colors.sampling)
                 Spacer()
                 Button { copy(colors.palette.map(\.hex).joined(separator: ", ")) } label: {
-                    Label(L10n.tr("复制色板", "Copy palette"), systemImage: "square.on.square")
+                    Label(L10n.tr("复制色板", "Copy palette"), managerSymbol: "square.on.square")
                 }
                 Button(copied == c.hex ? L10n.tr("已复制", "Copied") : L10n.tr("复制 HEX", "Copy HEX")) { copy(c.hex) }
                     .keyboardShortcut(.defaultAction)
@@ -118,7 +118,7 @@ private struct ColorDesk: View {
             Color(nsColor: shade.color)
                 .overlay {
                     if colors.selected == shade {
-                        Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(shade.darkInk ? Color.black : .white)
+                        ManagerSymbol("checkmark").font(.caption.bold()).foregroundStyle(shade.darkInk ? Color.black : .white)
                     }
                 }
                 .contentShape(Rectangle())
@@ -132,7 +132,7 @@ private struct ColorDesk: View {
                 Text(name).font(.caption.bold()).foregroundStyle(.secondary)
                 Text(value).font(.system(.callout, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer()
-                Image(systemName: copied == value ? "checkmark" : "doc.on.doc")
+                ManagerSymbol(copied == value ? "checkmark" : "doc.on.doc")
                     .foregroundStyle(copied == value ? Color.green : .secondary)
             }.padding(.horizontal, 9).frame(height: 30)
                 .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))

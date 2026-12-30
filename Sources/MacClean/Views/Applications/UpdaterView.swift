@@ -37,7 +37,7 @@ struct UpdaterView: View {
             HStack(spacing: 8) {
                 ToolHeader(item: .updater, subtitle: subtitle)
                 Button { addApps() } label: {
-                    Label(L10n.tr("添加应用", "Add apps"), systemImage: "plus")
+                    Label(L10n.tr("添加应用", "Add apps"), managerSymbol: "plus")
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(ToolIconStyle())
@@ -48,7 +48,7 @@ struct UpdaterView: View {
                         .buttonStyle(ToolActionStyle(.secondary))
                 } else {
                     Button { startCheck() } label: {
-                        Label(L10n.tr("检查全部更新", "Check all updates"), systemImage: "arrow.triangle.2.circlepath")
+                        Label(L10n.tr("检查全部更新", "Check all updates"), managerSymbol: "arrow.triangle.2.circlepath")
                     }
                     .buttonStyle(ToolActionStyle(.primary)).disabled(loading)
                 }
@@ -164,18 +164,18 @@ struct UpdaterView: View {
         if loading { return L10n.tr("正在读取本机应用…", "Reading installed apps…") }
         if check != nil { return L10n.tr("正在核对已安装应用的版本…", "Comparing installed versions…") }
         if updates.contains(where: { $0.status == .pending }) {
-            return L10n.tr("已发现 \(updates.count) 个应用，含系统和用户目录", "\(updates.count) apps in system and user folders")
+            return L10n.format("已发现 \(updates.count) 个应用，含系统和用户目录", "\(updates.count) apps in system and user folders")
         }
         let newer = updates.filter(\.hasUpdate).count
         let manual = updates.filter { $0.status == .manual }.count
         let failed = updates.filter { $0.status == .failed }.count
-        return L10n.tr("可更新 \(newer) · 手动检查 \(manual) · 失败 \(failed)",
+        return L10n.format("可更新 \(newer) · 手动检查 \(manual) · 失败 \(failed)",
                        "\(newer) updates · \(manual) manual · \(failed) failed")
     }
 
     private func summary(_ row: Row) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: expanded == row.id ? "chevron.down" : "chevron.forward")
+            ManagerSymbol(expanded == row.id ? "chevron.down" : "chevron.forward")
                 .font(.caption.weight(.medium)).foregroundStyle(Color.managerMuted).frame(width: 12)
             Image(nsImage: NSWorkspace.shared.icon(forFile: row.app.path.path)).resizable().frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 4) {
@@ -183,7 +183,7 @@ struct UpdaterView: View {
                 HStack(spacing: 6) {
                     Text(verbatim: row.currentVersion)
                     if row.hasUpdate, let version = row.availableVersion {
-                        Image(systemName: "arrow.forward")
+                        ManagerSymbol("arrow.forward")
                         Text(verbatim: version).foregroundStyle(.primary).fontWeight(.medium)
                     }
                     if row.source != .custom || row.status != .pending {
@@ -351,7 +351,7 @@ private struct UpdateRepositoryEditor: View {
                 .textFieldStyle(.roundedBorder)
             if !repository.isEmpty && UpdaterActions.repositoryName(repository) == nil {
                 Label(L10n.tr("请填写有效的仓库，例如 owner/repository。", "Use a valid repository such as owner/repository."),
-                      systemImage: "exclamationmark.circle")
+                      managerSymbol: "exclamationmark.circle")
                     .font(.callout).foregroundStyle(.orange)
             }
             HStack {

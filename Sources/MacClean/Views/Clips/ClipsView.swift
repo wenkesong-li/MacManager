@@ -42,14 +42,14 @@ struct ClipsView: View {
                 ShortcutSettingsLink()
                 Button { DesktopTools.shared.toggleClipboard() } label: {
                     Label(ShortcutCenter.shared.active(.clips)?.display ?? L10n.tr("快捷面板", "Quick panel"),
-                          systemImage: "rectangle.on.rectangle")
+                          managerSymbol: "rectangle.on.rectangle")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 .accessibilityLabel(L10n.tr("打开剪贴板快捷面板", "Open clipboard panel"))
                 .help(ShortcutCenter.shared.hint(.clips, label: L10n.tr("打开剪贴板快捷面板", "Open clipboard panel")))
                 if !history.entries.isEmpty {
                     Button { clearing = true } label: {
-                        Label(L10n.tr("清空", "Clear"), systemImage: "trash")
+                        Label(L10n.tr("清空", "Clear"), managerSymbol: "trash")
                     }.buttonStyle(ToolActionStyle(.secondary))
                 }
                 if history.enabled || !history.entries.isEmpty { ClipRecordButton() }
@@ -57,12 +57,14 @@ struct ClipsView: View {
             if history.entries.isEmpty {
                 ClipEmptyView(compact: false)
             } else {
-                HStack(spacing: 10) {
-                    ToolSearchField(L10n.tr("搜索内容、路径、应用或标签", "Search content, path, app or label"), text: $query)
-                        .frame(minWidth: 156)
-                    if !query.isEmpty {
-                        Text("\(rows.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                            .accessibilityLabel(L10n.tr("找到 \(rows.count) 条", "\(rows.count) matches"))
+                FilterToolbar(filterFirst: false, searchWidth: 205) {
+                    HStack(spacing: 10) {
+                        ToolSearchField(L10n.tr("搜索内容、路径、应用或标签", "Search content, path, app or label"), text: $query)
+                            .frame(minWidth: 156)
+                        if !query.isEmpty {
+                            Text("\(rows.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                                .accessibilityLabel(L10n.format("找到 \(rows.count) 条", "\(rows.count) matches"))
+                        }
                     }
                     filters
                 }
@@ -86,7 +88,7 @@ struct ClipsView: View {
                                         Button(pinLabel(entry)) { history.togglePin(entry.id) }
                                         Button(L10n.tr("编辑标签", "Edit label")) { editing = ClipLabelDraft(entry) }
                                         if let app = entry.origin, !history.isIgnored(app.id) {
-                                            Button(L10n.tr("忽略来自 \(app.name) 的新复制", "Ignore new copies from \(app.name)")) {
+                                            Button(L10n.format("忽略来自 \(app.name) 的新复制", "Ignore new copies from \(app.name)")) {
                                                 history.setIgnored(true, id: app.id)
                                             }
                                         }
@@ -104,7 +106,7 @@ struct ClipsView: View {
                         }
                     } else {
                         ContentUnavailableView {
-                            Label(L10n.tr("没有匹配的记录", "No matching entries"), systemImage: "doc.text.magnifyingglass")
+                            Label(L10n.tr("没有匹配的记录", "No matching entries"), managerSymbol: "doc.text.magnifyingglass")
                         } description: {
                             Text(scope == .pinned && query.isEmpty
                                  ? L10n.tr("在记录详情中点图钉，即可将它固定在顶部。", "Use the pin in the preview to keep an entry at the top.")
@@ -121,11 +123,11 @@ struct ClipsView: View {
             if let warning = history.warning { ClipNotice(message: warning) }
             HStack(spacing: 8) {
                 Button { pasteSettings = true } label: {
-                    Label(L10n.tr("粘贴设置", "Paste settings"), systemImage: "clipboard")
+                    Label(L10n.tr("粘贴设置", "Paste settings"), managerSymbol: "clipboard")
                 }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                 Button { managingApps = true } label: {
                     Label(L10n.tr("忽略应用", "Ignore apps") + (history.ignoredApps.isEmpty ? "" : " · \(history.ignoredApps.count)"),
-                          systemImage: "lock.shield")
+                          managerSymbol: "lock.shield")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 .help(L10n.tr("选择不记录哪些应用的复制内容", "Choose which apps to exclude from recording"))
@@ -133,7 +135,7 @@ struct ClipsView: View {
                 Spacer(minLength: 0)
                 Picker(L10n.tr("最多保留", "Keep up to"), selection: Binding(get: { history.limit }, set: history.setLimit)) {
                     ForEach(ClipHistory.limits, id: \.self) { n in
-                        Text(L10n.tr("\(n) 条", "\(n) items")).tag(n).disabled(n < history.pinnedCount)
+                        Text(L10n.format("\(n) 条", "\(n) items")).tag(n).disabled(n < history.pinnedCount)
                     }
                 }.fixedSize().help(L10n.tr("最多使用 48 MB，优先保留置顶记录，退出时清空。", "Up to 48 MB. Pins are kept first. Cleared on quit."))
             }.padding(.horizontal, 4)
@@ -186,7 +188,7 @@ struct ClipsView: View {
                 Text(entry.date, format: .dateTime.month().day().hour().minute()).font(.callout).foregroundStyle(.secondary)
             }
             if let app = entry.origin {
-                Label(app.description, systemImage: "app.dashed")
+                Label(app.description, managerSymbol: "app.dashed")
                     .font(.callout).foregroundStyle(.secondary).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help(app.id)
@@ -196,26 +198,26 @@ struct ClipsView: View {
             if let copyError { ClipNotice(message: copyError) }
             HStack(spacing: 8) {
                 Button { history.togglePin(entry.id) } label: {
-                    Image(systemName: entry.pinned ? "pin.slash" : "pin")
+                    ManagerSymbol(entry.pinned ? "pin.slash" : "pin")
                 }.buttonStyle(ToolIconStyle()).help(pinLabel(entry)).accessibilityLabel(pinLabel(entry))
                 Button { editing = ClipLabelDraft(entry) } label: {
-                    Image(systemName: entry.label.isEmpty ? "tag" : "tag.fill")
+                    ManagerSymbol(entry.label.isEmpty ? "tag" : "tag.fill")
                 }
                 .buttonStyle(ToolIconStyle())
                 .help(L10n.tr("编辑标签", "Edit label")).accessibilityLabel(L10n.tr("编辑标签", "Edit label"))
-                Button { history.remove(entry.id) } label: { Image(systemName: "trash") }
+                Button { history.remove(entry.id) } label: { ManagerSymbol("trash") }
                     .buttonStyle(ToolIconStyle(destructive: true))
                     .help(L10n.tr("移除记录", "Remove entry")).accessibilityLabel(L10n.tr("移除记录", "Remove entry"))
                 if entry.formatting != nil || entry.payload.kind == .files {
                     Button { copy(entry, plain: true) } label: {
-                        Image(systemName: entry.payload.kind == .files ? "link" : "textformat")
+                        ManagerSymbol(entry.payload.kind == .files ? "link" : "textformat")
                     }.buttonStyle(ToolIconStyle()).help(plainCopyLabel(entry)).accessibilityLabel(plainCopyLabel(entry))
                 }
                 Spacer(minLength: 0)
                 let done = entry.id == copied
                 Button { copy(entry) } label: {
                     Label(done ? L10n.tr("已复制", "Copied") : L10n.tr("复制", "Copy"),
-                          systemImage: done ? "checkmark" : "doc.on.doc")
+                          managerSymbol: done ? "checkmark" : "doc.on.doc")
                 }.buttonStyle(ToolActionStyle(.primary))
             }
         }
@@ -255,7 +257,7 @@ private struct ClipRow: View {
                 if case .image(_, _, let thumb) = entry.payload {
                     Image(decorative: thumb, scale: 1).resizable().scaledToFill()
                 } else {
-                    Image(systemName: entry.payload.kind.icon).font(.system(size: 15, weight: .medium))
+                    ManagerSymbol(entry.payload.kind.icon).font(.system(size: 15, weight: .medium))
                         .foregroundStyle(entry.payload.kind == .files ? Color.teal : Color.indigo)
                 }
             }
@@ -265,7 +267,7 @@ private struct ClipRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
                     if !entry.label.isEmpty {
-                        Image(systemName: "tag.fill").font(.caption).foregroundStyle(.indigo)
+                        ManagerSymbol("tag.fill").font(.caption).foregroundStyle(.indigo)
                     }
                     Text(verbatim: entry.label.isEmpty ? entry.title : entry.label).lineLimit(1).fontWeight(.medium)
                 }
@@ -283,7 +285,7 @@ private struct ClipRow: View {
                 .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            if entry.pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.accentColor) }
+            if entry.pinned { ManagerSymbol("pin.fill").font(.caption).foregroundStyle(Color.accentColor) }
             if let shortcut {
                 Text("⌘\(shortcut)").font(.system(.callout, design: .rounded).weight(.medium))
                     .padding(.horizontal, 6).padding(.vertical, 3)
@@ -304,7 +306,7 @@ private struct ClipRecordButton: View {
     var body: some View {
         Button { history.setEnabled(!history.enabled) } label: {
             Label(history.enabled ? L10n.tr("暂停记录", "Pause") : L10n.tr("开启记录", "Start recording"),
-                  systemImage: history.enabled ? "pause.fill" : "play.fill")
+                  managerSymbol: history.enabled ? "pause.fill" : "play.fill")
         }
         .buttonStyle(ToolActionStyle(history.enabled ? .secondary : .primary))
         .help(L10n.tr("仅记录开启后新复制的内容，暂停时保留本次历史。",
@@ -318,7 +320,7 @@ private struct ClipEmptyView: View {
 
     var body: some View {
         VStack(spacing: compact ? 10 : 14) {
-            Image(systemName: history.enabled ? "doc.on.clipboard.fill" : "clipboard")
+            ManagerSymbol(history.enabled ? "doc.on.clipboard.fill" : "clipboard")
                 .font(.system(size: compact ? 27 : 38, weight: .medium))
                 .foregroundStyle(Color.managerAccent)
                 .frame(width: compact ? 54 : 74, height: compact ? 54 : 74)
@@ -348,7 +350,7 @@ private struct ClipSearch: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
+            ManagerSymbol("magnifyingglass")
                 .foregroundStyle(searching ? Color.managerAccent : .managerMuted)
                 .accessibilityHidden(true)
             TextField(L10n.tr("搜索内容、路径、应用或标签", "Search content, path, app or label"), text: $query)
@@ -356,7 +358,7 @@ private struct ClipSearch: View {
                 .focused($searching)
                 .onAppear { searching = true }
             if !query.isEmpty {
-                Button { query = ""; searching = true } label: { Image(systemName: "xmark.circle.fill") }
+                Button { query = ""; searching = true } label: { ManagerSymbol("xmark.circle.fill") }
                     .buttonStyle(ToolIconStyle(compact: true)).accessibilityLabel(L10n.tr("清空搜索", "Clear search"))
                     .help(L10n.tr("清空搜索", "Clear search"))
             }
@@ -368,7 +370,7 @@ private struct ClipNotice: View {
     let message: String
 
     var body: some View {
-        Label(message, systemImage: "info.circle").font(.callout)
+        Label(message, managerSymbol: "info.circle").font(.callout)
             .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -431,7 +433,7 @@ struct ClipsQuickView: View {
         let selected = rows.first { $0.id == selection } ?? (previewing ? nil : rows.first)
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "doc.on.clipboard.fill").font(.system(size: 15, weight: .semibold))
+                ManagerSymbol("doc.on.clipboard.fill").font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white).frame(width: 32, height: 32)
                     .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 2) {
@@ -451,7 +453,7 @@ struct ClipsQuickView: View {
                         .onSubmit { if let selected { choose(selected, operation: .useDefault) } }
                         .onChange(of: query) { _, _ in resetSelection() }
                     Button { pinnedOnly.toggle(); resetSelection() } label: {
-                        Image(systemName: pinnedOnly ? "pin.fill" : "pin")
+                        ManagerSymbol(pinnedOnly ? "pin.fill" : "pin")
                             .foregroundStyle(pinnedOnly ? Color.accentColor : .secondary)
                     }
                     .buttonStyle(ToolIconStyle())
@@ -459,7 +461,7 @@ struct ClipsQuickView: View {
                     .accessibilityLabel(L10n.tr("仅看置顶", "Pinned only"))
                     .accessibilityAddTraits(pinnedOnly ? .isSelected : [])
                     Button { togglePreview(selected) } label: {
-                        Image(systemName: previewing ? "list.bullet" : "eye")
+                        ManagerSymbol(previewing ? "list.bullet" : "eye")
                     }
                     .buttonStyle(ToolIconStyle()).disabled(selected == nil && !previewing)
                     .help(L10n.tr("切换预览", "Toggle preview") + " ⌘Y")
@@ -550,7 +552,7 @@ struct ClipsQuickView: View {
             .overlay {
                 if rows.isEmpty {
                     VStack(spacing: 8) {
-                        Label(L10n.tr("无匹配记录", "No matches"), systemImage: "magnifyingglass")
+                        Label(L10n.tr("无匹配记录", "No matches"), managerSymbol: "magnifyingglass")
                             .foregroundStyle(Color.managerMuted)
                         Button(L10n.tr("查看全部记录", "Show all entries")) {
                             query = ""
@@ -571,9 +573,9 @@ struct ClipsQuickView: View {
     private func actions(_ entry: ClipEntry) -> some View {
         HStack(spacing: 7) {
             Button { pin(entry) } label: {
-                Image(systemName: entry.pinned ? "pin.slash" : "pin")
+                ManagerSymbol(entry.pinned ? "pin.slash" : "pin")
             }.buttonStyle(ToolIconStyle()).help(pinLabel(entry) + " ⌥P").accessibilityLabel(pinLabel(entry))
-            Button { history.remove(entry.id) } label: { Image(systemName: "trash") }
+            Button { history.remove(entry.id) } label: { ManagerSymbol("trash") }
                 .buttonStyle(ToolIconStyle(destructive: true))
                 .help(L10n.tr("移除记录", "Remove entry") + " ⌥⌫").accessibilityLabel(L10n.tr("移除记录", "Remove entry"))
             Spacer(minLength: 0)
@@ -581,7 +583,7 @@ struct ClipsQuickView: View {
                 Button { choose(entry, operation: .plain) } label: {
                     ViewThatFits(in: .horizontal) {
                         Text(label).fixedSize()
-                        Image(systemName: entry.payload.kind == .files ? "link" : "textformat")
+                        ManagerSymbol(entry.payload.kind == .files ? "link" : "textformat")
                     }
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -637,7 +639,7 @@ struct ClipsQuickView: View {
         if action != .copy {
             if let reason = paste.fallbackReason() {
                 selection = entry.id
-                message = L10n.tr("\(reason)。已复制，按 Esc 关闭后用 ⌘V 粘贴。",
+                message = L10n.format("\(reason)。已复制，按 Esc 关闭后用 ⌘V 粘贴。",
                                   "\(reason). Copied. Press Esc to close, then ⌘V to paste.")
                 previewing = false
                 return

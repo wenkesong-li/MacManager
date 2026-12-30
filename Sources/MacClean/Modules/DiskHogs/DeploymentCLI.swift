@@ -10,8 +10,8 @@ enum DeploymentCLI {
 
     private struct Failure: LocalizedError {
         let errorDescription: String?
-        init(_ zh: String, _ en: String) { errorDescription = L10n.tr(zh, en) }
-        static var invalid: Self { Self("部署参数不受支持。", "Unsupported deployment arguments.") }
+        init(_ text: String) { errorDescription = text }
+        static var invalid: Self { Self(L10n.tr("部署参数不受支持。", "Unsupported deployment arguments.")) }
     }
 
     private static let prefixes = ["/opt/homebrew", "/usr/local"]
@@ -142,7 +142,7 @@ enum DeploymentCLI {
         guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
         guard let executable = url(program) else {
             let name = program == .brew ? "Homebrew" : program == .mise ? "mise" : "Docker"
-            throw Failure("未找到可信的 \(name) 客户端。", "No trusted \(name) client found.")
+            throw Failure(L10n.format("未找到可信的 \(name) 客户端。", "No trusted \(name) client found."))
         }
         var args = arguments
         var env = ["HOME": MCConstants.home.path, "USER": NSUserName(), "LOGNAME": NSUserName(),
@@ -168,7 +168,7 @@ enum DeploymentCLI {
         case .docker:
             if args != ["--version"] {
                 guard let socket else {
-                    throw Failure("未发现本机 Docker 套接字，请先启动 Docker。", "Start Docker to make its local socket available.")
+                    throw Failure(L10n.tr("未发现本机 Docker 套接字，请先启动 Docker。", "Start Docker to make its local socket available."))
                 }
                 args.insert(contentsOf: ["--host", "unix://" + socket], at: 0)
             }
@@ -190,7 +190,7 @@ enum DeploymentCLI {
             guard fcntl(stream.fd, F_SETFL, O_NONBLOCK) == 0 else { throw CocoaError(.fileReadUnknown) }
         }
         guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
-        do { try process.run() } catch { throw Failure("无法启动部署命令。", "Could not start deployment.") }
+        do { try process.run() } catch { throw Failure(L10n.tr("无法启动部署命令。", "Could not start deployment.")) }
 
         let started = ContinuousClock.now
         let deadline = started.advanced(by: .seconds(min(timeout, 86_400)))
@@ -205,7 +205,7 @@ enum DeploymentCLI {
             if cancelled.withLock({ $0 }) || ContinuousClock.now >= deadline {
                 stop(process)
                 if cancelled.withLock({ $0 }) { throw CancellationError() }
-                throw Failure("部署命令超时，请刷新后确认状态。", "Deployment timed out. Refresh to check the result.")
+                throw Failure(L10n.tr("部署命令超时，请刷新后确认状态。", "Deployment timed out. Refresh to check the result."))
             }
             let running = process.isRunning
             let count = poll(&streams, 2, running ? 60 : 0)
@@ -241,17 +241,17 @@ enum DeploymentCLI {
         let code = process.terminationStatus
         if code != 0 {
             let detail = summary(errors).map { " · " + $0 } ?? ""
-            throw Failure("部署命令失败（退出码 \(code)）\(detail)", "Deployment failed (exit \(code))\(detail)")
+            throw Failure(L10n.format("部署命令失败（退出码 \(code)）\(detail)", "Deployment failed (exit \(code))\(detail)"))
         }
         if truncated && arguments[0] != "install" {
-            throw Failure("命令结果过长，请缩小范围。", "Command output is too large.")
+            throw Failure(L10n.tr("命令结果过长，请缩小范围。", "Command output is too large."))
         }
         let result = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         if !secrets.isEmpty {
             // Never forward raw diagnostic text from a credential-bearing job.
             guard result.range(of: #"\A[a-f0-9]{64}\z"#, options: .regularExpression) != nil,
                   !secrets.values.contains(result) else {
-                throw Failure("未能确认容器 ID，请刷新后核对。", "Could not verify the container ID. Refresh to check.")
+                throw Failure(L10n.tr("未能确认容器 ID，请刷新后核对。", "Could not verify the container ID. Refresh to check."))
             }
         }
         return result

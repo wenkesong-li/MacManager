@@ -83,7 +83,7 @@ struct PermissionCheckView: View {
                         if checking {
                             ProgressView().controlSize(.small)
                         } else {
-                            Image(systemName: "arrow.clockwise")
+                            ManagerSymbol("arrow.clockwise")
                         }
                         Text(L10n.tr("重新检查", "Recheck"))
                     }
@@ -179,7 +179,7 @@ struct PermissionCheckView: View {
             if let lastCheck {
                 HStack(spacing: 4) {
                     Text(L10n.tr("上次检查", "Last checked"))
-                    Text(lastCheck.formatted(date: .omitted, time: .standard)).monospacedDigit()
+                    Text(lastCheck.displayString(date: .omitted, time: .standard)).monospacedDigit()
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }
@@ -212,7 +212,7 @@ struct PermissionCheckView: View {
         if #available(macOS 15, *), microphone == .denied || microphone == .restricted { checks.append(.denied) }
         let count = checks.filter(\.requiresAttention).count
         if count > 0 {
-            return L10n.tr("有 \(count) 项需要留意，仅开启所需的权限。", "Items needing attention: \(count). Enable only the access you need.")
+            return L10n.format("有 \(count) 项需要留意，仅开启所需的权限。", "Items needing attention: \(count). Enable only the access you need.")
         }
         return L10n.tr("自动检查不会申请权限，点击验证后按需授权。", "Automatic checks do not prompt. Verify access on demand.")
     }
@@ -270,26 +270,29 @@ struct PermissionCheckView: View {
 
     private func row(_ icon: String, _ tint: Color, _ title: String, _ detail: String,
                      _ result: Check, actionTitle: String? = nil, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Color.managerAccent)
-                .frame(width: 30, height: 30)
-                .background(Color.managerAccent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { heading(title, result) }.fixedSize()
-                    VStack(alignment: .leading, spacing: 3) { heading(title, result) }
+        SettingsPairLayout(minimumLabelWidth: 268) {
+            HStack(spacing: 12) {
+                ManagerSymbol(icon)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.managerAccent)
+                    .frame(width: 30, height: 30)
+                    .background(Color.managerAccent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { heading(title, result) }.fixedSize()
+                        VStack(alignment: .leading, spacing: 3) { heading(title, result) }
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text(detail)
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(detail)
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             Button(actionTitle ?? L10n.tr("系统设置", "System Settings"), action: action)
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
-                .fixedSize().accessibilityHint(title)
+                .accessibilityHint(title)
         }
         .frame(minHeight: 54)
         .padding(.vertical, 7)
@@ -297,7 +300,7 @@ struct PermissionCheckView: View {
 
     @ViewBuilder private func heading(_ title: String, _ result: Check) -> some View {
         Text(title).font(.body.weight(.medium))
-        Label(result.label, systemImage: result.symbol)
+        Label(result.label, managerSymbol: result.symbol)
             .font(.caption.weight(.medium)).foregroundStyle(result.color)
             .padding(.horizontal, 7).padding(.vertical, 3)
             .background(result.color.opacity(0.10), in: Capsule())

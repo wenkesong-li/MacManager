@@ -273,7 +273,7 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
         command.keyEquivalentModifierMask = key?.menuModifiers ?? []
         command.target = self
         command.representedObject = action
-        command.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+        command.image = NSImage.managerSymbol(icon, accessibilityDescription: nil)
         menu.addItem(command)
     }
 

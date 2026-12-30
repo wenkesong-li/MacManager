@@ -59,7 +59,6 @@ final class MenuAppDelegate: NSObject, NSApplicationDelegate {
         let status = MenuStatusItem(autosaveName: "MacManager.Monitor")
         self.status = status
         dashboard.behavior = .transient
-        dashboard.contentViewController = NSHostingController(rootView: MenuDashboard())
         status.onLeftClick = { [weak self] button in self?.toggleDashboard(button) }
         status.openModule = { [weak self] id in
             self?.dashboard.performClose(nil)
@@ -88,7 +87,13 @@ final class MenuAppDelegate: NSObject, NSApplicationDelegate {
         updateAppearance()
         status?.dismissPreview()
         if dashboard.isShown { dashboard.performClose(nil) }
-        else { dashboard.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY) }
+        else {
+            let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
+                ?? sender.window?.screen ?? NSScreen.main
+            let height = max(340, (screen?.visibleFrame.height ?? 800) - 36)
+            dashboard.contentViewController = NSHostingController(rootView: MenuDashboard(availableHeight: height))
+            dashboard.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+        }
     }
 
     private func showTools(_ button: NSStatusBarButton) {
@@ -97,7 +102,7 @@ final class MenuAppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         func add(_ title: String, _ symbol: String, _ module: String? = nil) {
             let item = menu.addItem(withTitle: title, action: #selector(selectTool(_:)), keyEquivalent: "")
-            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.image = NSImage.managerSymbol(symbol, accessibilityDescription: nil)
             item.representedObject = module
             item.target = self
         }
@@ -140,12 +145,16 @@ private enum MonitorActions {
 }
 
 private struct MenuDashboard: View {
+    let availableHeight: CGFloat
     private let model = MenuStatsModel.shared
     @ObservedObject private var interfaceLanguage = InterfaceLanguage.shared
+
+    init(availableHeight: CGFloat) { self.availableHeight = availableHeight }
 
     var body: some View {
         let language = interfaceLanguage.resolved
         MenuContentView(
+            availableHeight: availableHeight,
             stats: model.stats,
             networkSpeed: model.networkSpeed,
             devices: model.devices,
@@ -161,6 +170,10 @@ private struct MenuDashboard: View {
 
 struct MenuContentView: View {
     @State private var editing = false
+    @State private var shelfHeight: CGFloat = 155
+    @State private var footerHeight: CGFloat = 37
+    @State private var detailsHeight: CGFloat = 270
+    let availableHeight: CGFloat
     let stats: SystemStatsCollector.SystemStats?
     let networkSpeed: NetworkSpeedMonitor.NetworkSpeed?
     let devices: ConnectedDevices?
@@ -169,9 +182,10 @@ struct MenuContentView: View {
     let onDismissTip: (String) -> Void
 
     var body: some View {
+        let room = max(50, availableHeight - 32 - 3 * 11 - 1 - shelfHeight - footerHeight)
         VStack(spacing: 11) {
             if editing {
-                MenuToolEditor { editing = false }.frame(height: 462)
+                MenuToolEditor { editing = false }.frame(height: min(462, availableHeight - 32))
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 11) {
@@ -195,13 +209,15 @@ struct MenuContentView: View {
                             }
                         }
                     }
+                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { detailsHeight = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(minHeight: 270, maxHeight: max(270, min(385, (NSScreen.main?.visibleFrame.height ?? 800) - 325)))
-                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: min(detailsHeight, room, 385))
                 Divider()
                 MenuShortcutShelf(edit: { editing = true }, open: { TipAction.open(moduleID: $0) })
+                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { shelfHeight = $0 }
                 footer
+                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { footerHeight = $0 }
             }
         }
         .font(.system(size: 12, weight: .medium)).monospacedDigit()
@@ -218,14 +234,16 @@ struct MenuContentView: View {
             ForEach(tips.prefix(3)) { tip in
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: tip.symbol).font(.system(size: 12)).foregroundStyle(MenuInk.accent).frame(width: 16)
+                        ManagerSymbol(tip.symbol).font(.system(size: 12)).foregroundStyle(MenuInk.accent).frame(width: 16)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(tip.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(MenuInk.title).lineLimit(2)
-                            Text(tip.body).font(.system(size: 11)).foregroundStyle(Color.secondary).lineLimit(2)
+                            Text(tip.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(MenuInk.title)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(tip.body).font(.system(size: 11)).foregroundStyle(Color.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 2)
                         Button { onDismissTip(tip.id) } label: {
-                            Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                            ManagerSymbol("xmark").font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(Color.secondary).padding(6)
                                 .background(Color.primary.opacity(0.07), in: Circle())
                         }.buttonStyle(.plain).help(L10n.tr("30 天内不再显示", "Dismiss for 30 days", "Скрыть на 30 дней"))
@@ -243,7 +261,7 @@ struct MenuContentView: View {
         switch tip.id {
         case "trash_large": return L10n.tr("清空废纸篓", "Empty Trash", "Очистить Корзину")
         case "caches_large": return L10n.tr("释放空间", "Free Up Space", "Освободить место")
-        default: return L10n.tr("打开 \(MCConstants.appName)", "Open \(MCConstants.appName)", "Открыть \(MCConstants.appName)")
+        default: return L10n.format("打开 \(MCConstants.appName)", "Open \(MCConstants.appName)", "Открыть \(MCConstants.appName)")
         }
     }
 
@@ -254,13 +272,13 @@ struct MenuContentView: View {
         return HStack(spacing: 10) {
             ZStack {
                 Circle().fill(tint.opacity(0.18)).frame(width: 30, height: 30)
-                Image(systemName: p.threatsFound > 0 ? "exclamationmark.shield.fill" : "checkmark.shield.fill")
+                ManagerSymbol(p.threatsFound > 0 ? "exclamationmark.shield.fill" : "checkmark.shield.fill")
                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(tint)
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(p.threatsFound > 0 ? L10n.tr("发现 \(p.threatsFound) 个威胁", "\(p.threatsFound) threat\(p.threatsFound == 1 ? "" : "s") found", "\(p.threatsFound) \(L10n.russianPlural(p.threatsFound, one: "угроза обнаружена", few: "угрозы обнаружены", many: "угроз обнаружено"))") : L10n.tr("已防护", "Protected", "Под защитой"))
+                Text(p.threatsFound > 0 ? L10n.format("发现 \(p.threatsFound) 个威胁", "\(p.threatsFound) threat\(p.threatsFound == 1 ? "" : "s") found", "\(p.threatsFound) \(L10n.russianPlural(p.threatsFound, one: "угроза обнаружена", few: "угрозы обнаружены", many: "угроз обнаружено"))") : L10n.tr("已防护", "Protected", "Под защитой"))
                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(MenuInk.title)
-                Text(L10n.tr(
+                Text(L10n.format(
                     "上次扫描：\(relativeTime(p.lastScanDate)) · \(p.localizedScanDepth)",
                     "Scanned \(relativeTime(p.lastScanDate)) · \(p.localizedScanDepth)",
                     "Проверено \(relativeTime(p.lastScanDate)) · \(p.localizedScanDepth)"
@@ -278,16 +296,17 @@ struct MenuContentView: View {
             sectionHeader(icon: "externaldrive.connected.to.line.below", title: L10n.tr("已连接", "Connected", "Подключено"), tint: MenuInk.accent)
             ForEach(d.externalVolumes) { v in
                 HStack(spacing: 7) {
-                    Image(systemName: "externaldrive.fill").font(.system(size: 11)).foregroundStyle(MenuInk.accent.opacity(0.8))
-                    Text(v.name).font(.system(size: 11)).foregroundStyle(MenuInk.title).lineLimit(1)
+                    ManagerSymbol("externaldrive.fill").font(.system(size: 11)).foregroundStyle(MenuInk.accent.opacity(0.8))
+                    Text(v.name).font(.system(size: 11)).foregroundStyle(MenuInk.title)
+                        .fixedSize(horizontal: false, vertical: true).help(v.name)
                     Spacer(minLength: 6)
-                    Text(L10n.tr("\(FileSizeFormatter.format(v.freeBytes)) 可用", "\(FileSizeFormatter.format(v.freeBytes)) free", "Свободно: \(FileSizeFormatter.format(v.freeBytes))")).font(.system(size: 10, design: AppLanguage.current.isRightToLeft ? .default : .monospaced)).foregroundStyle(Color.secondary)
+                    Text(L10n.format("\(FileSizeFormatter.format(v.freeBytes)) 可用", "\(FileSizeFormatter.format(v.freeBytes)) free", "Свободно: \(FileSizeFormatter.format(v.freeBytes))")).font(.system(size: 10, design: AppLanguage.current.isRightToLeft ? .default : .monospaced)).foregroundStyle(Color.secondary)
                 }
             }
             if d.externalDisplays > 0 {
                 HStack(spacing: 7) {
-                    Image(systemName: "display").font(.system(size: 11)).foregroundStyle(MenuInk.accent.opacity(0.8))
-                    Text(L10n.tr("\(d.externalDisplays) 台外接显示器", "\(d.externalDisplays) external display\(d.externalDisplays == 1 ? "" : "s")", "\(d.externalDisplays) \(L10n.russianPlural(d.externalDisplays, one: "внешний дисплей", few: "внешних дисплея", many: "внешних дисплеев"))")).font(.system(size: 11)).foregroundStyle(MenuInk.title)
+                    ManagerSymbol("display").font(.system(size: 11)).foregroundStyle(MenuInk.accent.opacity(0.8))
+                    Text(L10n.format("\(d.externalDisplays) 台外接显示器", "\(d.externalDisplays) external display\(d.externalDisplays == 1 ? "" : "s")", "\(d.externalDisplays) \(L10n.russianPlural(d.externalDisplays, one: "внешний дисплей", few: "внешних дисплея", many: "внешних дисплеев"))")).font(.system(size: 11)).foregroundStyle(MenuInk.title)
                     Spacer()
                 }
             }
@@ -299,7 +318,7 @@ struct MenuContentView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Button { MonitorActions.quit() } label: {
-                Image(systemName: "power").font(.system(size: 13, weight: .semibold))
+                ManagerSymbol("power").font(.system(size: 13, weight: .semibold))
                     .frame(width: 35, height: 35)
             }
             .buttonStyle(MenuActionStyle())
@@ -313,7 +332,7 @@ struct MenuContentView: View {
 
     private func sectionHeader(icon: String, title: String, tint: Color) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint)
+            ManagerSymbol(icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint)
             Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(MenuInk.title)
             Spacer()
         }
@@ -322,8 +341,8 @@ struct MenuContentView: View {
     private func relativeTime(_ date: Date) -> String {
         let i = Date().timeIntervalSince(date)
         if i < 60 { return L10n.tr("刚刚", "just now", "только что") }
-        if i < 3600 { return L10n.tr("\(Int(i/60)) 分钟前", "\(Int(i/60)) min ago", "\(Int(i/60)) \(L10n.russianPlural(Int(i/60), one: "минуту", few: "минуты", many: "минут")) назад") }
-        if i < 86400 { return L10n.tr("\(Int(i/3600)) 小时前", "\(Int(i/3600)) hr ago", "\(Int(i/3600)) \(L10n.russianPlural(Int(i/3600), one: "час", few: "часа", many: "часов")) назад") }
-        return L10n.tr("\(Int(i/86400)) 天前", "\(Int(i/86400)) day\(Int(i/86400) == 1 ? "" : "s") ago", "\(Int(i/86400)) \(L10n.russianPlural(Int(i/86400), one: "день", few: "дня", many: "дней")) назад")
+        if i < 3600 { return L10n.format("\(Int(i/60)) 分钟前", "\(Int(i/60)) min ago", "\(Int(i/60)) \(L10n.russianPlural(Int(i/60), one: "минуту", few: "минуты", many: "минут")) назад") }
+        if i < 86400 { return L10n.format("\(Int(i/3600)) 小时前", "\(Int(i/3600)) hr ago", "\(Int(i/3600)) \(L10n.russianPlural(Int(i/3600), one: "час", few: "часа", many: "часов")) назад") }
+        return L10n.format("\(Int(i/86400)) 天前", "\(Int(i/86400)) day\(Int(i/86400) == 1 ? "" : "s") ago", "\(Int(i/86400)) \(L10n.russianPlural(Int(i/86400), one: "день", few: "дня", many: "дней")) назад")
     }
 }

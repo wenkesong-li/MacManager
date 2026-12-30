@@ -22,7 +22,7 @@ struct MenuBarManagementView: View {
                 ToolHeader(item: .menuBar, subtitle: L10n.tr("整理图标，自定义 M 面板和快捷键", "Arrange icons, customize M and set shortcuts"))
                 ShortcutSettingsLink()
                 Button { showDock = true } label: {
-                    Label(L10n.tr("管理程序坞", "Manage Dock"), systemImage: "dock.rectangle")
+                    Label(L10n.tr("管理程序坞", "Manage Dock"), managerSymbol: "dock.rectangle")
                 }.buttonStyle(ToolActionStyle(.secondary))
             }
             ToolFilter(title: L10n.tr("菜单栏设置", "Menu bar settings"), selection: $section, options: [
@@ -31,7 +31,7 @@ struct MenuBarManagementView: View {
                       MenuVisibility.native ? "eye" : "rectangle.compress.vertical"),
                 .init(.metrics, L10n.tr("M 面板与指标", "M & metrics"), "waveform.path.ecg"),
                 .init(.hotkeys, L10n.tr("快捷键", "Shortcuts"), "command")
-            ])
+            ], allowsTwoRows: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             DirectionalScrollView {
                 VStack(spacing: 14) {
@@ -89,7 +89,7 @@ struct MenuBarManagementView: View {
                 HStack {
                     Label(L10n.tr("箭头位于竖线左侧。请按住 ⌘ 拖动竖线至箭头左边，调整后重试。",
                                   "Command-drag the divider to the left of the arrow before hiding icons."),
-                          systemImage: "exclamationmark.triangle.fill")
+                          managerSymbol: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                     Spacer()
                 }
@@ -101,17 +101,17 @@ struct MenuBarManagementView: View {
             if tools.enabled {
                 HStack(spacing: 9) {
                     Button { tools.peek() } label: {
-                        Label(L10n.tr("展开 10 秒", "Show for 10s"), systemImage: "timer")
+                        Label(L10n.tr("展开 10 秒", "Show for 10s"), managerSymbol: "timer")
                     }
                     .buttonStyle(ToolActionStyle(isPeeking ? .primary : .secondary, compact: true))
                     .help(L10n.tr("也可按住 ⌥ 点菜单栏箭头。", "Or Option-click the menu bar arrow."))
                     Button { tools.pin() } label: {
-                        Label(L10n.tr("保持展开", "Keep open"), systemImage: tools.iconMode == .pinned ? "pin.fill" : "pin")
+                        Label(L10n.tr("保持展开", "Keep open"), managerSymbol: tools.iconMode == .pinned ? "pin.fill" : "pin")
                     }
                     .buttonStyle(ToolActionStyle(tools.iconMode == .pinned ? .primary : .secondary, compact: true))
                     .help(L10n.tr("临时停用自动收起，方便拖移图标。", "Suspend automatic hiding while arranging icons."))
                     Button { tools.focus() } label: {
-                        Label(L10n.tr("专注收起", "Focus"), systemImage: tools.iconMode == .focus ? "moon.fill" : "moon")
+                        Label(L10n.tr("专注收起", "Focus"), managerSymbol: tools.iconMode == .focus ? "moon.fill" : "moon")
                     }
                     .buttonStyle(ToolActionStyle(tools.iconMode == .focus ? .primary : .secondary, compact: true))
                     .help(L10n.tr("收起并暂停悬停展开。", "Hide icons and suspend hover reveal."))
@@ -127,7 +127,7 @@ struct MenuBarManagementView: View {
                 if tools.revealOnHover {
                     Picker(L10n.tr("悬停时间", "Hover delay"), selection: $tools.hoverDelay) {
                         ForEach([150, 350, 600, 1_000], id: \.self) { wait in
-                            Text(L10n.tr("\(wait) 毫秒", "\(wait) ms")).tag(wait)
+                            Text(L10n.format("\(wait) 毫秒", "\(wait) ms")).tag(wait)
                         }
                     }.labelsHidden().frame(width: 100)
                 }
@@ -142,12 +142,12 @@ struct MenuBarManagementView: View {
                     })) {
                     Text(L10n.tr("从不", "Never")).tag(0)
                     Text(L10n.tr("指针移开后", "Pointer leaves")).tag(-1)
-                    ForEach([5, 10, 30, 60], id: \.self) { t in Text(L10n.tr("\(t) 秒", "\(t) seconds")).tag(t) }
+                    ForEach([5, 10, 30, 60], id: \.self) { t in Text(L10n.format("\(t) 秒", "\(t) seconds")).tag(t) }
                 }.fixedSize()
                 Spacer()
                 if tools.enabled {
                     Button { checkPositions() } label: {
-                        Label(L10n.tr("检查分隔线", "Check divider"), systemImage: "menubar.rectangle")
+                        Label(L10n.tr("检查分隔线", "Check divider"), managerSymbol: "menubar.rectangle")
                     }
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
                     .disabled(tools.collapsed)
@@ -187,7 +187,7 @@ struct MenuBarManagementView: View {
                     let seconds = max(0, Int(ceil(until.timeIntervalSince(context.date))))
                     Text(seconds == 0
                          ? L10n.tr("松开鼠标和 ⌘ 后收起。", "Release the mouse and ⌘ to hide icons.")
-                         : L10n.tr("\(seconds) 秒后收起", "Hiding in \(seconds)s")).monospacedDigit()
+                         : L10n.format("\(seconds) 秒后收起", "Hiding in \(seconds)s")).monospacedDigit()
                 }
             }
         }.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -235,10 +235,10 @@ struct MenuBarManagementView: View {
             if let error = launcher.lastError { Text(error.localizedDescription).foregroundStyle(.red) }
             Button { editingQuickTools = true } label: {
                 HStack {
-                    Label(L10n.tr("编辑快捷功能", "Edit quick tools"), systemImage: "square.grid.2x2")
+                    Label(L10n.tr("编辑快捷功能", "Edit quick tools"), managerSymbol: "square.grid.2x2")
                     Spacer(minLength: 5)
                     Text("\(MenuQuickTools.items(shortcutsValue).count)").monospacedDigit()
-                    Image(systemName: "chevron.forward").font(.caption).accessibilityHidden(true)
+                    ManagerSymbol("chevron.forward").font(.caption).accessibilityHidden(true)
                 }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
         }
@@ -269,7 +269,7 @@ struct MenuBarManagementView: View {
 
     private func title(_ symbol: String, _ label: String) -> some View {
         HStack(spacing: 9) {
-            Image(systemName: symbol).foregroundStyle(Color.managerAccent).frame(width: 19)
+            ManagerSymbol(symbol).foregroundStyle(Color.managerAccent).frame(width: 19)
             Text(label).font(.system(size: 15, weight: .semibold))
         }
     }

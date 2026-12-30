@@ -65,7 +65,7 @@ struct SystemJunkView: View {
 
     private var permissionWarning: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(L10n.tr("扫描未完成：部分文件夹无法读取", "Scan incomplete: some folders could not be read", "Сканирование неполное: некоторые папки недоступны"), systemImage: "exclamationmark.triangle")
+            Label(L10n.tr("扫描未完成：部分文件夹无法读取", "Scan incomplete: some folders could not be read", "Сканирование неполное: некоторые папки недоступны"), managerSymbol: "exclamationmark.triangle")
                 .font(.headline)
             Text(L10n.tr("受保护的文件夹（包括剪贴板归档）需要完全磁盘访问权限。请为此 Mac Manager 副本授权，重新启动应用并再次扫描。", "Protected folders, including clipboard archives, require Full Disk Access. Grant it to this copy of Mac Manager, restart the app, and scan again.", "Для защищённых папок, включая архивы буфера обмена, нужен полный доступ к диску. Предоставьте его этой копии Mac Manager, перезапустите приложение и повторите сканирование."))
                 .font(.caption)
@@ -98,7 +98,7 @@ struct SystemJunkView: View {
             ScanProgressRing(
                 progress: progress,
                 phase: viewModel.scanPhase,
-                detail: L10n.tr("发现 \(viewModel.filesFound) 个文件", "\(viewModel.filesFound) files found", "\(viewModel.filesFound) \(L10n.russianPlural(viewModel.filesFound, one: "файл найден", few: "файла найдено", many: "файлов найдено"))"),
+                detail: L10n.format("发现 \(viewModel.filesFound) 个文件", "\(viewModel.filesFound) files found", "\(viewModel.filesFound) \(L10n.russianPlural(viewModel.filesFound, one: "файл найден", few: "файла найдено", many: "файлов найдено"))"),
                 theme: .cleanup
             )
             Button(L10n.tr("取消扫描", "Cancel scan")) { viewModel.cancelScan() }
@@ -168,7 +168,7 @@ struct SystemJunkView: View {
     private var emptyView: some View {
         VStack(spacing: 20) {
             Spacer()
-            Image(systemName: "checkmark.seal.fill")
+            ManagerSymbol("checkmark.seal.fill")
                 .font(.system(size: 52))
                 .foregroundStyle(.green)
                 .frame(width: 92, height: 92)
@@ -198,7 +198,7 @@ struct SystemJunkView: View {
             )
 
             if let progress {
-                Text(L10n.tr("已处理 \(progress.processedItems.formatted()) / \(progress.totalItems.formatted()) 项", "\(progress.processedItems.formatted()) of \(progress.totalItems.formatted()) items", "Обработано \(progress.processedItems.formatted()) из \(progress.totalItems.formatted()) \(L10n.russianPlural(progress.totalItems, one: "объекта", few: "объектов", many: "объектов"))"))
+                Text(L10n.format("已处理 \(progress.processedItems.formatted()) / \(progress.totalItems.formatted()) 项", "\(progress.processedItems.formatted()) of \(progress.totalItems.formatted()) items", "Обработано \(progress.processedItems.formatted()) из \(progress.totalItems.formatted()) \(L10n.russianPlural(progress.totalItems, one: "объекта", few: "объектов", many: "объектов"))"))
                     .font(.system(size: 12, design: .monospacedUnlessRightToLeft))
                     .foregroundStyle(.primary.opacity(0.65))
             }
@@ -245,7 +245,7 @@ struct SystemJunkView: View {
                 }
                 let shownTotal = summary.topErrorGroups.reduce(0) { $0 + $1.count }
                 if summary.errorCount > shownTotal {
-                    Text(L10n.tr("…以及另外 \((summary.errorCount - shownTotal).formatted()) 项", "…and \((summary.errorCount - shownTotal).formatted()) more", "…и ещё \((summary.errorCount - shownTotal).formatted()) \(L10n.russianPlural(summary.errorCount - shownTotal, one: "ошибка", few: "ошибки", many: "ошибок"))"))
+                    Text(L10n.format("…以及另外 \((summary.errorCount - shownTotal).formatted()) 项", "…and \((summary.errorCount - shownTotal).formatted()) more", "…и ещё \((summary.errorCount - shownTotal).formatted()) \(L10n.russianPlural(summary.errorCount - shownTotal, one: "ошибка", few: "ошибки", many: "ошибок"))"))
                         .font(.system(size: 11))
                         .foregroundStyle(.primary.opacity(0.5))
                         .padding(.top, 2)
@@ -269,7 +269,7 @@ struct SystemJunkView: View {
             return L10n.tr("正在开始清理...", "Starting cleanup...", "Подготовка к очистке...")
         }
         let pct = Int((progress.fraction * 100).rounded())
-        return L10n.tr("正在清理… \(pct)%", "Cleaning… \(pct)%", "Очистка… \(pct)%")
+        return L10n.format("正在清理… \(pct)%", "Cleaning… \(pct)%", "Очистка… \(pct)%")
     }
 
     /// Scrolls when taller than the window (support card on a small window)
@@ -289,7 +289,7 @@ struct SystemJunkView: View {
             // checked when Clean was clicked. Saying "0 bytes" looked broken;
             // saying "Nothing was selected" tells the user what to do next.
             if summary.wasCancelled {
-                Image(systemName: "pause.circle.fill")
+                ManagerSymbol("pause.circle.fill")
                     .font(.system(size: 52))
                     .foregroundStyle(.orange)
                 Text(L10n.tr("清理已停止", "Cleanup stopped", "Очистка остановлена"))
@@ -297,7 +297,7 @@ struct SystemJunkView: View {
                 SizeDisplay(size: summary.freedBytes, label: L10n.tr("已处理", "processed", "обработано"))
                 cleanErrorDetail(for: summary)
             } else if summary.selectedCount == 0 {
-                Image(systemName: "checklist.unchecked")
+                ManagerSymbol("checklist.unchecked")
                     .font(.system(size: 52))
                     .foregroundStyle(.primary.opacity(0.85))
                 Text(L10n.tr("未选择任何项目", "Nothing was selected", "Ничего не выбрано"))
@@ -309,23 +309,23 @@ struct SystemJunkView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
             } else if summary.removedCount == 0 {
-                Image(systemName: "exclamationmark.triangle.fill")
+                ManagerSymbol("exclamationmark.triangle.fill")
                     .font(.system(size: 52))
                     .foregroundStyle(.orange.opacity(0.85))
-                Text(L10n.tr("\(summary.selectedCount) 项无法清理", "\(summary.selectedCount) item\(summary.selectedCount == 1 ? "" : "s") couldn't be cleaned", "Не удалось очистить \(summary.selectedCount) \(L10n.russianPlural(summary.selectedCount, one: "объект", few: "объекта", many: "объектов"))"))
+                Text(L10n.format("\(summary.selectedCount) 项无法清理", "\(summary.selectedCount) item\(summary.selectedCount == 1 ? "" : "s") couldn't be cleaned", "Не удалось очистить \(summary.selectedCount) \(L10n.russianPlural(summary.selectedCount, one: "объект", few: "объекта", many: "объектов"))"))
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.primary)
                 cleanErrorDetail(for: summary)
             } else {
-                Image(systemName: "checkmark.circle.fill")
+                ManagerSymbol("checkmark.circle.fill")
                     .font(.system(size: 52))
                     .foregroundStyle(.primary)
                 SizeDisplay(size: summary.freedBytes, label: L10n.tr("已清理", "cleaned up", "освобождено"))
                     .foregroundStyle(.primary)
                 if summary.removedCount < summary.selectedCount {
                     // Partial success — tell them what got skipped.
-                    Text(L10n.tr("已移除 \(summary.removedCount) / \(summary.selectedCount) 项", "\(summary.removedCount) of \(summary.selectedCount) items removed", "Удалено \(summary.removedCount) из \(summary.selectedCount) \(L10n.russianPlural(summary.selectedCount, one: "объекта", few: "объектов", many: "объектов"))") +
-                         (summary.errorCount > 0 ? L10n.tr(" — \(summary.errorCount) 个错误", " — \(summary.errorCount) error\(summary.errorCount == 1 ? "" : "s")", " — \(summary.errorCount) \(L10n.russianPlural(summary.errorCount, one: "ошибка", few: "ошибки", many: "ошибок"))") : ""))
+                    Text(L10n.format("已移除 \(summary.removedCount) / \(summary.selectedCount) 项", "\(summary.removedCount) of \(summary.selectedCount) items removed", "Удалено \(summary.removedCount) из \(summary.selectedCount) \(L10n.russianPlural(summary.selectedCount, one: "объекта", few: "объектов", many: "объектов"))") +
+                         (summary.errorCount > 0 ? L10n.format(" — \(summary.errorCount) 个错误", " — \(summary.errorCount) error\(summary.errorCount == 1 ? "" : "s")", " — \(summary.errorCount) \(L10n.russianPlural(summary.errorCount, one: "ошибка", few: "ошибки", many: "ошибок"))") : ""))
                         .font(.system(size: 12))
                         .foregroundStyle(.primary.opacity(0.65))
                     Text(L10n.tr(
@@ -349,7 +349,7 @@ struct SystemJunkView: View {
                     Button {
                         showActivityLog = true
                     } label: {
-                        Label(L10n.tr("查看日志", "View Log", "Журнал"), systemImage: "doc.text.magnifyingglass")
+                        Label(L10n.tr("查看日志", "View Log", "Журнал"), managerSymbol: "doc.text.magnifyingglass")
                     }
                     .buttonStyle(ToolActionStyle(.secondary))
                     .help(L10n.tr("打开活动日志，查看每个错误并复制详情用于反馈问题", "Open the activity log to see every error and copy details for a bug report", "Откройте журнал действий, чтобы просмотреть каждую ошибку и скопировать сведения для отчёта о проблеме"))

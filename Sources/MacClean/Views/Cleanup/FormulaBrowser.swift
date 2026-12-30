@@ -28,7 +28,7 @@ struct FormulaBrowser: View {
             } else if let error = center.error { Text(error).foregroundStyle(.orange) }
             let results = matches
             if results.isEmpty && !center.scanning {
-                ContentUnavailableView.search(text: query)
+                ToolEmptyState.search(text: query)
             }
             DirectionalScrollView {
                 LazyVStack(spacing: 5) {
@@ -36,7 +36,7 @@ struct FormulaBrowser: View {
                         let installed = center.installed.contains(name)
                         Button { choice = name } label: {
                             HStack {
-                                Image(systemName: installed ? "checkmark.circle.fill" : "shippingbox")
+                                ManagerSymbol(installed ? "checkmark.circle.fill" : "shippingbox")
                                 Text(name).font(.body.monospaced())
                                 Spacer()
                                 Text(installed ? L10n.tr("已安装", "Installed") : L10n.tr("查看安装", "Review"))
@@ -62,7 +62,7 @@ struct FormulaBrowser: View {
                     }.buttonStyle(ToolActionStyle(.primary)).disabled(center.busy || center.scanning)
                 }
             } else {
-                Text(L10n.tr("匹配 \(results.count) 个配方。安装会同时下载所需依赖。",
+                Text(L10n.format("匹配 \(results.count) 个配方。安装会同时下载所需依赖。",
                             "\(results.count) formulae. Installation includes required dependencies."))
                     .foregroundStyle(.secondary)
             }

@@ -88,12 +88,12 @@ struct ImageAssociations: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 9) {
-                Image(systemName: "photo.on.rectangle").foregroundStyle(.tint)
+                ManagerSymbol("photo.on.rectangle").foregroundStyle(.tint)
                 Text(L10n.tr("默认看图应用", "Default image viewer"))
                     .font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button(action: refresh) {
-                    Label(L10n.tr("刷新", "Refresh"), systemImage: "arrow.clockwise")
+                    Label(L10n.tr("刷新", "Refresh"), managerSymbol: "arrow.clockwise")
                 }.disabled(progress != nil)
                 Button(L10n.tr("完成", "Done")) { dismiss() }
                     .keyboardShortcut(.cancelAction).disabled(progress != nil)
@@ -145,7 +145,7 @@ struct ImageAssociations: View {
                          "Launch the installed copy at /Applications/Mac Manager.app to change defaults."))
                 .foregroundStyle(.orange)
         } else if let progress {
-            Text(L10n.tr("正在处理 \(progress.format.title)，如有系统提示，请在弹窗中确认。",
+            Text(L10n.format("正在处理 \(progress.format.title)，如有系统提示，请在弹窗中确认。",
                          "Updating \(progress.format.title). Confirm any prompts from macOS."))
         } else {
             Text(note ?? (allAssigned
@@ -174,9 +174,9 @@ struct ImageAssociations: View {
                 if progress?.format.id == format.id {
                     ProgressView().controlSize(.small)
                 } else if ours && saved == nil {
-                    Label(L10n.tr("已设为默认", "Default"), systemImage: "checkmark").foregroundStyle(.secondary)
+                    Label(L10n.tr("已设为默认", "Default"), managerSymbol: "checkmark").foregroundStyle(.secondary)
                 } else if ours, let saved {
-                    Button(L10n.tr("恢复为 \(saved.name)", "Restore \(saved.name)")) {
+                    Button(L10n.format("恢复为 \(saved.name)", "Restore \(saved.name)")) {
                         start([format], restore: true)
                     }
                     .lineLimit(1).frame(maxWidth: 184, alignment: .trailing)
@@ -247,7 +247,7 @@ struct ImageAssociations: View {
             }
             let failed = failures.count
             let skipped = formats.count - verified - failed
-            note = L10n.tr("已核实 \(verified) 项，失败 \(failed) 项，跳过 \(skipped) 项。",
+            note = L10n.format("已核实 \(verified) 项，失败 \(failed) 项，跳过 \(skipped) 项。",
                            "Verified \(verified), failed \(failed), skipped \(skipped).")
             progress = nil
         }

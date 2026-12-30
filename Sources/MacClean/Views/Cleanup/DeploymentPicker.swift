@@ -74,7 +74,7 @@ struct DeploymentPicker: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: "shippingbox").font(.title2).foregroundStyle(Color.managerAccent)
+            ManagerSymbol("shippingbox").font(.title2).foregroundStyle(Color.managerAccent)
             Text(L10n.tr("部署软件", "Deploy software")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Spacer()
             if !showingLog && !center.busy {
@@ -84,12 +84,12 @@ struct DeploymentPicker: View {
                 }
                 if center.scanning { ProgressView().controlSize(.small) }
                 Button { center.refresh() } label: {
-                    Label(L10n.tr("刷新渠道", "Refresh channels"), systemImage: "arrow.clockwise")
+                    Label(L10n.tr("刷新渠道", "Refresh channels"), managerSymbol: "arrow.clockwise")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(center.scanning)
                 .accessibilityIdentifier("deployment.refresh")
             }
-            Button { dismiss() } label: { Image(systemName: "xmark") }
+            Button { dismiss() } label: { ManagerSymbol("xmark") }
                 .buttonStyle(ToolIconStyle())
                 .accessibilityLabel(L10n.tr("关闭", "Close")).help(L10n.tr("关闭", "Close"))
                 .accessibilityIdentifier("deployment.close")
@@ -102,7 +102,7 @@ struct DeploymentPicker: View {
             toolList
             Divider()
             Button { browsingFormulas = true } label: {
-                Label(L10n.tr("其他软件", "More software"), systemImage: "plus.magnifyingglass")
+                Label(L10n.tr("其他软件", "More software"), managerSymbol: "plus.magnifyingglass")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -130,7 +130,7 @@ struct DeploymentPicker: View {
                                 HStack {
                                     Text(tool.title).fontWeight(selected ? .semibold : .medium)
                                     Spacer(minLength: 3)
-                                    if selected { Image(systemName: "chevron.right").font(.caption.bold()) }
+                                    if selected { ManagerSymbol("chevron.right").font(.caption.bold()) }
                                 }
                                 .padding(.horizontal, 9).frame(height: 28)
                                 .foregroundStyle(selected ? Color.managerAccent : .primary)
@@ -163,7 +163,7 @@ struct DeploymentPicker: View {
                 ReleasedVersionsButton(tool: spec.tool, selection: $releaseTool)
                 Spacer()
                 if spec.tool.images.isEmpty {
-                    Label("Homebrew", systemImage: "shippingbox").foregroundStyle(Color.managerMuted)
+                    Label("Homebrew", managerSymbol: "shippingbox").foregroundStyle(Color.managerMuted)
                 } else {
                     ToolFilter(title: L10n.tr("部署方式", "Deployment method"), selection: Binding(
                         get: { spec.method }, set: { method in
@@ -183,7 +183,7 @@ struct DeploymentPicker: View {
                     if docker { dockerFields } else { brewFields }
                     if docker || !spec.formula.isEmpty {
                         VStack(alignment: .leading, spacing: 5) {
-                            Label(L10n.tr("命令预览", "Command preview"), systemImage: "terminal")
+                            Label(L10n.tr("命令预览", "Command preview"), managerSymbol: "terminal")
                                 .font(.caption.weight(.semibold)).foregroundStyle(Color.managerMuted)
                             Text(verbatim: command)
                                 .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
@@ -202,7 +202,7 @@ struct DeploymentPicker: View {
 
     private var missingChannel: some View {
         HStack {
-            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+            ManagerSymbol("exclamationmark.triangle").foregroundStyle(.orange)
             Text(docker ? L10n.tr("Docker 不可用，请安装或启动后刷新。", "Install or start Docker, then refresh.")
                         : L10n.tr("未找到 Homebrew，请安装后刷新。", "Install Homebrew, then refresh."))
             Spacer(minLength: 2)
@@ -261,7 +261,7 @@ struct DeploymentPicker: View {
             }
             if spec.tool.requiresPassword {
                 Label(L10n.tr("密码会传入容器环境，Docker 管理员可以读取。", "Docker administrators can read the password in the container environment."),
-                      systemImage: "lock.shield").font(.caption).foregroundStyle(Color.managerMuted)
+                      managerSymbol: "lock.shield").font(.caption).foregroundStyle(Color.managerMuted)
             }
         }.textFieldStyle(.roundedBorder)
     }
@@ -285,7 +285,7 @@ struct DeploymentPicker: View {
             Spacer(minLength: 0)
             Button { confirming = true } label: {
                 Label(docker ? L10n.tr("部署容器", "Deploy container") : L10n.tr("安装软件", "Install package"),
-                      systemImage: docker ? "shippingbox" : "arrow.down.circle")
+                      managerSymbol: docker ? "shippingbox" : "arrow.down.circle")
             }
             .buttonStyle(ToolActionStyle(.primary)).fixedSize()
             .disabled(!available || center.scanning || center.busy || issue != nil)
@@ -316,7 +316,7 @@ struct DeploymentPicker: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(verbatim: center.output).font(.system(.callout, design: .monospaced))
                         if let error = center.error {
-                            Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                            Label(error, managerSymbol: "exclamationmark.triangle").foregroundStyle(.orange)
                         }
                         Color.clear.frame(height: 1).id("end")
                     }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(14)

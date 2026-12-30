@@ -8,7 +8,7 @@ struct ToolchainProfile: Sendable {
     struct Problem: LocalizedError {
         let reason: String
         var errorDescription: String? { reason }
-        init(_ zh: String, _ en: String) { reason = L10n.tr(zh, en) }
+        init(_ text: String) { reason = text }
     }
 
     static var location: URL {
@@ -29,9 +29,9 @@ struct ToolchainProfile: Sendable {
 
     private static let begin = "# >>> Mac Manager toolchains v1 >>>"
     private static let end = "# <<< Mac Manager toolchains v1 <<<"
-    private static let unsafe = Problem("配置文件有链接、权限异常或格式不受支持，未写入。", "Unsupported, linked or untrusted profile. Nothing was written.")
-    private static let edited = Problem("受管段落已被手动修改或重复，请先检查配置文件。", "The managed block was edited or duplicated. Inspect the profile first.")
-    private static let changed = Problem("配置文件已变化，请重新扫描后再确认。", "The profile changed. Refresh before applying.")
+    private static var unsafe: Problem { Problem(L10n.tr("配置文件有链接、权限异常或格式不受支持，未写入。", "Unsupported, linked or untrusted profile. Nothing was written.")) }
+    private static var edited: Problem { Problem(L10n.tr("受管段落已被手动修改或重复，请先检查配置文件。", "The managed block was edited or duplicated. Inspect the profile first.")) }
+    private static var changed: Problem { Problem(L10n.tr("配置文件已变化，请重新扫描后再确认。", "The profile changed. Refresh before applying.")) }
     let file: URL
     private let bytes: Data?
     private let original: String

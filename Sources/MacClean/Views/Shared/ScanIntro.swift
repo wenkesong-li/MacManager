@@ -84,7 +84,7 @@ struct ScanIntro: View {
                     .toolSurface()
 
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: target == .trashBins ? "exclamationmark.triangle" : "checkmark.shield")
+                        ManagerSymbol(target == .trashBins ? "exclamationmark.triangle" : "checkmark.shield")
                             .foregroundStyle(target == .trashBins ? Color.orange : Color.managerAccent)
                             .accessibilityHidden(true)
                         Text(guidance).foregroundStyle(Color.managerMuted)
@@ -113,7 +113,7 @@ struct ScanIntro: View {
             ForEach(lines, id: \.symbol) { line in
                 if line.symbol != lines.first?.symbol { Divider().padding(.leading, 42) }
                 HStack(spacing: 12) {
-                    Image(systemName: line.symbol)
+                    ManagerSymbol(line.symbol)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(target.toolTint)
                         .frame(width: 30, height: 30)
@@ -159,11 +159,11 @@ struct ScanIntro: View {
                           action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: symbol).frame(width: 17).foregroundStyle(Color.managerAccent)
+                ManagerSymbol(symbol).frame(width: 17).foregroundStyle(Color.managerAccent)
                 Text(label).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if let count { Text(count.formatted()).monospacedDigit().foregroundStyle(Color.managerMuted) }
-                Image(systemName: external ? "arrow.up.right" : "chevron.forward")
+                ManagerSymbol(external ? "arrow.up.right" : "chevron.forward")
                     .font(.caption.weight(.semibold)).foregroundStyle(Color.managerMuted)
             }
             .font(.system(size: 13, weight: .medium))
@@ -203,12 +203,12 @@ struct ScanIntro: View {
             }
             HStack {
                 Button { showingExclusions = false; state.selectedSidebarItem = .settings } label: {
-                    Label(L10n.tr("前往设置", "Open settings", "Настройки"), systemImage: "gearshape")
+                    Label(L10n.tr("前往设置", "Open settings", "Настройки"), managerSymbol: "gearshape")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 Spacer()
                 Button { addingExclusion = true } label: {
-                    Label(L10n.tr("添加文件夹…", "Add folder…", "Добавить папку…"), systemImage: "folder.badge.plus")
+                    Label(L10n.tr("添加文件夹…", "Add folder…", "Добавить папку…"), managerSymbol: "folder.badge.plus")
                 }
                 .buttonStyle(ToolActionStyle(.primary, compact: true))
                 .fileImporter(isPresented: $addingExclusion, allowedContentTypes: [.folder]) { result in
@@ -302,6 +302,7 @@ struct ScanArtwork: View {
     private var disk: some View {
         let shades = design.spectrum
         let ink = design.fill
+        let glyph = ManagerGlyph.image(for: item)
         return Canvas { context, size in
             let scale = min(size.width / 208, size.height / 172)
             context.translateBy(x: size.width / 2, y: size.height / 2)
@@ -341,7 +342,7 @@ struct ScanArtwork: View {
                                  with: .color(.white.opacity(0.9)))
                 }
             }
-            var mark = context.resolve(Image(systemName: item.toolSymbol))
+            var mark = context.resolve(glyph)
             mark.shading = .color(.white)
             let ratio = mark.size.width / max(1, mark.size.height)
             let height = min(39, 55 / max(0.2, ratio))

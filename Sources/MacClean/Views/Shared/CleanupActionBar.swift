@@ -38,8 +38,8 @@ struct CleanupActionBar: View {
                 }
                 .fixedSize(horizontal: true, vertical: true)
             } else {
-                Label(L10n.tr("已选 \(selectedCount) 项", "\(selectedCount) selected", "Выбрано объектов: \(selectedCount)"),
-                      systemImage: "doc.on.doc")
+                Label(L10n.format("已选 \(selectedCount) 项", "\(selectedCount) selected", "Выбрано объектов: \(selectedCount)"),
+                      managerSymbol: "doc.on.doc")
             }
             Rectangle().fill(Color.managerMuted.opacity(0.3)).frame(width: 1, height: 20)
             Text(FileSizeFormatter.format(selectedSize))
@@ -54,7 +54,7 @@ struct CleanupActionBar: View {
         let label = actionLabel ?? (permanent ? L10n.tr("永久删除…", "Delete permanently…") :
                                     L10n.tr("清理所选", "Clean selected", "Очистить выбранное"))
         return Button(action: action) {
-            Label(label, systemImage: permanent ? "trash.slash" : actionLabel == nil ? "trash" : "square.stack.3d.up")
+            Label(label, managerSymbol: permanent ? "trash.slash" : actionLabel == nil ? "trash" : "square.stack.3d.up")
                 .padding(.horizontal, 4).frame(minHeight: 25)
         }
         .buttonStyle(ToolActionStyle(permanent ? .destructive : .primary, compact: true))

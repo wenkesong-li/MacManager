@@ -29,7 +29,13 @@ struct UninstallerView: View {
         case thirdParty = "第三方"
         case apple = "Apple"
 
-        var label: String { L10n.tr(rawValue) }
+        var label: String {
+            switch self {
+            case .all: L10n.tr("全部", "All")
+            case .thirdParty: L10n.tr("第三方", "Third-party")
+            case .apple: "Apple"
+            }
+        }
     }
 
     private var busy: Bool { isUninstalling || isResetting }
@@ -72,7 +78,7 @@ struct UninstallerView: View {
         } else {
             VStack(spacing: 10) {
                 Spacer()
-                Image(systemName: "square.grid.2x2")
+                ManagerSymbol("square.grid.2x2")
                     .font(.system(size: 28, weight: .medium))
                     .foregroundStyle(Color.managerAccent)
                 let bytes = filteredApps.reduce(UInt64(0)) { Self.combinedSize($0, $1.size) }
@@ -98,7 +104,7 @@ struct UninstallerView: View {
                 ToolHeader(item: .uninstaller, subtitle: L10n.tr("彻底移除应用及其残留文件", "Completely remove apps and their leftover files", "Полностью удаляйте приложения и оставшиеся после них файлы"))
                 Spacer()
                 Button(action: refreshApps) {
-                    Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
+                    Label(L10n.tr("刷新", "Refresh", "Обновить"), managerSymbol: "arrow.clockwise")
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(!canRefresh)
@@ -189,7 +195,7 @@ struct UninstallerView: View {
         // Attached to the top-level body (not the conditionally-rendered
         // detail pane) so the confirmation can't be torn down mid-present
         // when selectedApp changes. `appPendingUninstall` is the anchor.
-        .alert(L10n.tr("将 \(appPendingUninstall?.name ?? "此应用") 移到废纸篓？", "Move \(appPendingUninstall?.name ?? "this app") to the Trash?", "Переместить \(appPendingUninstall?.name ?? "это приложение") в Корзину?"),
+        .alert(L10n.format("将 \(appPendingUninstall?.name ?? "此应用") 移到废纸篓？", "Move \(appPendingUninstall?.name ?? "this app") to the Trash?", "Переместить \(appPendingUninstall?.name ?? "это приложение") в Корзину?"),
                isPresented: Binding(get: { appPendingUninstall != nil },
                                     set: { if !$0 { appPendingUninstall = nil } }),
                presenting: appPendingUninstall) { app in
@@ -200,7 +206,7 @@ struct UninstallerView: View {
         } message: { app in
             let files = associatedFiles.filter { selectedFiles.contains($0.url) }
             let bytes = files.reduce(app.size) { Self.combinedSize($0, $1.size) }
-            Text(L10n.tr(
+            Text(L10n.format(
                 "将把 \(app.name) 和已勾选的 \(files.count) 个关联文件移到废纸篓，共 \(FileSizeFormatter.format(bytes))。未勾选的文件会保留。",
                 "\(app.name) and \(files.count) selected files (\(FileSizeFormatter.format(bytes))) will move to Trash. Unchecked files will stay where they are.",
                 "Приложение \(app.name) и выбранные файлы (\(files.count), \(FileSizeFormatter.format(bytes))) будут перемещены в Корзину. Остальные файлы сохранятся."
@@ -214,7 +220,7 @@ struct UninstallerView: View {
             Text(uninstallError ?? "")
         }
         .alert(
-            L10n.tr(
+            L10n.format(
                 "将 \(appPendingReset?.name ?? "此应用") 恢复为默认设置？",
                 "Reset \(appPendingReset?.name ?? "this app") to defaults?",
                 "Сбросить \(appPendingReset?.name ?? "это приложение") к настройкам по умолчанию?"
@@ -231,7 +237,7 @@ struct UninstallerView: View {
             let plan = AppReset.plan(app: app, associatedFiles: associatedFiles, selectedFiles: selectedFiles)
             let count = plan?.items.count ?? 0
             let bytes = plan?.items.reduce(0 as UInt64) { Self.combinedSize($0, $1.size) } ?? 0
-            Text(L10n.tr(
+            Text(L10n.format(
                 "将把 \(app.name) 的缓存、偏好设置和保存的状态（\(count) 项，\(FileSizeFormatter.format(bytes))）移到废纸篓。应用本身会保留。若应用正在运行，请先退出，否则它可能会重新写入这些文件。",
                 "Caches, preferences, and saved state for \(app.name) (\(count) items, \(FileSizeFormatter.format(bytes))) will be moved to the Trash. The app stays installed. Quit the app first if it is running, or it may rewrite these files.",
                 "Кэш, настройки и сохранённое состояние \(app.name) (\(count) \(L10n.russianPlural(count, one: "объект", few: "объекта", many: "объектов")), \(FileSizeFormatter.format(bytes))) будут перемещены в Корзину. Само приложение останется. Если оно запущено, сначала закройте его — иначе файлы могут быть записаны заново."
@@ -306,7 +312,7 @@ struct UninstallerView: View {
                         }
 
                         Spacer(minLength: 0)
-                        Image(systemName: safetyGuard.isProtectedApp(app.bundleIdentifier) ? "lock" : "chevron.forward")
+                        ManagerSymbol(safetyGuard.isProtectedApp(app.bundleIdentifier) ? "lock" : "chevron.forward")
                             .font(.caption)
                             .foregroundStyle(selectedApp?.id == app.id ? Color.managerAccent : Color.managerMuted)
                     }
@@ -339,7 +345,7 @@ struct UninstallerView: View {
                         returnToRow = app.id
                         clearSelection()
                     } label: {
-                        Label(L10n.tr("返回应用列表", "Back to apps"), systemImage: "chevron.backward")
+                        Label(L10n.tr("返回应用列表", "Back to apps"), managerSymbol: "chevron.backward")
                             .labelStyle(.iconOnly)
                     }
                     .buttonStyle(ToolIconStyle())
@@ -362,7 +368,7 @@ struct UninstallerView: View {
                 Spacer()
                 Text(FileSizeFormatter.format(app.size)).monospacedDigit().font(.headline).fixedSize()
                 Button { NSWorkspace.shared.activateFileViewerSelecting([app.path]) } label: {
-                    Image(systemName: "folder")
+                    ManagerSymbol("folder")
                 }
                 .buttonStyle(ToolIconStyle(compact: true))
                 .help(L10n.tr("在访达中显示", "Reveal in Finder") + " · " + app.path.path)
@@ -406,7 +412,7 @@ struct UninstallerView: View {
                         }
                     )) {
                         HStack(spacing: 8) {
-                            Image(systemName: file.isDirectory ? "folder" : "doc")
+                            ManagerSymbol(file.isDirectory ? "folder" : "doc")
                                 .foregroundStyle(Color.managerMuted)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(file.name).font(.callout).lineLimit(1).truncationMode(.middle)
@@ -469,9 +475,9 @@ struct UninstallerView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 if protected {
-                    Label(L10n.tr("系统保护的应用无法卸载。", "Protected system apps cannot be uninstalled."), systemImage: "lock")
+                    Label(L10n.tr("系统保护的应用无法卸载。", "Protected system apps cannot be uninstalled."), managerSymbol: "lock")
                 } else if !isLoadingFiles && !canReset {
-                    Label(L10n.tr("未选中可重置的缓存、偏好设置或应用状态。", "No resettable caches, preferences or app state selected."), systemImage: "info.circle")
+                    Label(L10n.tr("未选中可重置的缓存、偏好设置或应用状态。", "No resettable caches, preferences or app state selected."), managerSymbol: "info.circle")
                 }
             }
             .font(.caption)
@@ -482,7 +488,7 @@ struct UninstallerView: View {
     @ViewBuilder
     private func actionButtons(_ app: AppInfo, protected: Bool, canReset: Bool) -> some View {
         Button { appPendingReset = app } label: {
-            Label(L10n.tr("恢复默认", "Reset to Defaults", "Сбросить настройки"), systemImage: "arrow.counterclockwise")
+            Label(L10n.tr("恢复默认", "Reset to Defaults", "Сбросить настройки"), managerSymbol: "arrow.counterclockwise")
         }
         .buttonStyle(ToolActionStyle(.secondary))
         .disabled(isLoadingFiles || !canReset)
@@ -493,7 +499,7 @@ struct UninstallerView: View {
         ))
         if !protected {
             Button { appPendingUninstall = app } label: {
-                Label(L10n.tr("卸载", "Uninstall", "Удалить"), systemImage: "trash")
+                Label(L10n.tr("卸载", "Uninstall", "Удалить"), managerSymbol: "trash")
             }
             .buttonStyle(ToolActionStyle(.destructive))
             .disabled(isLoadingFiles)
@@ -516,7 +522,7 @@ struct UninstallerView: View {
                 engine: appState.cleaningEngine
             )
             if !result.errors.isEmpty {
-                resetError = L10n.tr(
+                resetError = L10n.format(
                     "恢复 \(app.name) 的默认设置时部分项目失败（\(result.errors.count) 个）。请确认应用已退出后重试。",
                     "Some items couldn't be reset for \(app.name) (\(result.errors.count)). Quit the app if it is running and try again.",
                     "Не удалось сбросить часть данных \(app.name) (\(result.errors.count)). Закройте приложение, если оно запущено, и повторите попытку."
@@ -611,7 +617,7 @@ struct UninstallerView: View {
             selectedFiles: selectedFiles,
             safetyGuard: safetyGuard
         ) else {
-            uninstallError = L10n.tr(
+            uninstallError = L10n.format(
                 "\(app.name) 是受保护的系统应用，无法移除。",
                 "\(app.name) is a protected system app and can't be removed.")
             return
@@ -627,7 +633,7 @@ struct UninstallerView: View {
             // Surface failures instead of silently swallowing them: if the
             // bundle or a leftover couldn't be removed, tell the user.
             if !result.errors.isEmpty {
-                uninstallError = L10n.tr(
+                uninstallError = L10n.format(
                     "移除 \(app.name) 时部分项目失败（\(result.errors.count) 个）。请查看该应用是否仍在，如仍在可重试。",
                     "Some items couldn't be removed while uninstalling \(app.name) (\(result.errors.count)). Check whether the app is still there and try again.")
             }

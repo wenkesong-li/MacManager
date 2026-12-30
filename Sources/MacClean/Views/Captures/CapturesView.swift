@@ -97,16 +97,16 @@ struct CapturesView: View {
     private var captureModes: some View {
         HStack(spacing: 7) {
             Button { manager.capture(.region) } label: {
-                Label(L10n.tr("区域截图", "Selection"), systemImage: "viewfinder")
+                Label(L10n.tr("区域截图", "Selection"), managerSymbol: "viewfinder")
                     .font(.system(size: 14, weight: .semibold)).padding(.horizontal, 3)
             }.buttonStyle(ToolActionStyle(.primary))
                 .help(shortcuts.hint(.capture, label: L10n.tr("拖动框选区域，按空格切换窗口", "Drag to select, press Space to switch windows")))
             Button { manager.capture(.screen) } label: {
-                Label(L10n.tr("全屏", "Screen"), systemImage: "display")
+                Label(L10n.tr("全屏", "Screen"), managerSymbol: "display")
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                 .help(shortcuts.hint(.screen, label: L10n.tr("截取主显示器", "Capture the main display")))
             Button { manager.capture(.window) } label: {
-                Label(L10n.tr("窗口", "Window"), systemImage: "macwindow")
+                Label(L10n.tr("窗口", "Window"), managerSymbol: "macwindow")
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                 .help(shortcuts.hint(.window, label: L10n.tr("选择一个窗口截图", "Capture a window")))
         }
@@ -145,7 +145,7 @@ struct CapturesView: View {
 
     private var permissionNotice: some View {
         HStack(spacing: 10) {
-            Image(systemName: "lock.circle.fill").foregroundStyle(.orange).font(.title2)
+            ManagerSymbol("lock.circle.fill").foregroundStyle(.orange).font(.title2)
             Text(L10n.tr("macOS 拒绝了当前版本的录屏请求。若已开启，请退出并重新打开 Mac Manager 后再检测。",
                          "macOS denied screen access for this build. If already enabled, quit and reopen Mac Manager, then recheck."))
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -215,7 +215,7 @@ struct CapturesView: View {
 
     private func captureButton(_ action: DesktopShortcut, _ title: String, _ perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
-            Label(title, systemImage: action.icon).lineLimit(1)
+            Label(title, managerSymbol: action.icon).lineLimit(1)
                 .padding(.horizontal, 7).frame(minHeight: 29)
                 .contentShape(Rectangle()).modifier(ToolFeedback(radius: 7, tint: .managerAccent))
         }
@@ -227,7 +227,7 @@ struct CapturesView: View {
     }
 
     private func delayLabel(_ seconds: Int) -> String {
-        seconds == 0 ? L10n.tr("无延时", "No delay") : L10n.tr("延时 \(seconds) 秒", "\(seconds)s delay")
+        seconds == 0 ? L10n.tr("无延时", "No delay") : L10n.format("延时 \(seconds) 秒", "\(seconds)s delay")
     }
 
     private var outputControls: some View {
@@ -245,7 +245,7 @@ struct CapturesView: View {
                     history = history == nil ? CaptureManager.savedDirectory : nil
                 } label: {
                     Label(history == nil ? L10n.tr("查看已保存截图", "Saved screenshots") : L10n.tr("关闭图库", "Close library"),
-                          systemImage: history == nil ? "photo.on.rectangle" : "xmark")
+                          managerSymbol: history == nil ? "photo.on.rectangle" : "xmark")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 .help(L10n.tr("新截图仅复制到剪贴板，查看旧图不会开启保存。", "New captures stay on the clipboard. Browsing does not enable saving."))
@@ -266,7 +266,7 @@ struct CapturesView: View {
                     Button { manager.capture(.region, edit: true, tool: tool) } label: {
                         VStack(spacing: 5) {
                             if tool == .drop { DropMarkerIcon().frame(height: 21) }
-                            else { Image(systemName: tool.icon).font(.system(size: 17, weight: .medium)).frame(height: 21) }
+                            else { ManagerSymbol(tool.icon).font(.system(size: 17, weight: .medium)).frame(height: 21) }
                             Text(tool.title).font(.caption.weight(.medium))
                         }
                         .foregroundStyle(Color.managerAccent)
@@ -289,13 +289,13 @@ struct CapturesView: View {
             }
             HStack(spacing: 9) {
                 Button { manager.openImage() } label: {
-                    Label(L10n.tr("打开图片", "Open image"), systemImage: "folder")
+                    Label(L10n.tr("打开图片", "Open image"), managerSymbol: "folder")
                 }
                 Button { manager.editClipboard() } label: {
-                    Label(L10n.tr("标注剪贴板图片", "Annotate clipboard"), systemImage: "pencil.tip")
+                    Label(L10n.tr("标注剪贴板图片", "Annotate clipboard"), managerSymbol: "pencil.tip")
                 }
                 Button { manager.pinClipboard() } label: {
-                    Label(L10n.tr("钉住剪贴板图片", "Pin clipboard"), systemImage: "pin.fill")
+                    Label(L10n.tr("钉住剪贴板图片", "Pin clipboard"), managerSymbol: "pin.fill")
                 }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
         }

@@ -51,7 +51,7 @@ public final class FileHandlerViewModel: ObservableObject {
                 try await Task.detached { try LaunchServicesService.shared.deleteHandler(handler) }.value
                 loadHandlers()
             } catch {
-                errorMessage = L10n.tr("删除失败：\(error.localizedDescription)",
+                errorMessage = L10n.format("删除失败：\(error.localizedDescription)",
                                        "Delete failed: \(error.localizedDescription)",
                 "Не удалось удалить: \(error.localizedDescription)")
                 showError = true
@@ -75,7 +75,7 @@ public final class FileHandlerViewModel: ObservableObject {
                 loadHandlers()
             } catch {
                 isRestoring = false
-                errorMessage = L10n.tr("还原失败：\(error.localizedDescription)",
+                errorMessage = L10n.format("还原失败：\(error.localizedDescription)",
                                        "Restore failed: \(error.localizedDescription)",
                 "Не удалось восстановить: \(error.localizedDescription)")
                 showError = true

@@ -49,7 +49,7 @@ struct SkillBatchView: View {
                     if !running {
                         let missing = results.filter { $0.status == .missing }.count
                         let managed = results.filter { $0.status == .managed }.count
-                        Text(L10n.tr("未配置来源 \(missing) · 只读 \(managed)", "No source \(missing) · Read only \(managed)"))
+                        Text(L10n.format("未配置来源 \(missing) · 只读 \(managed)", "No source \(missing) · Read only \(managed)"))
                             .font(.callout)
                     }
                 }
@@ -94,7 +94,7 @@ struct SkillBatchView: View {
         .onAppear { if work == nil && phase == .checking { start() } }
         .onDisappear { work?.cancel() }
         .sheet(item: $focus) { review in SkillReviewSheet(review: review) }
-        .alert(L10n.tr("备份并更新 \(selected.count) 个 Skill？", "Back up and update \(selected.count) skills?"),
+        .alert(L10n.format("备份并更新 \(selected.count) 个 Skill？", "Back up and update \(selected.count) skills?"),
                isPresented: $confirm) {
             Button(L10n.tr("取消", "Cancel"), role: .cancel) {}
             Button(L10n.tr("信任来源并更新", "Trust sources and update"), role: .destructive) { apply() }
@@ -166,7 +166,7 @@ struct SkillBatchView: View {
             } else {
                 let failures = results.filter { $0.status == .failed }.count
                 let done = results.filter { $0.status == .updated }.count
-                Text(L10n.tr("有差异 \(candidates.count) · 失败 \(failures) · 已更新 \(done)",
+                Text(L10n.format("有差异 \(candidates.count) · 失败 \(failures) · 已更新 \(done)",
                              "\(candidates.count) different · \(failures) failed · \(done) updated"))
                     .font(.callout).monospacedDigit().foregroundStyle(.secondary)
                 Spacer()
@@ -174,7 +174,7 @@ struct SkillBatchView: View {
                 Button(L10n.tr("关闭", "Close")) { dismiss() }
                     .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
                 if !candidates.isEmpty {
-                    Button(L10n.tr("批量更新 (\(selected.count))", "Update selected (\(selected.count))")) { confirm = true }
+                    Button(L10n.format("批量更新 (\(selected.count))", "Update selected (\(selected.count))")) { confirm = true }
                         .buttonStyle(ToolActionStyle(.primary)).disabled(selected.isEmpty)
                 }
             }
@@ -200,7 +200,7 @@ struct SkillBatchView: View {
                     progress = completed.count
                     if !names.isEmpty {
                         let tasks = names.joined(separator: " · ")
-                        active = L10n.tr("正在检查 \(names.count) 项 · \(tasks)", "Checking \(names.count) · \(tasks)")
+                        active = L10n.format("正在检查 \(names.count) 项 · \(tasks)", "Checking \(names.count) · \(tasks)")
                     }
                 }
                 phase = Task.isCancelled ? .cancelled : .ready

@@ -43,7 +43,7 @@ struct MenuShelfView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 8) {
-                Label(L10n.tr("实时菜单栏", "Live menu bar"), systemImage: floating ? "line.3.horizontal" : "menubar.rectangle")
+                Label(L10n.tr("实时菜单栏", "Live menu bar"), managerSymbol: floating ? "line.3.horizontal" : "menubar.rectangle")
                     .font(.headline)
                     .overlay { if floating { PanelDragHandle().help(L10n.tr("拖动浮窗", "Drag panel")) } }
                 if shelf.loading { ProgressView().controlSize(.small) }
@@ -51,7 +51,7 @@ struct MenuShelfView: View {
                 if let expanded = shelf.overflow?.overflowExpanded {
                     let title = expanded ? L10n.tr("收起图标", "Collapse") : L10n.tr("展开隐藏图标", "Reveal icons")
                     Button { shelf.toggleOverflow() } label: {
-                        Label(title, systemImage: expanded ? "chevron.right.2" : "chevron.left.2")
+                        Label(title, managerSymbol: expanded ? "chevron.right.2" : "chevron.left.2")
                     }
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
                     .accessibilityLabel(title)
@@ -59,24 +59,24 @@ struct MenuShelfView: View {
                 }
                 if order.customized {
                     Button { order.reset() } label: {
-                        Image(systemName: "arrow.uturn.backward")
+                        ManagerSymbol("arrow.uturn.backward")
                     }
                     .buttonStyle(ToolIconStyle())
                     .accessibilityLabel(L10n.tr("跟随系统", "Reset order"))
                     .help(L10n.tr("恢复浮窗和卡片的系统顺序，收藏仍置顶", "Reset shelf order to the system order. Favorites stay first."))
                 }
                 Button { useList.toggle() } label: {
-                    Image(systemName: useList ? "square.grid.2x2" : "list.bullet")
+                    ManagerSymbol(useList ? "square.grid.2x2" : "list.bullet")
                 }.buttonStyle(ToolIconStyle())
                     .accessibilityLabel(useList ? L10n.tr("网格视图", "Grid view") : L10n.tr("列表视图", "List view"))
                     .help(useList ? L10n.tr("网格视图", "Grid view") : L10n.tr("列表视图", "List view"))
                 Button { shelf.refresh() } label: {
-                    Image(systemName: "arrow.clockwise")
+                    ManagerSymbol("arrow.clockwise")
                 }.buttonStyle(ToolIconStyle()).disabled(shelf.loading || shelf.moving)
                     .help(L10n.tr("刷新菜单栏", "Refresh menu bar")).accessibilityLabel(L10n.tr("刷新菜单栏", "Refresh menu bar"))
                 Button { shelf.toggle() } label: {
                     Label(floating ? L10n.tr("关闭", "Close") : L10n.tr("聚合浮窗", "Open shelf"),
-                          systemImage: floating ? "xmark" : "macwindow.on.rectangle")
+                          managerSymbol: floating ? "xmark" : "macwindow.on.rectangle")
                 }.buttonStyle(ToolActionStyle(floating ? .secondary : .primary, compact: true))
             }
             if !floating { statusLine }
@@ -95,7 +95,7 @@ struct MenuShelfView: View {
             }
             if !shelf.accessible {
                 HStack(spacing: 12) {
-                    Image(systemName: "hand.raised").foregroundStyle(.orange)
+                    ManagerSymbol("hand.raised").foregroundStyle(.orange)
                     Text(MenuShelf.permissionGuide)
                         .font(.callout).fixedSize(horizontal: false, vertical: true)
                     Spacer()
@@ -105,7 +105,7 @@ struct MenuShelfView: View {
             } else {
                 filters
                 if !shelf.hint.isEmpty {
-                    Label(shelf.hint, systemImage: shelf.moving ? "arrow.left.and.right" :
+                    Label(shelf.hint, managerSymbol: shelf.moving ? "arrow.left.and.right" :
                             (shelf.moveVerified ? "checkmark.circle" : "info.circle"))
                         .foregroundStyle(shelf.moveVerified ? Color.green : .secondary)
                         .font(.callout).lineLimit(floating ? 2 : nil)
@@ -146,7 +146,7 @@ struct MenuShelfView: View {
                 }
                 Label(L10n.tr("拖动卡片调整浮窗顺序，右键可收藏置顶或分组。",
                               "Drag tiles to reorder the shelf. Right-click to pin favorites or organize groups."),
-                      systemImage: "hand.draw")
+                      managerSymbol: "hand.draw")
                     .font(.caption).foregroundStyle(Color.managerMuted)
             }
             if floating { Spacer(minLength: 0) }
@@ -176,9 +176,9 @@ struct MenuShelfView: View {
         if let time = shelf.lastUpdate, shelf.accessible {
             let shown = shelf.items.filter(\.visible).count
             HStack(spacing: 13) {
-                Label(L10n.tr("可见 \(shown)", "Visible \(shown)"), systemImage: "eye")
-                Label(L10n.tr("未显示 \(shelf.items.count - shown)", "Not visible \(shelf.items.count - shown)"),
-                      systemImage: "eye.slash")
+                Label(L10n.format("可见 \(shown)", "Visible \(shown)"), managerSymbol: "eye")
+                Label(L10n.format("未显示 \(shelf.items.count - shown)", "Not visible \(shelf.items.count - shown)"),
+                      managerSymbol: "eye.slash")
                 Spacer(minLength: 4)
                 Text(L10n.tr("上次读取", "Last read"))
                 Text(time, style: .time)
@@ -192,7 +192,7 @@ struct MenuShelfView: View {
                 Text(L10n.tr("正在同步系统显示开关…", "Syncing visibility switches…"))
             }.font(.callout)
         } else if !controls.message.isEmpty {
-            Label(controls.message, systemImage: controls.verified ? "checkmark.circle" : "exclamationmark.triangle")
+            Label(controls.message, managerSymbol: controls.verified ? "checkmark.circle" : "exclamationmark.triangle")
                 .font(.callout).foregroundStyle(controls.verified ? Color.managerAccent : .orange)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -208,7 +208,7 @@ struct MenuShelfView: View {
                 Button(L10n.tr("新建分组", "Create group"), action: addGroup)
                     .buttonStyle(ToolActionStyle(.primary, compact: true)).disabled(!validName)
             } else {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                ManagerSymbol("magnifyingglass").foregroundStyle(.secondary)
                 TextField(L10n.tr("搜索图标或应用", "Search status items"), text: $query)
                     .textFieldStyle(.plain).focused($focused)
                     .onKeyPress(.downArrow) { moveSelection(1) }
@@ -219,7 +219,7 @@ struct MenuShelfView: View {
                     }
                     .help(L10n.tr("↑ ↓ 选择，回车打开，Esc 清空", "Use arrows to select, Return to open, Esc to clear"))
                 if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    Button { query = "" } label: { ManagerSymbol("xmark.circle.fill") }
                         .buttonStyle(.plain).accessibilityLabel(L10n.tr("清空搜索", "Clear search"))
                 }
                 Toggle(L10n.tr("仅未显示", "Not visible"), isOn: $onlyHidden)
@@ -276,7 +276,7 @@ struct MenuShelfView: View {
                 Image(decorative: image, scale: 1).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 5))
             } else if let icon = item.icon {
                 Image(nsImage: icon).resizable().scaledToFit()
-            } else { Image(systemName: "app.dashed") }
+            } else { ManagerSymbol("app.dashed") }
         }.frame(width: 49, height: 27)
     }
 
@@ -339,7 +339,7 @@ struct MenuShelfView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
                         HStack(spacing: 4) {
-                            if !item.visible { Image(systemName: "eye.slash") }
+                            if !item.visible { ManagerSymbol("eye.slash") }
                             Text(item.visible ? L10n.tr("可见", "Visible") : L10n.tr("未显示", "Not visible"))
                             if let membership = shelf.groupName(item) { Text("· " + membership) }
                             else if item.detail != item.name && !item.isHosted { Text("· " + item.detail) }
@@ -361,10 +361,10 @@ struct MenuShelfView: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if shelf.pinned(item) { Image(systemName: "star.fill").foregroundStyle(.orange).font(.caption2).padding(4) }
+                if shelf.pinned(item) { ManagerSymbol("star.fill").foregroundStyle(.orange).font(.caption2).padding(4) }
             }
             .overlay(alignment: .topLeading) {
-                if !item.visible && !useList { Image(systemName: "eye.slash").foregroundStyle(.secondary).font(.caption2).padding(4) }
+                if !item.visible && !useList { ManagerSymbol("eye.slash").foregroundStyle(.secondary).font(.caption2).padding(4) }
             }.contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -401,8 +401,8 @@ struct MenuShelfView: View {
             if !floating && MenuVisibility.native {
                 Divider()
                 if let row = controls.matching(item), row.editable {
-                    Button(row.allowed ? L10n.tr("隐藏「\(row.name)」菜单栏图标…", "Hide \(row.name) from menu bar…")
-                        : L10n.tr("允许「\(row.name)」显示…", "Allow \(row.name)…")) {
+                    Button(row.allowed ? L10n.format("隐藏「\(row.name)」菜单栏图标…", "Hide \(row.name) from menu bar…")
+                        : L10n.format("允许「\(row.name)」显示…", "Allow \(row.name)…")) {
                         pending = row
                     }.disabled(controls.busy)
                 } else {

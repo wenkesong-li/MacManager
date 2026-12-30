@@ -319,7 +319,7 @@ private final class HeaderCellView: NSTableCellView {
         safetyButton.toolTip = "\(safety.label)\n\(header.category.safetyRationale)"
         safetyButton.setAccessibilityLabel(safety.label)
         safetyButton.setAccessibilityHelp(header.category.safetyRationale)
-        count.stringValue = L10n.tr("已选择 \(header.selectedCount)/\(header.fileCount)", "\(header.selectedCount)/\(header.fileCount) selected", "Выбрано \(header.selectedCount) из \(header.fileCount)")
+        count.stringValue = L10n.format("已选择 \(header.selectedCount)/\(header.fileCount)", "\(header.selectedCount)/\(header.fileCount) selected", "Выбрано \(header.selectedCount) из \(header.fileCount)")
         size.attributedStringValue = Self.sizeText(
             selected: header.selectedSize, total: header.totalSize
         )
@@ -485,7 +485,7 @@ private final class ItemCellView: NSTableCellView {
         button.isBordered = false
         button.bezelStyle = .regularSquare
         button.imagePosition = .imageOnly
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tooltip)
+        button.image = NSImage.managerSymbol(symbol, accessibilityDescription: tooltip)
         button.contentTintColor = .secondaryLabelColor
         button.toolTip = tooltip
         button.target = self

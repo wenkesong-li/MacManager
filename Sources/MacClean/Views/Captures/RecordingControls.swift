@@ -34,7 +34,7 @@ final class RecordingControls: NSObject {
         item.button?.target = self
         item.button?.action = #selector(stop)
         let title = L10n.tr("停止录屏", "Stop recording")
-        item.button?.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: title)
+        item.button?.image = NSImage.managerSymbol("stop.circle.fill", accessibilityDescription: title)
         item.button?.contentTintColor = .systemRed
         item.button?.setAccessibilityLabel(title)
         item.button?.toolTip = ShortcutCenter.shared.hint(.stopRecord, label: title)
@@ -93,7 +93,7 @@ private struct RecordingHUD: View {
 
     private var controls: some View {
         HStack(spacing: 10) {
-            Image(systemName: "line.3.horizontal").foregroundStyle(.secondary)
+            ManagerSymbol("line.3.horizontal").foregroundStyle(.secondary)
                 .frame(width: 26, height: 34)
                 .overlay { PanelDragHandle() }
                 .help(L10n.tr("拖动录屏控制条", "Drag recording controls"))
@@ -103,11 +103,11 @@ private struct RecordingHUD: View {
                 Divider().frame(height: 20)
                 let pause = recorder.paused ? L10n.tr("继续录制", "Resume recording") : L10n.tr("暂停录制", "Pause recording")
                 Button { recorder.pauseOrResume() } label: {
-                    Image(systemName: recorder.paused ? "play.fill" : "pause.fill")
+                    ManagerSymbol(recorder.paused ? "play.fill" : "pause.fill")
                         .frame(width: 30, height: 30).contentShape(Rectangle())
                 }.accessibilityLabel(pause).help(pause)
                 Button { recorder.stop() } label: {
-                    Image(systemName: "stop.fill").foregroundStyle(.white).frame(width: 30, height: 30)
+                    ManagerSymbol("stop.fill").foregroundStyle(.white).frame(width: 30, height: 30)
                         .background(.red, in: Circle()).contentShape(Circle())
                 }.accessibilityLabel(L10n.tr("停止录屏", "Stop recording"))
                     .help(ShortcutCenter.shared.hint(.stopRecord, label: L10n.tr("停止录屏", "Stop recording")))
@@ -124,7 +124,7 @@ struct RecordingFrameRatePicker: View {
     @Bindable private var recorder = ScreenRecorder.shared
     var body: some View {
         Picker(L10n.tr("帧率", "Frame rate"), selection: $recorder.fps) {
-            ForEach(recorder.frameRates, id: \.self) { Text("\($0) fps").tag($0) }
+            ForEach(recorder.frameRates, id: \.self) { Text(L10n.format("\($0) 帧/秒", "\($0) fps")).tag($0) }
         }
         .pickerStyle(.menu).fixedSize()
         .help(L10n.tr("设置当前格式的最高帧率，静止画面会减少重复帧。", "Set the maximum frame rate for this format. Static frames are held."))
@@ -166,28 +166,28 @@ struct RecordingStrip: View {
                     RecordingSoundPicker().labelStyle(.iconOnly)
                 }
                 Toggle(isOn: $recorder.cursor) {
-                    Image(systemName: "cursorarrow").frame(width: 18)
+                    ManagerSymbol("cursorarrow").frame(width: 18)
                 }.toggleStyle(.button).help(L10n.tr("显示鼠标指针", "Show pointer"))
                     .accessibilityLabel(L10n.tr("显示鼠标指针", "Show pointer"))
                 Toggle(isOn: $recorder.countdown) {
-                    Label("3s", systemImage: "timer")
+                    Label(L10n.tr("3 秒", "3s"), managerSymbol: "timer")
                 }.toggleStyle(.button).help(L10n.tr("录制前倒计时", "Countdown before recording"))
                     .accessibilityLabel(L10n.tr("录制前倒计时", "Countdown before recording"))
                 Toggle(isOn: $recorder.copyAfterRecording) {
                     ViewThatFits(in: .horizontal) {
-                        Label(L10n.tr("自动复制", "Auto-copy"), systemImage: "doc.on.clipboard").fixedSize()
-                        Image(systemName: "doc.on.clipboard")
+                        Label(L10n.tr("自动复制", "Auto-copy"), managerSymbol: "doc.on.clipboard").fixedSize()
+                        ManagerSymbol("doc.on.clipboard")
                     }
                 }.toggleStyle(.button)
                     .accessibilityLabel(L10n.tr("录屏保存后自动复制文件到剪贴板", "Copy the file after recording"))
                     .help(L10n.tr("保存后自动复制录屏文件，按 ⌘V 粘贴。", "Copy the saved recording file for pasting with ⌘V."))
                 Spacer(minLength: 3)
                 Button(action: cancel) {
-                    Image(systemName: "xmark").frame(width: 25, height: 28).contentShape(Rectangle())
+                    ManagerSymbol("xmark").frame(width: 25, height: 28).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel(L10n.tr("取消录屏", "Cancel recording"))
                     .help(L10n.tr("取消录屏", "Cancel recording"))
                 Button(action: begin) {
-                    Label(L10n.tr("开始录制", "Record"), systemImage: "record.circle")
+                    Label(L10n.tr("开始录制", "Record"), managerSymbol: "record.circle")
                 }.buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
                     .disabled(!document.canRecordArea || document.hasAnnotations)
             }.frame(height: 48)
@@ -197,7 +197,7 @@ struct RecordingStrip: View {
                     Toggle(target.label, isOn: $document.followWindow).toggleStyle(.switch).controlSize(.mini)
                         .help(L10n.tr("关闭后改为录制屏幕上的固定位置", "Turn off to record a fixed display region"))
                 } else {
-                    Label(L10n.tr("固定区域", "Fixed area"), systemImage: "viewfinder")
+                    Label(L10n.tr("固定区域", "Fixed area"), managerSymbol: "viewfinder")
                 }
                 Text(document.dimensions).monospacedDigit()
                 Spacer()
@@ -205,7 +205,7 @@ struct RecordingStrip: View {
                     Text(L10n.tr("选区太小，请放大后录制", "Enlarge the selection to record")).foregroundStyle(.orange)
                 } else {
                     Text(recorder.gif ? L10n.tr("静音 · 最长 60 秒", "Silent · 60s limit")
-                         : L10n.tr("最高 \(recorder.longestEdge) px", "Up to \(recorder.longestEdge) px"))
+                         : L10n.format("最高 \(recorder.longestEdge) px", "Up to \(recorder.longestEdge) px"))
                 }
                 RecordingFrameRatePicker().labelsHidden().controlSize(.small)
             }.font(.callout).foregroundStyle(.secondary).lineLimit(1).frame(height: 36)

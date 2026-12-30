@@ -6,42 +6,57 @@ final class MacManagerFinder: FIFinderSync {
     private var commands = [Int: String]()
     private var container = false
 
-    // Finder runs this extension separately. Read its current preference order
-    // for each new menu rather than caching the language for Finder's lifetime.
-    private static var labels: (browse: String, manage: String) {
-        let english = ("Open in File Browser", "Manage Actions…")
+    // Finder runs separately from the app and may outlive a system language
+    // change. Resolve a single language for all built-in actions in this menu.
+    private static func menuLanguage() -> Bundle {
+        let locales = Set(Bundle.main.localizations)
+        let preference = try? String(contentsOf: FinderMenuMessage.language, encoding: .utf8)
+        if let preference, locales.contains(preference),
+           let url = Bundle.main.url(forResource: preference, withExtension: "lproj"),
+           let language = Bundle(url: url) { return language }
         for identifier in Locale.preferredLanguages {
-            let parts = identifier.lowercased().split { $0 == "-" || $0 == "_" }
-            switch parts.first {
-            case "en": return english
+            let tags = identifier.lowercased().split { $0 == "-" || $0 == "_" }
+            guard let first = tags.first else { continue }
+            let locale: String
+            switch first {
             case "zh":
-                let tags = parts.dropFirst().prefix { $0.count > 1 }
-                if tags.contains("hant") || (!tags.contains("hans") && tags.contains(where: { ["tw", "hk", "mo"].contains($0) })) {
-                    return ("在 Finder 增強工具中打開", "管理右鍵選單…")
-                }
-                return ("在访达增强中打开", "右键管理…")
-            case "de": return ("Im Dateibrowser öffnen", "Aktionen verwalten…")
-            case "es": return ("Abrir en el explorador de archivos", "Gestionar acciones…")
-            case "pt": return ("Abrir no navegador de arquivos", "Gerenciar ações…")
-            case "ko": return ("파일 브라우저에서 열기", "동작 관리…")
-            case "fr": return ("Ouvrir dans le navigateur de fichiers", "Gérer les actions…")
-            case "it": return ("Apri nel browser dei file", "Gestisci azioni…")
-            case "ja": return ("ファイルブラウザで開く", "アクションを管理…")
-            case "ru": return ("Открыть в файловом менеджере", "Управление действиями…")
-            case "tr": return ("Dosya tarayıcısında aç", "Eylemleri yönet…")
-            case "fa", "prs", "pes": return ("باز کردن در مرورگر فایل", "مدیریت کنش‌ها…")
-            case "nl": return ("Open in bestandsbrowser", "Beheer acties…")
-            case "sv": return ("Öppna i filbläddraren", "Hantera åtgärder…")
-            case "pl": return ("Otwórz w przeglądarce plików", "Zarządzaj czynnościami…")
-            case "ar": return ("فتح في متصفح الملفات", "إدارة الإجراءات…")
-            case "hi": return ("फ़ाइल ब्राउज़र में खोलें", "कार्रवाइयाँ प्रबंधित करें…")
-            case "th": return ("เปิดในหน้าต่างเลือกดูไฟล์", "จัดการการทำงาน…")
-            case "vi": return ("Mở trong trình duyệt tệp", "Quản lý tác vụ…")
-            case "id", "in": return ("Buka di penelusur file", "Kelola tindakan…")
-            default: continue
+                let parts = tags.dropFirst().prefix { $0.count > 1 }
+                let traditional = parts.contains("hant") || (!parts.contains("hans") &&
+                    parts.contains { ["tw", "hk", "mo"].contains($0) })
+                locale = traditional ? "zh-Hant" : "zh-Hans"
+            case "pt": locale = "pt-BR"
+            case "prs", "pes": locale = "fa"
+            case "in": locale = "id"
+            default: locale = String(first)
             }
+            if locales.contains(locale),
+               let url = Bundle.main.url(forResource: locale, withExtension: "lproj"),
+               let language = Bundle(url: url) { return language }
         }
-        return english
+        return .main
+    }
+
+    private static let symbols = [
+        "browse": "columns-2", "manage": "settings-2", "archive": "archive",
+        "paths": "link", "names": "copy", "basename": "text-cursor-input",
+        "quotedPaths": "square-terminal", "terminal": "terminal",
+        "text": "file-plus-2", "markdown": "file-text", "csv": "table-2",
+        "json": "braces", "template": "file-plus-2", "open": "app-window"
+    ]
+
+    // Resource names come exclusively from the built-in map. Never interpret
+    // action IDs, application names or template names as paths in this bundle.
+    private var images = [String: NSImage]()
+    private func image(_ name: String, fallback: String) -> NSImage? {
+        if let cached = images[name] { return cached }
+        guard let url = Bundle.main.url(forResource: name, withExtension: "svg"),
+              let icon = NSImage(contentsOf: url) else {
+            return NSImage(systemSymbolName: fallback, accessibilityDescription: nil)
+        }
+        icon.size = NSSize(width: 17, height: 17)
+        icon.isTemplate = true
+        images[name] = icon
+        return icon
     }
 
     override init() {
@@ -60,31 +75,33 @@ final class MacManagerFinder: FIFinderSync {
         let folder = container || (selected.count == 1 && selected[0].hasDirectoryPath)
         let menu = NSMenu()
         let root = NSMenuItem(title: "Mac Manager", action: nil, keyEquivalent: "")
-        root.image = NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: nil)
+        root.image = image("mark", fallback: "m.circle")
         menu.addItem(root)
         let actions = NSMenu(title: root.title)
         root.submenu = actions
         commands.removeAll()
-        func add(_ id: String, _ title: String, _ icon: String) {
+        let language = Self.menuLanguage()
+        func add(_ id: String, _ fallback: String, _ icon: String, name: String? = nil) {
+            let key = String(id.prefix { $0 != "." })
+            let title = FinderMenuMessage.title(for: key, name: name, in: language) ?? fallback
             let item = NSMenuItem(title: title, action: #selector(runAction(_:)), keyEquivalent: "")
             item.target = self
             item.tag = commands.count + 1
             commands[item.tag] = id
-            item.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+            item.image = image(Self.symbols[key] ?? "app-window", fallback: icon)
             actions.addItem(item)
         }
-        let labels = Self.labels
-        add("browse", labels.browse, "rectangle.split.2x1")
+        add("browse", "Open in File Browser", "rectangle.split.2x1")
         if let data = try? Data(contentsOf: FinderMenuMessage.configuration),
            let entries = try? JSONDecoder().decode([FinderMenuMessage.Action].self, from: data) {
             for create in [true, false] where !create || folder {
                 let group = entries.filter { $0.folderOnly == create }
                 if !group.isEmpty { actions.addItem(.separator()) }
-                for entry in group { add(entry.id, entry.title, entry.icon) }
+                for entry in group { add(entry.id, entry.title, entry.icon, name: entry.displayName) }
             }
         }
         actions.addItem(.separator())
-        add("manage", labels.manage, "gearshape")
+        add("manage", "Manage Actions…", "slider.horizontal.3")
         return menu
     }
 

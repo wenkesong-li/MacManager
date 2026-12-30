@@ -46,8 +46,8 @@ final class DeveloperStatusItem: NSObject {
         entry.isVisible = true
         let title = SidebarItem.devControl.title
         guard let button = entry.button else { return }
-        let icon = NSImage(systemSymbolName: "square.stack.3d.up.fill", accessibilityDescription: title)
-        button.image = icon?.withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
+        let icon = NSImage.managerSymbol("square.stack.3d.up.fill", accessibilityDescription: title)
+        button.image = icon
         button.toolTip = title
         button.setAccessibilityLabel(title)
         button.target = self
@@ -168,7 +168,7 @@ final class DeveloperStatusItem: NSObject {
 
     private func group(_ menu: NSMenu, _ title: String, _ symbol: String) -> NSMenu {
         let row = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        row.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        row.image = NSImage.managerSymbol(symbol, accessibilityDescription: nil)
         let sub = NSMenu(title: title)
         sub.autoenablesItems = false
         row.submenu = sub
@@ -188,7 +188,7 @@ final class DeveloperStatusItem: NSObject {
     @discardableResult
     private func add(_ menu: NSMenu, _ title: String, _ symbol: String?, _ command: Command, enabled: Bool = true) -> NSMenuItem {
         let row = menu.addItem(withTitle: title, action: #selector(selectCommand(_:)), keyEquivalent: "")
-        if let symbol { row.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        if let symbol { row.image = NSImage.managerSymbol(symbol, accessibilityDescription: nil) }
         row.target = self
         row.representedObject = command
         row.isEnabled = enabled

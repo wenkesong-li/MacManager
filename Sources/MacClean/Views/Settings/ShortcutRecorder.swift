@@ -132,12 +132,14 @@ struct ShortcutRecorder: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "keyboard").foregroundStyle(recording ? Color.accentColor : .secondary)
+                    ManagerSymbol("keyboard").foregroundStyle(recording ? Color.accentColor : .secondary)
                     Text(label).font(.system(size: 12, weight: .medium, design: .rounded))
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .multilineTextAlignment(.center).allowsTightening(true)
+                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(invalid ? Color.orange : value == nil && !recording ? .secondary : .primary)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, minHeight: 30)
                 .contentShape(Rectangle())
             }
             .accessibilityLabel(label)
@@ -148,7 +150,7 @@ struct ShortcutRecorder: View {
                 Button {
                     if recording { stop() } else { onChange(nil) }
                 } label: {
-                    Image(systemName: recording ? "xmark" : "xmark.circle.fill")
+                    ManagerSymbol(recording ? "xmark" : "xmark.circle.fill")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                         .frame(width: 28, height: 30)
@@ -159,7 +161,7 @@ struct ShortcutRecorder: View {
             }
         }
         .buttonStyle(.plain)
-        .frame(width: 160, height: 30)
+        .frame(width: 160)
         .background((recording ? Color.accentColor : Color.primary).opacity(recording ? 0.1 : 0.045),
                     in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8)

@@ -17,7 +17,7 @@ enum ArchiveFormat: String, CaseIterable, Sendable {
         let file = url.lastPathComponent
         let suffix = extensions.first { file.lowercased().hasSuffix("." + $0) }
         let base = suffix.map { String(file.dropLast($0.count + 1)) } ?? file
-        return base.isEmpty ? "Archive" : base
+        return base.isEmpty ? L10n.tr("归档", "Archive") : base
     }
 }
 

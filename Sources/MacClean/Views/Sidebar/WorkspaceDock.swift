@@ -293,15 +293,22 @@ struct WorkspaceDock: View {
     private var findButton: some View {
         Button { state.findingTool = true } label: {
             HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass")
-                Text(L10n.tr("搜索工具", "Find tools")).lineLimit(1)
-                Spacer(minLength: 0)
-                if let key = ShortcutCenter.shared.active(.toolFinder) {
-                    Text(key.display).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                ManagerSymbol("magnifyingglass")
+                ViewThatFits(in: .horizontal) {
+                    if let key = ShortcutCenter.shared.active(.toolFinder) {
+                        HStack(spacing: 5) {
+                            Text(L10n.tr("搜索工具", "Find tools")).fixedSize()
+                            Spacer(minLength: 0)
+                            Text(key.display).font(.system(size: 11, weight: .medium)).fixedSize()
+                        }
+                    }
+                    Text(L10n.tr("搜索工具", "Find tools"))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .foregroundStyle(Color.managerMuted)
-            .padding(.horizontal, 10).frame(height: 32)
+            .padding(.horizontal, 10).padding(.vertical, 5).frame(minHeight: 32)
             .background(theme.panel.opacity(glass + (1 - glass) * 0.32), in: RoundedRectangle(cornerRadius: 11))
             .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(.primary.opacity(0.085)))
             .contentShape(Rectangle())
@@ -365,15 +372,16 @@ struct WorkspaceDock: View {
             HStack(spacing: 9) {
                 if vertical {
                     VStack(spacing: 3) {
-                        Image(systemName: route.symbol)
+                        ManagerSymbol(route.symbol)
                             .font(.system(size: 17, weight: active ? .semibold : .medium))
                             .symbolVariant(active ? .fill : .none)
                             .frame(height: 19).accessibilityHidden(true)
                         Text(route.shortLabel).font(.system(size: 10.5, weight: active ? .semibold : .medium))
-                            .lineLimit(1).minimumScaleFactor(0.76).truncationMode(.tail)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 } else if format == .wide || format == .icon {
-                    Image(systemName: route.symbol)
+                    ManagerSymbol(route.symbol)
                         .font(.system(size: format == .wide ? 15 : 17, weight: .medium))
                         .symbolVariant(active ? .fill : .none)
                         .frame(width: 19).accessibilityHidden(true)
@@ -381,13 +389,17 @@ struct WorkspaceDock: View {
                 if format != .icon {
                     Text(format == .short && title == route.label ? route.shortLabel : title)
                         .font(.system(size: format == .wide ? 13.5 : 13, weight: active ? .semibold : .medium))
-                        .lineLimit(1).minimumScaleFactor(0.85)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: format != .wide, vertical: true)
+                        .frame(maxWidth: format == .wide ? .infinity : nil, alignment: .leading)
                 }
-                if format == .wide { Spacer(minLength: 0) }
+
             }
             .foregroundStyle(foreground)
             .padding(.horizontal, format == .icon ? 0 : format == .short ? 8 : 11)
-            .frame(width: vertical ? 69 : format == .icon ? height : nil, height: height)
+            .padding(.vertical, format == .wide || vertical ? 4 : 0)
+            .frame(width: vertical ? 69 : format == .icon ? height : nil)
+            .frame(minHeight: height)
             .background {
                 if active {
                     if reduce {

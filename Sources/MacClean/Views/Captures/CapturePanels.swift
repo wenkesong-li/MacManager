@@ -28,7 +28,7 @@ final class CaptureCountdown: NSObject {
         label.frame = NSRect(x: 15, y: 13, width: 120, height: 18)
         label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
         background.addSubview(label)
-        let button = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill",
+        let button = NSButton(image: NSImage.managerSymbol("xmark.circle.fill",
             accessibilityDescription: L10n.tr("取消截图", "Cancel capture")) ?? NSImage(), target: token, action: #selector(cancel))
         button.frame = NSRect(x: 139, y: 7, width: 30, height: 30)
         button.isBordered = false
@@ -41,7 +41,7 @@ final class CaptureCountdown: NSObject {
         let clock = ContinuousClock()
         let start = clock.now
         for n in 0..<seconds {
-            label.stringValue = L10n.tr("\(seconds - n) 秒后截图", "Capture in \(seconds - n)s")
+            label.stringValue = L10n.format("\(seconds - n) 秒后截图", "Capture in \(seconds - n)s")
             // Poll cancellation without retaining the overlay after the deadline.
             for tick in 1...10 {
                 try await clock.sleep(until: start.advanced(by: .milliseconds(n * 1_000 + tick * 100)))
@@ -107,7 +107,7 @@ private struct RecordingCountdownView: View {
 
     var body: some View {
         VStack(spacing: 11) {
-            Label(L10n.tr("即将开始录屏", "Recording starts in"), systemImage: "video.fill")
+            Label(L10n.tr("即将开始录屏", "Recording starts in"), managerSymbol: "video.fill")
                 .font(.system(size: 14, weight: .semibold))
             ZStack {
                 Circle().stroke(.white.opacity(0.15), lineWidth: 4)
@@ -201,7 +201,7 @@ private struct TranscriptEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Label(translating ? L10n.tr("本机翻译", "On-device translation") : L10n.tr("本机识别", "On-device OCR"),
-                      systemImage: translating ? DesktopShortcut.translate.icon : "text.viewfinder")
+                      managerSymbol: translating ? DesktopShortcut.translate.icon : "text.viewfinder")
                     .font(.headline)
                 Spacer()
                 if #available(macOS 15, *) {
@@ -210,7 +210,7 @@ private struct TranscriptEditor: View {
                             expand()
                             translating = true
                         } label: {
-                            Label(L10n.tr("翻译", "Translate"), systemImage: DesktopShortcut.translate.icon)
+                            Label(L10n.tr("翻译", "Translate"), managerSymbol: DesktopShortcut.translate.icon)
                         }
                         .buttonStyle(ToolActionStyle(.secondary, compact: true))
                         .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -225,7 +225,7 @@ private struct TranscriptEditor: View {
             }
             if result?.partial == true {
                 Label(L10n.tr("部分区域未识别，可切换到「系统」复核。", "Some regions were skipped. Choose System to review the full image."),
-                      systemImage: "exclamationmark.triangle")
+                      managerSymbol: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.orange)
             }
             if #available(macOS 15, *), translating {
@@ -239,8 +239,8 @@ private struct TranscriptEditor: View {
                 } else if let result {
                     VStack(alignment: .leading, spacing: 3) {
                         let name = result.engine == .quick ? "PaddleOCR" : "Vision"
-                        Text(verbatim: "\(name) · \(result.milliseconds) ms")
-                        Text(L10n.tr("\(text.count) 个字符", "\(text.count) characters"))
+                        Text(verbatim: name + " · " + L10n.format("\(result.milliseconds) 毫秒", "\(result.milliseconds) ms"))
+                        Text(L10n.format("\(text.count) 个字符", "\(text.count) characters"))
                     }
                     .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                 }
@@ -253,7 +253,7 @@ private struct TranscriptEditor: View {
                 }
                 Button { copy(translating ? translation : text) } label: {
                     Label(translating ? L10n.tr("复制译文", "Copy translation") : L10n.tr("复制全文", "Copy all"),
-                          systemImage: "doc.on.doc")
+                          managerSymbol: "doc.on.doc")
                 }
                 .buttonStyle(ToolActionStyle(.primary))
                 .keyboardShortcut("c", modifiers: [.command, .shift])

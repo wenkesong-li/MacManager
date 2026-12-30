@@ -37,7 +37,7 @@ struct HomeTrashNotice: View {
         if partial && bytes == 0 { return L10n.tr("部分项目无法统计，清理前请先查看。", "Some sizes are unavailable. Review before emptying.") }
         let size = FileSizeFormatter.format(bytes)
         return partial
-            ? L10n.tr("已统计 \(size)，部分项目未计入。", "\(size) counted so far. Some items were skipped.")
+            ? L10n.format("已统计 \(size)，部分项目未计入。", "\(size) counted so far. Some items were skipped.")
             : L10n.tr("共", "Total") + " " + size
     }
 
@@ -46,7 +46,7 @@ struct HomeTrashNotice: View {
         HStack(spacing: 11) {
             Button(action: perform) {
                 HStack(spacing: 11) {
-                    Image(systemName: "trash")
+                    ManagerSymbol("trash")
                         .font(.system(size: 15, weight: .medium)).foregroundStyle(theme.muted)
                         .accessibilityHidden(true)
                     ViewThatFits(in: .horizontal) {
@@ -56,7 +56,7 @@ struct HomeTrashNotice: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 5) {
                         Text(action)
-                        Image(systemName: "chevron.forward").font(.caption.bold())
+                        ManagerSymbol("chevron.forward").font(.caption.bold())
                     }
                     .font(.callout.weight(.semibold)).foregroundStyle(theme.accent).fixedSize()
                 }

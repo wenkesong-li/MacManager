@@ -25,7 +25,7 @@ struct AppPermissionsView: View {
                 Button {
                     Task { await reload() }
                 } label: {
-                    Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
+                    Label(L10n.tr("刷新", "Refresh", "Обновить"), managerSymbol: "arrow.clockwise")
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading)
@@ -119,7 +119,7 @@ struct AppPermissionsView: View {
 
     private func grantRow(_ grant: AppPermissionGrant) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: permissionIcon(grant.permission))
+            ManagerSymbol(permissionIcon(grant.permission))
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 30, height: 30)
                 .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
@@ -136,7 +136,7 @@ struct AppPermissionsView: View {
                     }
                 }
                 if let target = grant.indirectObjectIdentifier, !target.isEmpty {
-                    Text(L10n.tr("控制 \(target)", "Controls \(target)", "Управляет \(target)"))
+                    Text(L10n.format("控制 \(target)", "Controls \(target)", "Управляет \(target)"))
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                 }
@@ -157,10 +157,10 @@ struct AppPermissionsView: View {
                     client.openSettings(for: permission)
                 } label: {
                     HStack {
-                        Label(permissionTitle(permission), systemImage: permissionIcon(permission))
+                        Label(permissionTitle(permission), managerSymbol: permissionIcon(permission))
                             .foregroundStyle(.primary)
                         Spacer()
-                        Image(systemName: "arrow.up.forward")
+                        ManagerSymbol("arrow.up.forward")
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 6)
@@ -192,12 +192,12 @@ struct AppPermissionsView: View {
                 snapshot.listing == .needsFullDiskAccess
                     ? L10n.tr("需要完全磁盘访问权限才能列出应用", "Full Disk Access needed to list apps", "Чтобы показать приложения, нужен полный доступ к диску")
                     : L10n.tr("无法读取权限数据库", "Couldn't read the permission database", "Не удалось прочитать базу разрешений"),
-                systemImage: "lock.trianglebadge.exclamationmark"
+                managerSymbol: "lock.trianglebadge.exclamationmark"
             )
             .font(.system(size: 13, weight: .semibold))
             Text(
                 snapshot.listing == .needsFullDiskAccess
-                    ? L10n.tr(
+                    ? L10n.format(
                         "macOS 正在阻止按应用汇总。请为 \(MCConstants.appName) 授予完全磁盘访问权限，然后刷新。下方按钮仍会打开系统设置。",
                         "macOS is blocking the by-app overview. Grant \(MCConstants.appName) Full Disk Access, then refresh. The buttons below still open System Settings.",
                         "macOS блокирует сводку по приложениям. Предоставьте \(MCConstants.appName) полный доступ к диску и обновите. Кнопки ниже по-прежнему открывают Системные настройки."
@@ -231,9 +231,9 @@ struct AppPermissionsView: View {
     }
 
     private func grantCountLabel(_ count: Int) -> String {
-        L10n.tr(
+        L10n.format(
             "\(count) 项权限",
-            count == 1 ? "1 grant" : "\(count) grants",
+            "\(count) grant\(count == 1 ? "" : "s")",
             "\(count) \(L10n.russianPlural(count, one: "разрешение", few: "разрешения", many: "разрешений"))"
         )
     }

@@ -463,7 +463,7 @@ final class CaptureManager {
         Task {
             let count = await CaptureLibrary.shared.trash(selected, from: gallery)
             busy = false
-            notify(L10n.tr("已移到废纸篓 \(count) 项，跳过 \(selected.count - count) 项",
+            notify(L10n.format("已移到废纸篓 \(count) 项，跳过 \(selected.count - count) 项",
                            "Moved \(count) to Trash, skipped \(selected.count - count)"))
             refresh()
         }

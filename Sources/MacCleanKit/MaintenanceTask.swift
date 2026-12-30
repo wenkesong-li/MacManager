@@ -24,16 +24,16 @@ public enum MaintenanceTask: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .freeUpRAM: L10n.tr("释放内存", rawValue, "Освободить ОЗУ")
-        case .freeUpPurgeableSpace: L10n.tr("释放可清除空间", rawValue, "Освободить место, доступное для очистки")
-        case .runMaintenanceScripts: L10n.tr("运行维护脚本", rawValue, "Запустить скрипты обслуживания")
-        case .verifyStartupDisk: L10n.tr("验证启动磁盘", rawValue, "Проверить загрузочный диск")
-        case .speedUpMail: L10n.tr("加速邮件", rawValue, "Ускорить Почту")
-        case .rebuildLaunchServices: L10n.tr("重建启动服务", rawValue, "Перестроить Launch Services")
-        case .reindexSpotlight: L10n.tr("重建 Spotlight 索引", rawValue, "Переиндексировать Spotlight")
-        case .flushDNSCache: L10n.tr("刷新 DNS 缓存", rawValue, "Очистить кэш DNS")
-        case .thinTimeMachineSnapshots: L10n.tr("精简 Time Machine 快照", rawValue, "Сократить снимки Time Machine")
-        case .pruneDocker: L10n.tr("回收 Docker 空间", rawValue, "Освободить место Docker")
+        case .freeUpRAM: L10n.tr("释放内存", "Free Up RAM", "Освободить ОЗУ")
+        case .freeUpPurgeableSpace: L10n.tr("释放可清除空间", "Free Up Purgeable Space", "Освободить место, доступное для очистки")
+        case .runMaintenanceScripts: L10n.tr("运行维护脚本", "Run Maintenance Scripts", "Запустить скрипты обслуживания")
+        case .verifyStartupDisk: L10n.tr("验证启动磁盘", "Verify Startup Disk", "Проверить загрузочный диск")
+        case .speedUpMail: L10n.tr("加速邮件", "Speed Up Mail", "Ускорить Почту")
+        case .rebuildLaunchServices: L10n.tr("重建启动服务", "Rebuild Launch Services", "Перестроить Launch Services")
+        case .reindexSpotlight: L10n.tr("重建 Spotlight 索引", "Reindex Spotlight", "Переиндексировать Spotlight")
+        case .flushDNSCache: L10n.tr("刷新 DNS 缓存", "Flush DNS Cache", "Очистить кэш DNS")
+        case .thinTimeMachineSnapshots: L10n.tr("精简 Time Machine 快照", "Thin Time Machine Snapshots", "Сократить снимки Time Machine")
+        case .pruneDocker: L10n.tr("回收 Docker 空间", "Reclaim Docker Space", "Освободить место Docker")
         }
     }
 

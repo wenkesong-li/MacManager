@@ -37,6 +37,12 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
 
     public var localeIdentifier: String { resolved.localeIdentifierForResolvedLanguage }
 
+    /// Preserve regional date and number conventions when following macOS.
+    package static var displayLocale: Locale {
+        let selected = current
+        return selected == .system ? .autoupdatingCurrent : Locale(identifier: selected.localeIdentifier)
+    }
+
     private var localeIdentifierForResolvedLanguage: String {
         switch self {
         case .system:
@@ -225,13 +231,9 @@ package final class InterfaceLanguage: NSObject, ObservableObject {
     }
 }
 
-/// Lightweight runtime localization used by both executables.
-///
-/// The project is mostly SwiftUI views plus model strings that were originally
-/// hard-coded. A full `.strings` migration would require touching almost every
-/// call site and packaging resource bundles for the custom app builder. This
-/// helper keeps the current no-resource build flow while still allowing instant
-/// switching between supported languages at runtime.
+/// UI strings shared by the app and menu helper. The signed bundle adds
+/// offline translations. Call sites keep the two primary languages available
+/// even when launched as a command-line executable without bundle resources.
 public enum L10n {
     /// Keeps newly added strings usable until a translation is supplied.
     /// Existing localized strings use the three-argument overload below.
@@ -7617,4 +7619,11 @@ public enum L10n {
         "刷新 DNS 缓存": "Очистить кэш DNS",
         "精简 Time Machine 快照": "Проредить снимки Time Machine",
     ]
+}
+
+extension Date {
+    /// For dates shown in the UI only. Persisted dates and filenames stay stable.
+    package func displayString(date: FormatStyle.DateStyle, time: FormatStyle.TimeStyle) -> String {
+        formatted(FormatStyle(date: date, time: time, locale: AppLanguage.displayLocale))
+    }
 }

@@ -1,5 +1,4 @@
 import Foundation
-import MacCleanKit
 import OSLog
 
 /// Walks an entire `.app` bundle and thins every fat Mach-O inside it via
@@ -43,13 +42,13 @@ public actor ThinAppBundleOperation {
                     "В пакете нет универсальных бинарных файлов Mach-O"
                 )
             case .bundleInUse(let pids):
-                L10n.tr(
+                L10n.format(
                     "应用包正被进程 \(pids.joined(separator: ", ")) 使用——请退出应用后重试",
                     "bundle is in use by process(es) \(pids.joined(separator: ", ")) — quit the app and try again",
                     "Пакет используют процессы \(pids.joined(separator: ", ")). Закройте приложение и повторите попытку"
                 )
             case .bundleVerifyFailed(let s):
-                L10n.tr(
+                L10n.format(
                     "精简会使应用的代码签名失效，因此已回滚：\(s)",
                     "thinning would have invalidated the app's code signature, so it was rolled back: \(s)",
                     "Удаление лишних архитектур сделало бы подпись кода приложения недействительной, поэтому изменения отменены: \(s)"

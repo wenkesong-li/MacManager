@@ -10,19 +10,19 @@ public enum LaunchServicesError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .backupFailed(let error):
-            return L10n.tr(
+            return L10n.format(
                 "备份失败：\(error.localizedDescription)",
                 "Backup failed: \(error.localizedDescription)",
                 "Не удалось создать резервную копию: \(error.localizedDescription)"
             )
         case .restoreFailed(let error):
-            return L10n.tr(
+            return L10n.format(
                 "恢复失败：\(error.localizedDescription)",
                 "Restore failed: \(error.localizedDescription)",
                 "Не удалось восстановить копию: \(error.localizedDescription)"
             )
         case .deleteFailed(let message):
-            return L10n.tr(
+            return L10n.format(
                 "删除失败：\(message)",
                 "Delete failed: \(message)",
                 "Не удалось удалить: \(message)"

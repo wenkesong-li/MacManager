@@ -82,7 +82,7 @@ struct HomeSystemOverview: View {
                         Button { state.selectedSidebarItem = .spaceLens } label: {
                             HStack(spacing: 4) {
                                 Text(L10n.tr("分析空间", "Analyze storage"))
-                                Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
+                                ManagerSymbol("arrow.up.right").font(.caption.weight(.semibold))
                             }.font(.callout.weight(.semibold)).foregroundStyle(theme.accent)
                         }.buttonStyle(.plain)
                     }
@@ -161,7 +161,7 @@ struct HomeSystemOverview: View {
     private var refreshButton: some View {
         Button(action: onRefresh) {
             if refreshing { ProgressView().controlSize(.small) }
-            else { Image(systemName: "arrow.clockwise") }
+            else { ManagerSymbol("arrow.clockwise") }
         }
         .buttonStyle(ToolIconStyle(compact: true))
         .accessibilityLabel(L10n.tr("刷新系统状态和废纸篓", "Refresh system stats and Trash"))
@@ -173,7 +173,7 @@ struct HomeSystemOverview: View {
         guard let reading, reading.stats != nil else {
             return reading == nil ? L10n.tr("读取中", "Reading") : L10n.tr("暂不可用", "Unavailable")
         }
-        return reading.updated.formatted(date: .omitted, time: .standard)
+        return reading.updated.displayString(date: .omitted, time: .standard)
     }
 
     private var statusIndicator: some View {
@@ -188,7 +188,7 @@ struct HomeSystemOverview: View {
 
     private var scanButton: some View {
         Button(action: startScan) {
-            Label(L10n.tr("智能扫描", "Smart Scan", "Умная проверка"), systemImage: "viewfinder")
+            Label(L10n.tr("智能扫描", "Smart Scan", "Умная проверка"), managerSymbol: "viewfinder")
                 .font(.system(size: compact ? 13 : 14, weight: .semibold))
                 .padding(.horizontal, compact ? 0 : 5)
                 .frame(minHeight: compact ? 28 : 35)
@@ -199,12 +199,12 @@ struct HomeSystemOverview: View {
 
     private var diskNameLabel: some View {
         HStack(spacing: 6) {
-            if theme != .polar { Image(systemName: "internaldrive") }
+            if theme != .polar { ManagerSymbol("internaldrive") }
             Text(diskName.components(separatedBy: " · ").first.flatMap { $0.isEmpty ? nil : $0 }
                  ?? L10n.tr("启动磁盘", "Startup disk"))
                 .font(theme == .polar ? .system(size: compact ? 16 : 20, weight: .semibold) : .callout)
                 .lineLimit(1).truncationMode(.middle)
-            Image(systemName: "chevron.forward").font(.caption2)
+            ManagerSymbol("chevron.forward").font(.caption2)
         }.contentShape(Rectangle())
     }
 
@@ -258,7 +258,7 @@ struct HomeSystemOverview: View {
             let icon = charging ? "battery.100.bolt" : "battery.\(Int((level * 4).rounded()) * 25)percent"
             Button { state.selectedSidebarItem = .awake } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: icon).foregroundStyle(level < 0.2 && !charging ? .orange : Color.secondary)
+                    ManagerSymbol(icon).foregroundStyle(level < 0.2 && !charging ? .orange : Color.secondary)
                     Text(level, format: .percent.precision(.fractionLength(0)))
                 }.padding(5).contentShape(Rectangle())
             }
@@ -280,8 +280,8 @@ struct HomeSystemOverview: View {
         guard let stats else { return "—" }
         let hours = Int(stats.uptime) / 3600
         let minutes = Int(stats.uptime) / 60 % 60
-        if hours >= 24 { return L10n.tr("已开机 \(hours / 24) 天 \(hours % 24) 小时", "Up \(hours / 24)d \(hours % 24)h") }
-        return L10n.tr("已开机 \(hours) 小时 \(minutes) 分钟", "Up \(hours)h \(minutes)m")
+        if hours >= 24 { return L10n.format("已开机 \(hours / 24) 天 \(hours % 24) 小时", "Up \(hours / 24)d \(hours % 24)h") }
+        return L10n.format("已开机 \(hours) 小时 \(minutes) 分钟", "Up \(hours)h \(minutes)m")
     }
 
     private var metrics: some View {
@@ -290,7 +290,7 @@ struct HomeSystemOverview: View {
         let networkColor: Color = theme == .dawn ? .orange : dark ? .mint : .teal
         let gpu = stats?.gpuUsage.map { "GPU " + $0.formatted(.percent.precision(.fractionLength(0))) }
         let cores = ProcessInfo.processInfo.activeProcessorCount
-        let coreLabel = L10n.tr("\(cores) 个逻辑核心", "\(cores) logical cores")
+        let coreLabel = L10n.format("\(cores) 个逻辑核心", "\(cores) logical cores")
         let memory = stats.map { FileSizeFormatter.format($0.memoryUsed) + " / " + FileSizeFormatter.format($0.memoryTotal) }
         let swap = stats.map { L10n.tr("交换空间", "Swap") + " " + FileSizeFormatter.format($0.swapUsed) }
         let upload = reading?.network.map { L10n.tr("上传", "Upload") + " " + $0.formattedOut }
@@ -397,9 +397,9 @@ private struct HomeMetric: View {
                 let inset: CGFloat = tight ? 10 : 18
                 VStack(alignment: .leading, spacing: tight ? 4 : 6) {
                     HStack(spacing: 5) {
-                        Label(name, systemImage: icon)
+                        Label(name, managerSymbol: icon)
                             .font(.system(size: tight ? 12 : 14, weight: .semibold))
-                        Image(systemName: "chevron.forward")
+                        ManagerSymbol("chevron.forward")
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(hovering ? color : .secondary)
                             .offset(x: hovering && !reduceMotion ? 3 : 0)
@@ -438,7 +438,7 @@ private struct HomeMetric: View {
         .accessibilityValue(value + " · " + caption)
         .overlay(alignment: .topTrailing) {
             Button { showing.toggle() } label: {
-                Image(systemName: "chart.xyaxis.line")
+                ManagerSymbol("chart.xyaxis.line")
                     .foregroundStyle(color)
             }
             .buttonStyle(ToolIconStyle(compact: true))
@@ -451,7 +451,7 @@ private struct HomeMetric: View {
 
     private var trend: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(name, systemImage: icon).font(.headline)
+            Label(name, managerSymbol: icon).font(.headline)
             Text(value + " · " + caption).font(.title3.weight(.semibold)).monospacedDigit()
             Text(detail).foregroundStyle(.secondary)
             graph.frame(height: 74)
@@ -459,7 +459,7 @@ private struct HomeMetric: View {
                let peak = points.map({ $0.1 }).max() {
                 let duration = max(1, Int(last.0.timeIntervalSince(first.0).rounded()))
                 let top = network ? NetworkRate.format(peak) : peak.formatted(.percent.precision(.fractionLength(1)))
-                Text(L10n.tr("近 \(duration) 秒峰值 \(top)", "Peak in the last \(duration)s · \(top)"))
+                Text(L10n.format("近 \(duration) 秒峰值 \(top)", "Peak in the last \(duration)s · \(top)"))
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Text(L10n.tr("正在等待更多采样…", "Waiting for more measurements…"))

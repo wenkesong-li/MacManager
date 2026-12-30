@@ -137,7 +137,7 @@ struct InteractiveDisk: View {
                 .position(center)
             ForEach(targets.indices, id: \.self) { index in
                 let lit = stars.contains(index)
-                Image(systemName: lit ? "star.fill" : "sparkle")
+                ManagerSymbol(lit ? "star.fill" : "sparkle")
                     .font(.system(size: lit ? 15 : 12, weight: .bold))
                     .foregroundStyle(lit ? Color.yellow : .white)
                     .frame(width: 23, height: 23)

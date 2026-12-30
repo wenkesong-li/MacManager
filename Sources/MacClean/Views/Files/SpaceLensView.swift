@@ -52,12 +52,12 @@ struct SpaceLensView: View {
             }
             if !isScanning {
                 Button(action: chooseFolder) {
-                    Label(L10n.tr("选择文件夹", "Choose folder"), systemImage: "folder")
+                    Label(L10n.tr("选择文件夹", "Choose folder"), managerSymbol: "folder")
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
                 .fixedSize()
                 if rootNode != nil {
-                    Button(action: startScan) { Image(systemName: "arrow.clockwise") }
+                    Button(action: startScan) { ManagerSymbol("arrow.clockwise") }
                         .buttonStyle(ToolIconStyle())
                         .help(L10n.tr("重新扫描", "Rescan"))
                         .accessibilityLabel(L10n.tr("重新扫描", "Rescan"))
@@ -73,12 +73,12 @@ struct SpaceLensView: View {
             if nav.breadcrumbs.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
-                        Button { nav.up(); startScan() } label: { Image(systemName: "chevron.up") }
+                        Button { nav.up(); startScan() } label: { ManagerSymbol("chevron.up") }
                             .buttonStyle(ToolIconStyle())
                             .disabled(!nav.canGoUp)
                             .help(L10n.tr("上一级", "Up one level", "На уровень выше"))
                             .accessibilityLabel(L10n.tr("上一级", "Up one level", "На уровень выше"))
-                        Button { nav.home(); startScan() } label: { Image(systemName: "house") }
+                        Button { nav.home(); startScan() } label: { ManagerSymbol("house") }
                             .buttonStyle(ToolIconStyle())
                             .disabled(!nav.canGoUp)
                             .help(L10n.tr("返回起点", "Back to start", "Вернуться в начало"))
@@ -95,7 +95,7 @@ struct SpaceLensView: View {
                             .accessibilityAddTraits(url == nav.current ? .isSelected : [])
 
                             if url != nav.breadcrumbs.last {
-                                Image(systemName: "chevron.forward")
+                                ManagerSymbol("chevron.forward")
                                     .accessibilityHidden(true)
                                     .font(.system(size: 9))
                                     .foregroundStyle(.primary.opacity(0.4))
@@ -122,7 +122,7 @@ struct SpaceLensView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(.primary.opacity(0.7))
                 if scanProgress.itemsScanned > 0 {
-                    Text(L10n.tr(
+                    Text(L10n.format(
                         "已扫描 \(scanProgress.itemsScanned.formatted()) 个项目",
                         "\(scanProgress.itemsScanned.formatted()) items scanned",
                         "Просканировано: \(scanProgress.itemsScanned.formatted())"
@@ -139,7 +139,7 @@ struct SpaceLensView: View {
             Spacer()
         } else if !treemapRects.isEmpty {
             HStack(spacing: 12) {
-                Text(L10n.tr("按大小显示前 \(treemapRects.count) 项",
+                Text(L10n.format("按大小显示前 \(treemapRects.count) 项",
                              "Showing the \(treemapRects.count) largest items",
                              "Самые крупные объекты: \(treemapRects.count)"))
                     .font(.callout).foregroundStyle(.secondary)
@@ -161,9 +161,9 @@ struct SpaceLensView: View {
                 }
             }
         } else if rootNode != nil {
-            ContentUnavailableView(
+            ToolEmptyState(
                 L10n.tr("没有可显示的文件", "No files to display", "Нет файлов для отображения"),
-                systemImage: "folder")
+                symbol: "folder")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             Spacer()
@@ -189,7 +189,7 @@ struct SpaceLensView: View {
                     inspect(node)
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: node.isDirectory ? "folder.fill" : "doc.fill")
+                        ManagerSymbol(node.isDirectory ? "folder.fill" : "doc.fill")
                             .font(.title3).foregroundStyle(color(for: node.fileTypeCategory))
                         VStack(alignment: .leading, spacing: 6) {
                             Text(node.name).lineLimit(1).truncationMode(.middle)
@@ -199,7 +199,7 @@ struct SpaceLensView: View {
                         }
                         Text(node.formattedSize).monospacedDigit().fixedSize()
                         if node.isDirectory {
-                            Image(systemName: "chevron.forward")
+                            ManagerSymbol("chevron.forward")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -211,7 +211,7 @@ struct SpaceLensView: View {
                 .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
                 .help(node.url.path(percentEncoded: false))
                 Button { NSWorkspace.shared.activateFileViewerSelecting([node.url]) } label: {
-                    Image(systemName: "magnifyingglass")
+                    ManagerSymbol("magnifyingglass")
                 }
                 .buttonStyle(ToolIconStyle())
                 .help(L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder"))

@@ -131,7 +131,7 @@ struct ArchivesView: View {
 
     private var empty: some View {
         VStack(spacing: 13) {
-            Image(systemName: extracting ? "archivebox.fill" : "folder.badge.plus")
+            ManagerSymbol(extracting ? "archivebox.fill" : "folder.badge.plus")
                 .font(.system(size: 44, weight: .medium))
                 .foregroundStyle(Color.managerAccent)
                 .frame(width: 90, height: 78)
@@ -145,7 +145,7 @@ struct ArchivesView: View {
                 .environment(\.layoutDirection, .leftToRight)
             Button { choose() } label: {
                 Label(extracting ? L10n.tr("选择压缩包", "Choose archives") : L10n.tr("添加文件或文件夹", "Add files or folders"),
-                      systemImage: "plus")
+                      managerSymbol: "plus")
             }.buttonStyle(ToolActionStyle(.primary)).padding(.top, 4)
         }
     }
@@ -153,10 +153,10 @@ struct ArchivesView: View {
     private var inputs: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(L10n.tr("已添加 \(sources.count) 项", "\(sources.count) items")).font(.headline)
+                Text(L10n.format("已添加 \(sources.count) 项", "\(sources.count) items")).font(.headline)
                 Spacer()
                 Button(L10n.tr("清空", "Clear")) { sources = []; resetOutput() }
-                Button { choose() } label: { Label(L10n.tr("继续添加", "Add more"), systemImage: "plus") }
+                Button { choose() } label: { Label(L10n.tr("继续添加", "Add more"), managerSymbol: "plus") }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true)).padding(12)
             Divider()
             List(sources, id: \.path) { url in
@@ -176,7 +176,7 @@ struct ArchivesView: View {
                     Button {
                         sources.removeAll { $0 == url }
                         if sources.isEmpty { resetOutput() }
-                    } label: { Image(systemName: "xmark") }
+                    } label: { ManagerSymbol("xmark") }
                         .buttonStyle(ToolIconStyle()).help(L10n.tr("移出列表", "Remove from list"))
                         .accessibilityLabel(L10n.tr("移出列表", "Remove from list"))
                         .accessibilityValue(url.lastPathComponent)
@@ -189,7 +189,7 @@ struct ArchivesView: View {
         let rows = search.isEmpty ? archive.items : archive.items.filter { $0.path.localizedCaseInsensitiveContains(search) }
         return VStack(spacing: 0) {
             HStack {
-                Image(systemName: archive.encrypted ? "lock.fill" : "doc.zipper").foregroundStyle(Color.managerAccent)
+                ManagerSymbol(archive.encrypted ? "lock.fill" : "doc.zipper").foregroundStyle(Color.managerAccent)
                 Text(verbatim: archive.url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Text(FileSizeFormatter.format(archive.packedBytes) + " → " + FileSizeFormatter.format(archive.bytes))
@@ -199,13 +199,13 @@ struct ArchivesView: View {
                     if archive.encrypted { passwordPrompt = .verify } else { verify(archive) }
                 } label: {
                     Label(verified ? L10n.tr("校验通过", "Verified") : L10n.tr("校验", "Verify"),
-                          systemImage: verified ? "checkmark.seal.fill" : "checkmark.shield")
+                          managerSymbol: verified ? "checkmark.seal.fill" : "checkmark.shield")
                 }.help(L10n.tr("读取整个压缩包，检查是否损坏，不写入文件。", "Read every entry without extracting files."))
                 Button(L10n.tr("更换", "Change")) { choose() }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true)).padding(12)
             HStack {
                 ToolSearchField(L10n.tr("筛选文件路径", "Filter paths"), text: $search)
-                Text(L10n.tr("已选 \(selected.count) / \(archive.items.count)", "\(selected.count) / \(archive.items.count) selected"))
+                Text(L10n.format("已选 \(selected.count) / \(archive.items.count)", "\(selected.count) / \(archive.items.count) selected"))
                     .font(.callout.monospacedDigit()).foregroundStyle(Color.managerMuted)
                     .help(L10n.tr("包含筛选后隐藏的已选条目", "Includes selected entries hidden by the filter"))
                 Button(search.isEmpty ? L10n.tr("全选", "Select all") : L10n.tr("仅选结果", "Only results")) {
@@ -219,7 +219,7 @@ struct ArchivesView: View {
                     updateSelection(item, on: on, in: archive)
                 })) {
                     HStack(spacing: 9) {
-                        Image(systemName: item.directory ? "folder.fill" : item.encrypted ? "lock.fill" : "doc").foregroundStyle(Color.managerAccent).frame(width: 18)
+                        ManagerSymbol(item.directory ? "folder.fill" : item.encrypted ? "lock.fill" : "doc").foregroundStyle(Color.managerAccent).frame(width: 18)
                         Text(verbatim: item.path).lineLimit(1).truncationMode(.middle).help(item.path)
                         Spacer()
                         if !item.directory {
@@ -233,9 +233,9 @@ struct ArchivesView: View {
                 if rows.isEmpty {
                     VStack(spacing: 10) {
                         if search.isEmpty {
-                            Label(L10n.tr("压缩包中没有文件", "This archive is empty"), systemImage: "archivebox")
+                            Label(L10n.tr("压缩包中没有文件", "This archive is empty"), managerSymbol: "archivebox")
                         } else {
-                            Label(L10n.tr("没有匹配的条目", "No matching entries"), systemImage: "magnifyingglass")
+                            Label(L10n.tr("没有匹配的条目", "No matching entries"), managerSymbol: "magnifyingglass")
                             Button(L10n.tr("清空筛选", "Clear filter")) { search = "" }
                                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
                         }
@@ -269,11 +269,11 @@ struct ArchivesView: View {
     private var queue: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(L10n.tr("批量处理 · \(batch.count) 个包", "Batch · \(batch.count) archives")).font(.headline)
+                Text(L10n.format("批量处理 · \(batch.count) 个包", "Batch · \(batch.count) archives")).font(.headline)
                 Spacer()
                 Button(L10n.tr("清空", "Clear")) { clearExtraction() }
                 Button { choose() } label: {
-                    Label(L10n.tr("继续添加", "Add more"), systemImage: "plus")
+                    Label(L10n.tr("继续添加", "Add more"), managerSymbol: "plus")
                 }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true)).padding(12)
             Divider()
@@ -294,7 +294,7 @@ struct ArchivesView: View {
                     Button {
                         if sharedPassword { passwordPrompt = .batchVerify } else { processBatch(.verify) }
                     } label: {
-                        Label(L10n.tr("批量校验", "Verify pending"), systemImage: "checkmark.shield")
+                        Label(L10n.tr("批量校验", "Verify pending"), managerSymbol: "checkmark.shield")
                     }
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
                     .help(L10n.tr("仅检查尚未解压的压缩包，不写入文件。", "Test archives not yet extracted without writing files."))
@@ -313,7 +313,7 @@ struct ArchivesView: View {
             }
         }
         let extracted = batch.count - remaining
-        return L10n.tr("已解压 \(extracted) · 已校验 \(verified) · 失败 \(failed)",
+        return L10n.format("已解压 \(extracted) · 已校验 \(verified) · 失败 \(failed)",
                        "Extracted \(extracted) · Verified \(verified) · Failed \(failed)")
     }
 
@@ -346,7 +346,7 @@ struct ArchivesView: View {
                     }
                 }
                 if !validOutput {
-                    Label(L10n.tr("请换一个输出名称。", "Choose a different output name."), systemImage: "exclamationmark.triangle")
+                    Label(L10n.tr("请换一个输出名称。", "Choose a different output name."), managerSymbol: "exclamationmark.triangle")
                         .font(.callout).foregroundStyle(.orange)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -359,7 +359,7 @@ struct ArchivesView: View {
                     Spacer()
                     if format == .zip {
                         Toggle(isOn: $encryptZIP) {
-                            Label(L10n.tr("加密", "Encrypt"), systemImage: encryptZIP ? "lock.fill" : "lock.open")
+                            Label(L10n.tr("加密", "Encrypt"), managerSymbol: encryptZIP ? "lock.fill" : "lock.open")
                         }
                         .toggleStyle(.checkbox)
                         .help(L10n.tr("使用 AES-256 保护 ZIP 内文件内容。文件名仍可见。", "Protect ZIP file contents with AES-256. Names remain visible."))
@@ -381,11 +381,11 @@ struct ArchivesView: View {
                 HStack {
                     Button { chooseFolder() } label: {
                         HStack {
-                            Image(systemName: "folder")
+                            ManagerSymbol("folder")
                             Text(verbatim: folder.map(abbreviated) ?? L10n.tr("选择保存位置", "Choose destination"))
                                 .lineLimit(1).truncationMode(.middle)
                             Spacer()
-                            Image(systemName: "chevron.up.chevron.down")
+                            ManagerSymbol("chevron.up.chevron.down")
                         }.contentShape(Rectangle())
                     }.buttonStyle(ToolActionStyle(.secondary))
                         .help(folder?.path ?? L10n.tr("选择保存位置", "Choose destination"))
@@ -414,7 +414,7 @@ struct ArchivesView: View {
     }
 
     private var startTitle: String {
-        if batching { return L10n.tr("批量解压 (\(remaining))", "Extract (\(remaining))") }
+        if batching { return L10n.format("批量解压 (\(remaining))", "Extract (\(remaining))") }
         if !extracting && format == .zip && encryptZIP { return L10n.tr("加密压缩…", "Encrypt ZIP…") }
         return extracting ? L10n.tr("解压所选", "Extract selected") : L10n.tr("开始压缩", "Compress")
     }
@@ -441,7 +441,7 @@ struct ArchivesView: View {
 
     private func completed(_ url: URL) -> some View {
         VStack(spacing: 14) {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 46)).foregroundStyle(.green)
+            ManagerSymbol("checkmark.circle.fill").font(.system(size: 46)).foregroundStyle(.green)
             Text(extracting ? L10n.tr("解压完成", "Extracted") : L10n.tr("压缩完成", "Compressed")).font(.title2.bold())
             Text(verbatim: abbreviated(url)).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
             HStack {
@@ -627,17 +627,17 @@ private struct ArchiveQueueRow: View {
                 NSWorkspace.shared.activateFileViewerSelecting([entry.output ?? entry.source])
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: icon).font(.title2).foregroundStyle(tint).frame(width: 26)
+                    ManagerSymbol(icon).font(.title2).foregroundStyle(tint).frame(width: 26)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: entry.source.lastPathComponent).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                         Text(verbatim: detail).font(.callout).foregroundStyle(tint).lineLimit(2).truncationMode(.middle)
                     }
                     Spacer()
-                    Image(systemName: "folder").foregroundStyle(.secondary)
+                    ManagerSymbol("folder").foregroundStyle(.secondary)
                 }.padding(.vertical, 7).contentShape(Rectangle())
             }.buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: .managerAccent)).help((entry.output ?? entry.source).path + "\n" + detail)
             .accessibilityHint(L10n.tr("在访达中显示", "Show in Finder"))
-            Button(action: remove) { Image(systemName: "xmark") }
+            Button(action: remove) { ManagerSymbol("xmark") }
                 .buttonStyle(ToolIconStyle()).help(L10n.tr("移出列表", "Remove from list"))
                 .accessibilityLabel(L10n.tr("移出列表", "Remove from list"))
                 .accessibilityValue(entry.source.lastPathComponent)
@@ -666,7 +666,7 @@ private struct ArchiveQueueRow: View {
         case .waiting:
             return (entry.source.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
         case .verified(let count, let bytes):
-            return L10n.tr("校验通过 · \(count) 项 · ", "Verified · \(count) items · ") + FileSizeFormatter.format(bytes)
+            return L10n.format("校验通过 · \(count) 项 · ", "Verified · \(count) items · ") + FileSizeFormatter.format(bytes)
         case .extracted(let url):
             return L10n.tr("已解压 · ", "Extracted · ") + (url.path as NSString).abbreviatingWithTildeInPath
         case .failed(let reason):
@@ -692,7 +692,7 @@ private struct ArchivePasswordView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             Label(creating ? L10n.tr("设置 ZIP 密码", "Set ZIP password") : L10n.tr("输入 ZIP 密码", "Enter ZIP password"),
-                  systemImage: "lock.fill").font(.title2.bold())
+                  managerSymbol: "lock.fill").font(.title2.bold())
             Text(creating
                  ? L10n.tr("使用 AES-256 加密文件内容，文件名仍可见。密码不会保存，请妥善保管。",
                            "AES-256 protects file contents. Names remain visible. This password is not saved.")

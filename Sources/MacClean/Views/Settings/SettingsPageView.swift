@@ -9,6 +9,54 @@ enum SettingsAnchor: Hashable {
     case updates, about, shortcuts(ShortcutCategory)
 }
 
+/// Reserve the full width of a localized control. When the label no longer
+/// fits beside it, keep the same control on the next line so a resize won't
+/// interrupt shortcut recording, typing, or keyboard focus.
+struct SettingsPairLayout: Layout {
+    var minimumLabelWidth: CGFloat = 232
+    var spacing: CGFloat = 12
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = frames(width: proposal.width, subviews: subviews)
+        return frames.reduce(CGRect.null) { $0.union($1) }.size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (child, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
+            child.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                        anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func frames(width: CGFloat?, subviews: Subviews) -> [CGRect] {
+        guard subviews.count == 2 else { return [] }
+        let control = subviews[1].sizeThatFits(.unspecified)
+        let available: CGFloat
+        if let width, width.isFinite {
+            available = max(0, width)
+        } else {
+            available = max(minimumLabelWidth, subviews[0].sizeThatFits(.unspecified).width)
+                + spacing + control.width
+        }
+        let stacked = available < minimumLabelWidth + spacing + control.width
+        let labelWidth = stacked ? available : available - spacing - control.width
+        let label = subviews[0].sizeThatFits(ProposedViewSize(width: labelWidth, height: nil))
+        if stacked {
+            let action = subviews[1].sizeThatFits(ProposedViewSize(width: available, height: nil))
+            return [
+                CGRect(x: 0, y: 0, width: available, height: label.height),
+                CGRect(x: 0, y: label.height + 7, width: min(available, action.width), height: action.height)
+            ]
+        }
+        let height = max(label.height, control.height)
+        return [
+            CGRect(x: 0, y: (height - label.height) / 2, width: labelWidth, height: label.height),
+            CGRect(x: available - control.width, y: (height - control.height) / 2,
+                   width: control.width, height: control.height)
+        ]
+    }
+}
+
 struct SettingsPageView: View {
     @Environment(AppState.self) private var state
 
@@ -192,6 +240,18 @@ struct SettingsPageView: View {
         pane = section
     }
 
+    private func directoryWidth(available: CGFloat) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let longest = Pane.allCases.map {
+            ceil(($0.heading as NSString).size(withAttributes: [.font: font]).width)
+        }.max() ?? 0
+        // Account for shelf insets, row padding, icon, spacing and a visible scrollbar.
+        let scroller = NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        let preferred = longest + 24 + 18 + 21 + 8 + 5 + scroller
+        return min(max(186, preferred), 268, available - 572)
+    }
+
     var body: some View {
         GeometryReader { area in
             let compact = area.size.width < 758
@@ -199,7 +259,7 @@ struct SettingsPageView: View {
             HStack(alignment: .top, spacing: 20) {
                 if !compact {
                     directory
-                        .frame(width: area.size.width >= 930 ? 210 : 186)
+                        .frame(width: directoryWidth(available: area.size.width))
                 }
                 // This column stays mounted across width changes so an editor
                 // or shortcut recorder keeps its active selection.
@@ -296,12 +356,15 @@ struct SettingsPageView: View {
                     ForEach(results) { item in
                         Button { open(item.pane, at: item.id) } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: item.pane.symbol)
+                                ManagerSymbol(item.pane.symbol)
                                     .frame(width: 22).foregroundStyle(accent)
-                                Text(item.title).font(.body.weight(.medium))
-                                Spacer(minLength: 0)
-                                Text(item.pane.heading).foregroundStyle(Color.managerMuted).font(.callout)
-                                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+                                SettingsPairLayout(minimumLabelWidth: 214) {
+                                    Text(item.title).font(.body.weight(.medium))
+                                    Text(item.pane.heading).foregroundStyle(Color.managerMuted).font(.callout)
+                                }
+                                .fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.leading)
+                                ManagerSymbol("chevron.forward").font(.caption).foregroundStyle(.secondary)
                             }
                             .padding(.horizontal, 12).frame(minHeight: 42)
                             .contentShape(Rectangle())
@@ -315,9 +378,9 @@ struct SettingsPageView: View {
     }
 
     private var settingsTitle: some View {
-        Label(SidebarItem.settings.title, systemImage: "gearshape")
+        Label(SidebarItem.settings.title, managerSymbol: "gearshape")
             .font(.system(size: 20, weight: .semibold))
-            .fixedSize()
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel(SidebarItem.settings.title)
             .accessibilityAddTraits(.isHeader)
     }
@@ -333,7 +396,7 @@ struct SettingsPageView: View {
         Button { open(.about, at: .updates) } label: {
             HStack(spacing: 5) {
                 Text("v" + selfUpdater.installedVersion).monospacedDigit()
-                Image(systemName: "chevron.forward").font(.caption2.bold())
+                ManagerSymbol("chevron.forward").font(.caption2.bold())
             }
         }
         .buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -353,6 +416,7 @@ struct SettingsPageView: View {
                                 Text(chapter.title)
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(Color.managerMuted)
+                                    .fixedSize(horizontal: false, vertical: true)
                                     .padding(.leading, 9).padding(.bottom, 3)
                                     .accessibilityAddTraits(.isHeader)
                                 ForEach(chapter.panes, id: \.self) { section in
@@ -376,15 +440,16 @@ struct SettingsPageView: View {
         let selected = section == pane && term.isEmpty
         return Button { open(section) } label: {
             HStack(spacing: 8) {
-                Image(systemName: section.symbol)
+                ManagerSymbol(section.symbol)
                     .font(.system(size: 15, weight: selected ? .semibold : .regular))
                     .frame(width: 21)
                     .foregroundStyle(selected ? accent : Color.managerMuted)
                     .accessibilityHidden(true)
                 Text(section.heading)
                     .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                    .lineLimit(2).multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+                    .multilineTextAlignment(.leading).allowsTightening(true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 9).padding(.vertical, 4)
             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
@@ -434,13 +499,15 @@ struct SettingsPageView: View {
                         HStack(spacing: 7) {
                             Image(systemName: pane.symbol).foregroundStyle(accent)
                             Text(pane.heading).font(.headline)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             Image(systemName: "chevron.up.chevron.down").font(.caption.bold())
                         }
                         .padding(.horizontal, 11).frame(minHeight: 32)
                         .background(accent.opacity(0.105), in: RoundedRectangle(cornerRadius: 10))
                         .contentShape(Rectangle())
                     }
-                    .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+                    .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(L10n.tr("设置分类", "Settings category"))
                     .accessibilityValue(pane.label)
                     .help(L10n.tr("切换设置分类", "Switch settings category"))
@@ -471,7 +538,7 @@ struct SettingsPageView: View {
 
     private func rowLabel(_ symbol: String, _ tint: Color, _ title: String, _ detail: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
+            ManagerSymbol(symbol)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(accent)
                 .frame(width: 30, height: 30)
@@ -525,7 +592,7 @@ struct SettingsPageView: View {
             }
             .pickerStyle(.inline)
         } label: {
-            HStack(spacing: 12) {
+            SettingsPairLayout() {
                 rowLabel(symbol, tint, title, detail)
                 HStack(spacing: 8) {
                     Text(label(selection.wrappedValue)).font(.body.weight(.medium))
@@ -534,7 +601,7 @@ struct SettingsPageView: View {
                 .padding(.horizontal, 12)
                 .frame(minHeight: 34)
                 .background(.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 10))
-                .fixedSize()
+                .fixedSize(horizontal: false, vertical: true)
             }
             .contentShape(Rectangle())
         }
@@ -575,7 +642,7 @@ struct SettingsPageView: View {
                 }
             }
             if !selfUpdater.usesInAppUpdates, case .failed(let message) = updateState {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
+                Label(message, managerSymbol: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             if !selfUpdater.usesInAppUpdates, case .available(let version, let url) = updateState {
@@ -601,9 +668,9 @@ struct SettingsPageView: View {
                    let delta = receipt["delta"] as? Bool, let bytes = receipt["bytes"] as? NSNumber,
                    bytes.int64Value > 0 {
                     let kind = delta ? L10n.tr("增量包", "Delta", "Дельта") : L10n.tr("完整包", "Full", "Полный пакет")
-                    let size = ByteCountFormatter.string(fromByteCount: bytes.int64Value, countStyle: .file)
+                    let size = FileSizeFormatter.format(bytes.int64Value)
                     Label(L10n.tr("本次更新", "This update", "Это обновление") + " · " + kind + " · " + size,
-                          systemImage: "arrow.down.circle")
+                          managerSymbol: "arrow.down.circle")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 if let message = selfUpdater.lastError {
@@ -639,7 +706,7 @@ struct SettingsPageView: View {
 
     private var lastCheckedDescription: String {
         let date = Date(timeIntervalSinceReferenceDate: lastUpdateCheckTimestamp)
-        return date.formatted(date: .abbreviated, time: .shortened)
+        return date.displayString(date: .abbreviated, time: .shortened)
     }
 
     @ViewBuilder
@@ -649,7 +716,7 @@ struct SettingsPageView: View {
                 selfUpdater.checkForUpdates()
             } label: {
                 Label(L10n.tr("检查更新", "Check for Updates", "Проверить обновления"),
-                      systemImage: "arrow.triangle.2.circlepath")
+                      managerSymbol: "arrow.triangle.2.circlepath")
             }
             .buttonStyle(ToolActionStyle(.primary))
             .disabled(!selfUpdater.canCheckForUpdates || selfUpdater.isPreparingInstallation)
@@ -665,11 +732,11 @@ struct SettingsPageView: View {
                 }
             case .upToDate:
                 HStack(spacing: 4) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    ManagerSymbol("checkmark.circle.fill").foregroundStyle(.green)
                     Text(L10n.tr("已是最新", "Up to date", "Установлена последняя версия"))
                     Button(action: startUpdateCheck) {
                         Label(L10n.tr("检查更新", "Check for Updates", "Проверить обновления"),
-                              systemImage: "arrow.clockwise").labelStyle(.iconOnly)
+                              managerSymbol: "arrow.clockwise").labelStyle(.iconOnly)
                     }
                     .buttonStyle(ToolIconStyle(compact: true))
                     .help(L10n.tr("检查更新", "Check for Updates", "Проверить обновления"))
@@ -688,7 +755,7 @@ struct SettingsPageView: View {
         if UpdateChecker.isHomebrewInstall() {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("发现版本 \(version)。请使用 Homebrew 更新：", "Version \(version) is available. Update with Homebrew:", "Доступна версия \(version). Обновите через Homebrew:"))
+                    Text(L10n.format("发现版本 \(version)。请使用 Homebrew 更新：", "Version \(version) is available. Update with Homebrew:", "Доступна версия \(version). Обновите через Homebrew:"))
                     Text(Self.brewUpgradeCommand)
                         .font(.system(.body, design: .monospaced))
                         .textSelection(.enabled)
@@ -698,13 +765,13 @@ struct SettingsPageView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(Self.brewUpgradeCommand, forType: .string)
                 } label: {
-                    Label(L10n.tr("复制", "Copy", "Скопировать"), systemImage: "doc.on.doc")
+                    Label(L10n.tr("复制", "Copy", "Скопировать"), managerSymbol: "doc.on.doc")
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
             }
         } else {
             HStack {
-                Text(L10n.tr("发现版本 \(version)。", "Version \(version) is available.", "Доступна версия \(version)."))
+                Text(L10n.format("发现版本 \(version)。", "Version \(version) is available.", "Доступна версия \(version)."))
                 Spacer()
                 Button(L10n.tr("查看发布页", "View Release", "Открыть страницу релиза")) { NSWorkspace.shared.open(url) }
                     .buttonStyle(ToolActionStyle(.primary))
@@ -747,9 +814,9 @@ struct SettingsPageView: View {
     private var generalSection: some View {
         card(L10n.tr("登录与启动", "Login & startup", "Запуск")) {
             switchRow("power", .blue, L10n.tr("登录时启动", "Launch at login", "Запускать при входе"),
-                      L10n.tr("登录 macOS 时自动打开 \(MCConstants.appName)。", "Open \(MCConstants.appName) when you sign in to macOS.", "Открывать \(MCConstants.appName) при входе в macOS."),
+                      L10n.format("登录 macOS 时自动打开 \(MCConstants.appName)。", "Open \(MCConstants.appName) when you sign in to macOS.", "Открывать \(MCConstants.appName) при входе в macOS."),
                       isOn: launchAtLoginBinding, busy: loginLauncher.isBusy)
-            HStack(spacing: 12) {
+            SettingsPairLayout() {
                 rowLabel("macwindow", .indigo, L10n.tr("登录后的行为", "At login"),
                          loginPresentation == .background
                          ? L10n.tr("只显示菜单栏图标，点图标可打开主窗口。", "Start in the menu bar. Click the icon to open the window.")
@@ -758,16 +825,15 @@ struct SettingsPageView: View {
                            options: LoginPresentation.allCases.map {
                     .init($0, $0.title, $0 == .background ? "menubar.rectangle" : "macwindow")
                 })
-                .frame(width: 194, alignment: .trailing)
             }
             .disabled(loginLauncher.isBusy || !launchAtLogin)
             if loginLauncher.status == .requiresApproval {
                 Label(L10n.tr("需要在“系统设置 → 通用 → 登录项”中批准", "Needs approval in System Settings → General → Login Items", "Требуется разрешение в разделе «Системные настройки» → «Основные» → «Объекты входа и расширения»"),
-                      systemImage: "exclamationmark.triangle.fill")
+                      managerSymbol: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
             if let err = loginLauncher.lastError {
-                Label(err.localizedDescription, systemImage: "exclamationmark.triangle.fill")
+                Label(err.localizedDescription, managerSymbol: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
         }
@@ -786,7 +852,7 @@ struct SettingsPageView: View {
                       isOn: launcher.toggle($showMenuBarWidget), busy: launcher.isBusy)
             if showMenuBarWidget { widgetStatusRow.padding(.leading, 42) }
             if let err = launcher.lastError {
-                Label(err.localizedDescription, systemImage: "exclamationmark.triangle.fill")
+                Label(err.localizedDescription, managerSymbol: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
         }
@@ -804,7 +870,7 @@ struct SettingsPageView: View {
             }
             .disabled(!showMenuBarWidget)
             if !showMenuBarWidget {
-                Label(HealthAlertStrings.widgetRequired, systemImage: "info.circle")
+                Label(HealthAlertStrings.widgetRequired, managerSymbol: "info.circle")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -819,6 +885,7 @@ struct SettingsPageView: View {
                     L10n.tr("切换后会立即应用到主界面和菜单栏小组件。", "Changes apply immediately to the main window and menu-bar widget.", "Язык сразу меняется в главном окне и виджете в строке меню."),
                     selection: Binding(get: { AppLanguage(rawValue: appLanguageRaw) ?? .system }, set: { choice in
                         InterfaceLanguage.shared.select(choice)
+                        FinderActionStore().refresh()
                         selectable = LanguagePreferences.selectableLanguages()
                     }), choices: AppLanguage.allCases) { choice in
                 choice == .system ? choice.pickerLabel + " · " + choice.resolved.pickerLabel : choice.pickerLabel
@@ -828,10 +895,9 @@ struct SettingsPageView: View {
 
     private var appearanceSection: some View {
         card(L10n.tr("主题与外观", "Theme and appearance", "Тема и оформление")) {
-            HStack(spacing: 12) {
-                Label(L10n.tr("显示昵称", "Display nickname", "Отображаемое имя"), systemImage: "person.crop.circle")
-                    .font(.headline).fixedSize()
-                Spacer(minLength: 4)
+            SettingsPairLayout(minimumLabelWidth: 170) {
+                Label(L10n.tr("显示昵称", "Display nickname", "Отображаемое имя"), managerSymbol: "person.crop.circle")
+                    .font(.headline).fixedSize(horizontal: false, vertical: true)
                 WorkspaceNameButton(font: .body.weight(.medium), settings: true)
             }
             Divider()
@@ -864,7 +930,7 @@ struct SettingsPageView: View {
                 ToolSearchField(L10n.tr("搜索语言", "Search languages", "Поиск языков"), text: $languageSearch)
 
                 if filteredLanguages.isEmpty {
-                    Text(L10n.tr("没有语言匹配“\(languageSearch)”。", "No languages match “\(languageSearch)”.", "Языки по запросу «\(languageSearch)» не найдены."))
+                    Text(L10n.format("没有语言匹配“\(languageSearch)”。", "No languages match “\(languageSearch)”.", "Языки по запросу «\(languageSearch)» не найдены."))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -892,7 +958,7 @@ struct SettingsPageView: View {
 
     private var excludedFoldersSection: some View {
         card(L10n.tr("排除文件夹", "Excluded Folders", "Исключённые папки")) {
-            Text(L10n.tr(
+            Text(L10n.format(
                 "这些文件夹及其子项不会出现在清理扫描结果中，也无法被 \(MCConstants.appName) 删除（包括粉碎器）。仅限主目录或 /Volumes 下的路径。",
                 "These folders and their contents are hidden from cleanup scans and cannot be deleted by \(MCConstants.appName) (including Shredder). Only paths under your home folder or /Volumes.",
                 "Эти папки и их содержимое не показываются в сканах очистки и не могут быть удалены \(MCConstants.appName) (включая Шредер). Только пути в домашней папке или /Volumes."
@@ -912,7 +978,7 @@ struct SettingsPageView: View {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                         } label: {
                             HStack(spacing: 10) {
-                                Image(systemName: "folder.fill").font(.title2).foregroundStyle(.blue)
+                                ManagerSymbol("folder.fill").font(.title2).foregroundStyle(.blue)
                                 Text(path)
                                     .font(.system(.body, design: .monospaced))
                                     .lineLimit(2)
@@ -936,12 +1002,12 @@ struct SettingsPageView: View {
             }
 
             Button(action: addExcludedFolder) {
-                Label(L10n.tr("添加文件夹…", "Add Folder…", "Добавить папку…"), systemImage: "folder.badge.plus")
+                Label(L10n.tr("添加文件夹…", "Add Folder…", "Добавить папку…"), managerSymbol: "folder.badge.plus")
             }
             .buttonStyle(ToolActionStyle(.primary))
 
             if let exclusionError {
-                Label(exclusionError, systemImage: "exclamationmark.triangle.fill")
+                Label(exclusionError, managerSymbol: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.callout)
             }
@@ -987,7 +1053,7 @@ struct SettingsPageView: View {
         case .reject(.outsideAllowedRoots):
             return L10n.tr("只能排除主目录或 /Volumes 下的文件夹。", "Only folders under your home directory or /Volumes can be excluded.", "Можно исключать только папки в домашнем каталоге или /Volumes.")
         case .reject(.atCapacity):
-            return L10n.tr(
+            return L10n.format(
                 "最多可排除 \(FolderExclusionPreferences.defaultMaxCount) 个文件夹。",
                 "You can exclude at most \(FolderExclusionPreferences.defaultMaxCount) folders.",
                 "Можно исключить не больше \(FolderExclusionPreferences.defaultMaxCount) папок."
@@ -1116,7 +1182,7 @@ struct SettingsPageView: View {
                 HStack(spacing: 12) {
                     rowLabel("doc.text", .indigo, ProjectStrings.license,
                              L10n.tr("3.0 新增自有内容仅限非商业使用。查看项目和第三方声明", "New original 3.0 materials are for noncommercial use. View terms and third-party notices."))
-                    Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                    ManagerSymbol("chevron.forward").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 4).contentShape(Rectangle())
@@ -1130,7 +1196,7 @@ struct SettingsPageView: View {
         Link(destination: url) {
             HStack(spacing: 12) {
                 rowLabel(icon, tint, title, caption)
-                Image(systemName: "arrow.up.right")
+                ManagerSymbol("arrow.up.right")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
@@ -1148,7 +1214,7 @@ struct SettingsPageView: View {
     @ViewBuilder
     private var widgetStatusRow: some View {
         HStack {
-            Image(systemName: statusGlyph)
+            ManagerSymbol(statusGlyph)
                 .foregroundStyle(statusColor)
             Text(L10n.tr("组件状态：", "Widget status:", "Состояние виджета:"))
                 .foregroundStyle(.secondary)

@@ -113,8 +113,14 @@ struct MarkupEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             ViewThatFits(in: .horizontal) {
-                tools
-                ScrollView(.horizontal) { tools.fixedSize(horizontal: true, vertical: false) }
+                tools.fixedSize()
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) { tools.fixedSize() }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .onChange(of: document.tool, initial: true) { _, tool in
+                            proxy.scrollTo(tool.id)
+                        }
+                }
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             Divider()
@@ -147,7 +153,7 @@ struct MarkupEditor: View {
     private var tools: some View {
         HStack(spacing: 3) {
             ForEach(MarkupTool.allCases) { tool in
-                toolButton(tool)
+                toolButton(tool).id(tool.id)
             }
             Divider().frame(height: 26).padding(.horizontal, 6)
             editButton("arrow.uturn.backward", L10n.tr("撤销", "Undo") + " ⌘Z", action: document.undo)
@@ -162,11 +168,12 @@ struct MarkupEditor: View {
         return Button { document.select(tool) } label: {
             VStack(spacing: 4) {
                 if tool == .drop { DropMarkerIcon().frame(height: 19) }
-                else { Image(systemName: tool.icon).font(.system(size: 16, weight: .medium)).frame(height: 19) }
-                Text(tool.title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                else { ManagerSymbol(tool.icon).font(.system(size: 16, weight: .medium)).frame(height: 19) }
+                Text(tool.title).font(.system(size: 11, weight: .medium))
+                    .fixedSize().padding(.horizontal, 5)
             }
             .foregroundStyle(active ? Color.white : .primary)
-            .frame(minWidth: 34, maxWidth: 72, minHeight: 46)
+            .frame(minWidth: 34, minHeight: 46)
             .background {
                 if active { RoundedRectangle(cornerRadius: 9).fill(theme.actionGradient) }
             }
@@ -181,7 +188,7 @@ struct MarkupEditor: View {
 
     private func editButton(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+            ManagerSymbol(icon).font(.system(size: 13, weight: .semibold))
                 .frame(width: 29, height: 29)
                 .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
@@ -200,7 +207,7 @@ struct MarkupEditor: View {
                             .overlay(Circle().strokeBorder(.primary.opacity(0.18)))
                             .overlay {
                                 if document.color == shade {
-                                    Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                                    ManagerSymbol("checkmark").font(.system(size: 10, weight: .bold))
                                         .foregroundStyle(shade.darkInk ? Color.black : .white)
                                 }
                             }.frame(width: 19, height: 19)
@@ -224,7 +231,7 @@ struct MarkupEditor: View {
                     document.message = board.setString(document.color.hex, forType: .string)
                         ? L10n.tr("色值已复制", "Color copied") : L10n.tr("复制失败", "Copy failed")
                 } label: {
-                    Label(document.color.hex, systemImage: "doc.on.doc")
+                    Label(document.color.hex, managerSymbol: "doc.on.doc")
                 }.help(L10n.tr("复制色值", "Copy HEX"))
             } else if document.showsSize {
                 MarkupSizeControl(document: document)
@@ -279,17 +286,17 @@ struct MarkupEditor: View {
                     .buttonStyle(ToolActionStyle(.primary, compact: true))
                     .help(L10n.tr("应用到预览，原文件保持不变", "Apply to the preview without changing the original"))
             } else {
-                Button(action: pin) { Label(L10n.tr("钉图", "Pin"), systemImage: "pin.fill") }
+                Button(action: pin) { Label(L10n.tr("钉图", "Pin"), managerSymbol: "pin.fill") }
                     .help(L10n.tr("钉在桌面", "Pin to desktop") + " ⌘P")
                 if manager.directory != nil {
-                    Button(action: copy) { Label(L10n.tr("复制", "Copy"), systemImage: "doc.on.doc") }
+                    Button(action: copy) { Label(L10n.tr("复制", "Copy"), managerSymbol: "doc.on.doc") }
                         .help(L10n.tr("只复制标注结果", "Copy edited image only") + " ⌘C")
                 }
-                Button(action: save) { Label(L10n.tr("另存为", "Save as"), systemImage: "square.and.arrow.down") }
+                Button(action: save) { Label(L10n.tr("另存为", "Save as"), managerSymbol: "square.and.arrow.down") }
                     .help(L10n.tr("另存为 PNG", "Save as PNG") + " ⌘S")
                 Button(action: done) {
                     Label(manager.directory == nil ? L10n.tr("复制并完成", "Copy & close") :
-                            L10n.tr("保存并完成", "Save & close"), systemImage: "checkmark")
+                            L10n.tr("保存并完成", "Save & close"), managerSymbol: "checkmark")
                 }.buttonStyle(ToolActionStyle(.primary, compact: true))
                     .help(L10n.tr("按截图设置完成", "Use your screenshot output preferences") + " ↩")
             }

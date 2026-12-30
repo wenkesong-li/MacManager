@@ -133,12 +133,14 @@ struct ThemeControls: View {
                         AppearanceManager.apply(mode)
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: mode == .system ? "circle.lefthalf.filled" :
+                            ManagerSymbol(mode == .system ? "circle.lefthalf.filled" :
                                   mode == .dark ? "moon.fill" : "sun.max.fill").accessibilityHidden(true)
-                            Text(mode.label).lineLimit(1).minimumScaleFactor(0.76)
+                            Text(mode.label).multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         .font(.system(size: 13, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? .white : Color.primary)
+                        .padding(.horizontal, 6).padding(.vertical, 5)
                         .frame(maxWidth: .infinity, minHeight: 32)
                         .background(selected ? theme.fill : Color.primary.opacity(0.055), in: Capsule())
                         .contentShape(Rectangle())
@@ -151,17 +153,17 @@ struct ThemeControls: View {
             if solid || contrast == .increased {
                 Label(L10n.tr("根据系统辅助功能设置，面板使用不透明背景。",
                               "Opaque panels are enabled by your accessibility settings."),
-                      systemImage: "accessibility").font(.callout).foregroundStyle(.secondary)
+                      managerSymbol: "accessibility").font(.callout).foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 10) {
-                    Text(L10n.tr("玻璃不透明度", "Glass opacity")).font(.callout).fixedSize()
+                    Text(L10n.tr("玻璃不透明度", "Glass opacity")).font(.callout).fixedSize(horizontal: false, vertical: true)
                     Slider(value: $opacity, in: 0.25...1, step: 0.01)
                         .accessibilityLabel(L10n.tr("玻璃不透明度", "Glass opacity"))
                         .accessibilityValue(opacity.formatted(.percent.precision(.fractionLength(0))))
                     Text(opacity, format: .percent.precision(.fractionLength(0)))
                         .font(.callout.monospacedDigit()).frame(minWidth: 36)
                     Button { opacity = ManagerTheme.defaultMaterial } label: {
-                        Image(systemName: "arrow.counterclockwise")
+                        ManagerSymbol("arrow.counterclockwise")
                     }.buttonStyle(ToolIconStyle(compact: true))
                         .help(L10n.tr("恢复默认不透明度", "Reset opacity"))
                         .accessibilityLabel(L10n.tr("恢复默认不透明度", "Reset opacity"))
@@ -173,7 +175,7 @@ struct ThemeControls: View {
                     Spacer(minLength: 0)
                 }
                 if systemReduced {
-                    Label(L10n.tr("已减少动态效果", "Motion reduced by macOS"), systemImage: "accessibility")
+                    Label(L10n.tr("已减少动态效果", "Motion reduced by macOS"), managerSymbol: "accessibility")
                         .foregroundStyle(.secondary)
                 } else {
                     Toggle(L10n.tr("界面动效", "Interface animations"), isOn: $motion)
@@ -194,10 +196,12 @@ struct ThemeControls: View {
                     .frame(width: compact ? 60 : 88, height: compact ? 37 : 54)
                     .scaleEffect(active && !reduced ? 1.04 : 1)
                     .animation(reduced ? nil : .spring(duration: 0.26), value: active)
-                Text(item.title).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.78)
+                Text(item.title).font(.system(size: 14, weight: .semibold))
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 if !compact {
                     Text(item.navigationLabel).font(.callout)
-                        .foregroundStyle(item.muted).lineLimit(1).minimumScaleFactor(0.80)
+                        .foregroundStyle(item.muted)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity).padding(.vertical, 13)
@@ -234,7 +238,7 @@ struct ThemeSwitcher: View {
         let next: AppearanceMode = scheme == .dark ? .light : .dark
         HStack(spacing: 2) {
             Button { expanded.toggle() } label: {
-                Image(systemName: "paintpalette").foregroundStyle(theme.accent)
+                ManagerSymbol("paintpalette").foregroundStyle(theme.accent)
             }
             .buttonStyle(ToolIconStyle(compact: true))
             .help(title + " · " + theme.title)
@@ -245,7 +249,7 @@ struct ThemeSwitcher: View {
                     HStack {
                         Text(L10n.tr("主题与外观", "Theme and appearance")).font(.headline)
                         Spacer()
-                        Button { expanded = false } label: { Image(systemName: "xmark") }
+                        Button { expanded = false } label: { ManagerSymbol("xmark") }
                             .buttonStyle(ToolIconStyle(compact: true))
                             .keyboardShortcut(.cancelAction)
                             .accessibilityLabel(L10n.tr("关闭", "Close"))
@@ -258,7 +262,7 @@ struct ThemeSwitcher: View {
                 appearance = next
                 AppearanceManager.apply(next)
             } label: {
-                Image(systemName: scheme == .dark ? "sun.max" : "moon.stars")
+                ManagerSymbol(scheme == .dark ? "sun.max" : "moon.stars")
             }
             .buttonStyle(ToolIconStyle(compact: true))
             .accessibilityLabel(L10n.tr("切换至", "Switch to ") + next.label)

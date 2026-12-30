@@ -13,14 +13,25 @@ enum FinderMenuBridge {
         guard try root.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
             throw CocoaError(.fileWriteNoPermission)
         }
+        // Finder does not have access to the main app's preferences suite.
+        // Publish the user's choice, not the resolved locale, so "system"
+        // still tracks macOS if Finder outlives the main application.
+        let preference = Data(AppLanguage.current.rawValue.utf8)
+        if (try? Data(contentsOf: FinderMenuMessage.language)) != preference {
+            try preference.write(to: FinderMenuMessage.language, options: .atomic)
+        }
         var menu = FinderAction.allCases.filter(store.enabled.contains).map {
             Entry(id: $0.id, title: $0.title, icon: $0.icon, folderOnly: $0.fileExtension != nil)
         }
         for item in store.existing where item.enabled {
             if let id = item.templateID {
-                menu.append(Entry(id: "template." + id.uuidString, title: item.title, icon: "doc.badge.plus", folderOnly: true))
+                menu.append(Entry(id: "template." + id.uuidString, title: item.title, icon: "doc.badge.plus",
+                                  folderOnly: true, displayName: item.templateName))
             } else if let id = item.applicationID {
-                menu.append(Entry(id: "open." + id, title: item.title, icon: "app", folderOnly: false))
+                let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+                    .map { $0.deletingPathExtension().lastPathComponent } ?? id
+                menu.append(Entry(id: "open." + id, title: item.title, icon: "app",
+                                  folderOnly: false, displayName: name))
             }
         }
         let data = try JSONEncoder().encode(menu)

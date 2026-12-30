@@ -9,7 +9,7 @@ struct BrowserFile: Identifiable, Hashable, Sendable {
     let modified: Date?
     let size: Int64
     var name: String { id.lastPathComponent }
-    var byteLabel: String { folder ? "" : ByteCountFormatter.string(fromByteCount: size, countStyle: .file) }
+    var byteLabel: String { folder ? "" : FileSizeFormatter.format(size) }
 
     static func read(_ directory: URL, hidden: Bool) async throws -> [Self] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .contentModificationDateKey, .fileSizeKey]
@@ -34,18 +34,18 @@ struct FileRequest: Identifiable, Sendable {
     let destination: URL
     var title: String {
         switch action {
-        case .move: L10n.tr("移动 \(urls.count) 项", "Move \(urls.count) items")
-        case .copy: L10n.tr("复制 \(urls.count) 项", "Copy \(urls.count) items")
+        case .move: L10n.format("移动 \(urls.count) 项", "Move \(urls.count) items")
+        case .copy: L10n.format("复制 \(urls.count) 项", "Copy \(urls.count) items")
         case .folder: L10n.tr("新建文件夹", "New folder")
         case .text: L10n.tr("新建文本文件", "New text file")
         case .rename: L10n.tr("重命名", "Rename")
-        case .trash: L10n.tr("将 \(urls.count) 项移到废纸篓", "Move \(urls.count) items to Trash")
+        case .trash: L10n.format("将 \(urls.count) 项移到废纸篓", "Move \(urls.count) items to Trash")
         }
     }
     var initialName: String? {
         switch action {
         case .folder: L10n.tr("未命名文件夹", "Untitled folder")
-        case .text: "Untitled.txt"
+        case .text: L10n.tr("未命名", "Untitled") + ".txt"
         case .rename: urls.first?.lastPathComponent
         default: nil
         }
@@ -298,8 +298,8 @@ final class FileWorkspace: NSObject {
             defer { AppOperationActivity.shared.end(token) }
             let result = await request.apply(name)
             failures = result.failures
-            message = L10n.tr("完成 \(result.count) 项", "\(result.count) completed")
-            if !failures.isEmpty { message += L10n.tr("，失败 \(failures.count) 项", ", \(failures.count) failed") }
+            message = L10n.format("完成 \(result.count) 项", "\(result.count) completed")
+            if !failures.isEmpty { message += L10n.format("，失败 \(failures.count) 项", ", \(failures.count) failed") }
             refresh()
         }
     }

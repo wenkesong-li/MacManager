@@ -25,7 +25,7 @@ struct FileBrowserView: View {
                 toolbar(wide: wide)
                 if let error = dock.error {
                     HStack {
-                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label(error, managerSymbol: "exclamationmark.triangle").foregroundStyle(.orange)
                         Spacer()
                         iconButton("xmark", L10n.tr("关闭", "Dismiss")) { dock.error = nil }
                     }.font(.callout)
@@ -60,7 +60,7 @@ struct FileBrowserView: View {
                 Button {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { showLocations.toggle() }
                 } label: {
-                    Image(systemName: "sidebar.leading").foregroundStyle(showLocations ? Color.managerAccent : .primary)
+                    ManagerSymbol("sidebar.leading").foregroundStyle(showLocations ? Color.managerAccent : .primary)
                 }.buttonStyle(ToolIconStyle())
                     .accessibilityAddTraits(showLocations ? .isSelected : [])
                     .accessibilityLabel(L10n.tr("切换位置侧栏", "Toggle locations sidebar"))
@@ -86,8 +86,8 @@ struct FileBrowserView: View {
             Spacer(minLength: 0)
             Button { chooseFolder() } label: {
                 ViewThatFits(in: .horizontal) {
-                    Label(L10n.tr("打开", "Open"), systemImage: "folder").fixedSize()
-                    Image(systemName: "folder")
+                    Label(L10n.tr("打开", "Open"), managerSymbol: "folder").fixedSize()
+                    ManagerSymbol("folder")
                 }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                 .accessibilityLabel(L10n.tr("选择文件夹", "Choose folder"))
@@ -109,9 +109,9 @@ struct FileBrowserView: View {
             Button { ManagerStatus.shared.open(.finderActions) } label: {
                 ViewThatFits(in: .horizontal) {
                     if wide {
-                        Label(SidebarItem.finderActions.title, systemImage: "cursorarrow.click.2").fixedSize()
+                        Label(SidebarItem.finderActions.title, managerSymbol: "cursorarrow.click.2").fixedSize()
                     }
-                    Image(systemName: "cursorarrow.click.2")
+                    ManagerSymbol("cursorarrow.click.2")
                 }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                 .accessibilityLabel(SidebarItem.finderActions.title).help(SidebarItem.finderActions.title)
@@ -125,7 +125,7 @@ struct FileBrowserView: View {
                 let title = count == 1 ? L10n.tr("单窗格", "Single pane")
                     : count == 2 ? L10n.tr("双窗格", "Two panes") : L10n.tr("四窗格", "Four panes")
                 Button { if !selected { workspace.layout = count } } label: {
-                    Image(systemName: count == 1 ? "rectangle" : count == 2 ? "rectangle.split.2x1" : "square.grid.2x2")
+                    ManagerSymbol(count == 1 ? "rectangle" : count == 2 ? "rectangle.split.2x1" : "square.grid.2x2")
                         .font(.system(size: 14, weight: .medium))
                         .frame(width: 35, height: 26)
                         .foregroundStyle(selected ? .white : Color.managerMuted)
@@ -177,7 +177,7 @@ struct FileBrowserView: View {
             }
             Divider()
             Button { NSWorkspace.shared.open(workspace.active.folder) } label: {
-                Label(L10n.tr("在访达中打开", "Open in Finder"), systemImage: "arrow.up.forward.square")
+                Label(L10n.tr("在访达中打开", "Open in Finder"), managerSymbol: "arrow.up.forward.square")
                     .font(.callout.weight(.medium)).foregroundStyle(Color.managerAccent)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(10).contentShape(Rectangle())
             }.buttonStyle(.plain).modifier(ToolFeedback(radius: 10, tint: .managerAccent)).padding(5)
@@ -190,7 +190,7 @@ struct FileBrowserView: View {
             if !current { workspace.active.navigate(url) }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: symbol).frame(width: 18).foregroundStyle(Color.managerAccent)
+                ManagerSymbol(symbol).frame(width: 18).foregroundStyle(Color.managerAccent)
                 Text(FileManager.default.displayName(atPath: url.path)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
             }.font(.system(size: 13, weight: current ? .semibold : .regular))
@@ -218,7 +218,7 @@ struct FileBrowserView: View {
                 .frame(width: 23, height: 23).foregroundStyle(Color.managerAccent)
                 .background(Color.managerAccent.opacity(0.12), in: Circle())
             VStack(alignment: .leading, spacing: 1) {
-                Text(count > 0 ? L10n.tr("选中 \(count) 项", "\(count) selected") : active.folder.path)
+                Text(count > 0 ? L10n.format("选中 \(count) 项", "\(count) selected") : active.folder.path)
                     .font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle).help(active.folder.path)
                 Text(count > 0 ? L10n.tr("空格预览 · 回车重命名", "Space to preview · Return to rename")
                                : L10n.tr("双击打开 · 拖动跨栏复制", "Double-click to open · Drag to copy"))
@@ -239,7 +239,7 @@ struct FileBrowserView: View {
                 transferButton(.move)
                 Button {
                     workspace.request = FileRequest(action: .trash, urls: active.selected, destination: active.folder)
-                } label: { Image(systemName: "trash") }
+                } label: { ManagerSymbol("trash") }
                 .buttonStyle(ToolIconStyle(destructive: true)).help(L10n.tr("移到废纸篓", "Move to Trash"))
                 .accessibilityLabel(L10n.tr("移到废纸篓", "Move to Trash"))
             }
@@ -317,7 +317,7 @@ private func destinationMenu(_ type: FileRequest.Action, from pane: FilePane, ur
 @MainActor
 private func iconButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-        Image(systemName: symbol)
+        ManagerSymbol(symbol)
     }.buttonStyle(ToolIconStyle(compact: true)).help(title).accessibilityLabel(title)
 }
 
@@ -338,7 +338,7 @@ private struct BrowserPane: View {
                         .resizable().frame(width: 22, height: 22)
                     Text(item.name).font(.system(size: 13, weight: item.folder ? .medium : .regular)).lineLimit(1).truncationMode(.middle).help(item.name)
                     Spacer(minLength: 1)
-                    if item.link { Image(systemName: "arrow.turn.up.right").font(.caption) }
+                    if item.link { ManagerSymbol("arrow.turn.up.right").font(.caption) }
                     if pane.order == .newest, let date = item.modified {
                         Text(date, style: .date).foregroundStyle(.secondary).font(.caption)
                     } else if !item.folder {
@@ -386,10 +386,10 @@ private struct BrowserPane: View {
                         }.padding(.horizontal, 12)
                     } else if !pane.query.isEmpty {
                         Button { pane.query = "" } label: {
-                            Label(L10n.tr("无匹配项，清空筛选", "No matches · Clear filter"), systemImage: "xmark.circle")
+                            Label(L10n.tr("无匹配项，清空筛选", "No matches · Clear filter"), managerSymbol: "xmark.circle")
                         }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                     } else {
-                        Label(L10n.tr("空文件夹", "Empty folder"), systemImage: "folder")
+                        Label(L10n.tr("空文件夹", "Empty folder"), managerSymbol: "folder")
                             .font(.callout).foregroundStyle(Color.managerMuted).allowsHitTesting(false)
                     }
                 }
@@ -500,7 +500,7 @@ private struct BrowserPane: View {
             ToolSearchField(L10n.tr("筛选", "Filter"), text: $pane.query)
             iconButton("arrow.clockwise", L10n.tr("刷新", "Refresh")) { pane.reload() }
                 .disabled(pane.loading)
-            Text(pane.selection.isEmpty ? L10n.tr("\(count) 项", "\(count) items") : L10n.tr("选中 \(pane.selection.count) 项", "\(pane.selection.count) selected"))
+            Text(pane.selection.isEmpty ? L10n.format("\(count) 项", "\(count) items") : L10n.format("选中 \(pane.selection.count) 项", "\(pane.selection.count) selected"))
                 .font(.caption).foregroundStyle(.secondary).fixedSize()
             iconButton("eye", L10n.tr("快速预览", "Quick Look")) { workspace.preview = pane.selected.first }
                 .disabled(pane.selection.isEmpty)
@@ -541,8 +541,8 @@ private struct BrowserPane: View {
                 Button {
                     ImageViewer.shared.open(images)
                 } label: {
-                    Label(L10n.tr("图片预览（\(images.count) 张）", "Image Viewer (\(images.count))"),
-                          systemImage: SidebarItem.imageViewer.icon)
+                    Label(L10n.format("图片预览（\(images.count) 张）", "Image Viewer (\(images.count))"),
+                          managerSymbol: SidebarItem.imageViewer.icon)
                 }
             }
             if pane.items.first(where: { $0.id == first })?.folder == true {
@@ -599,7 +599,7 @@ private struct BrowserConfirmation: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             HStack(spacing: 10) {
-                Image(systemName: symbol)
+                ManagerSymbol(symbol)
                     .accessibilityHidden(true)
                     .font(.title3).frame(width: 34, height: 34)
                     .foregroundStyle(action.action == .trash ? Color.red : .managerAccent)
@@ -611,7 +611,7 @@ private struct BrowserConfirmation: View {
                 TextField(L10n.tr("文件名", "File name"), text: $name)
                     .textFieldStyle(.roundedBorder).focused($naming)
                 if !validName {
-                    Label(L10n.tr("文件名无效。", "Invalid file name."), systemImage: "exclamationmark.triangle")
+                    Label(L10n.tr("文件名无效。", "Invalid file name."), managerSymbol: "exclamationmark.triangle")
                         .font(.callout).foregroundStyle(.orange)
                 }
             }
@@ -619,12 +619,12 @@ private struct BrowserConfirmation: View {
                 Text(action.urls.prefix(5).map(\.lastPathComponent).joined(separator: "\n"))
                     .lineLimit(5).font(.callout).truncationMode(.middle)
                 if action.urls.count > 5 {
-                    Text(L10n.tr("共 \(action.urls.count) 项", "\(action.urls.count) items in total"))
+                    Text(L10n.format("共 \(action.urls.count) 项", "\(action.urls.count) items in total"))
                         .font(.callout.monospacedDigit()).foregroundStyle(Color.managerMuted)
                 }
             }
             if action.action != .trash {
-                Label(action.destination.path, systemImage: "folder")
+                Label(action.destination.path, managerSymbol: "folder")
                     .font(.callout.weight(.medium)).foregroundStyle(Color.managerAccent)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.managerAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))

@@ -176,7 +176,7 @@ struct ModuleContainerView: View {
                 }
                 if summary.errorCount > summary.topErrorGroups.reduce(0, { $0 + $1.count }) {
                     let shownTotal = summary.topErrorGroups.reduce(0) { $0 + $1.count }
-                    Text(L10n.tr("…以及另外 \((summary.errorCount - shownTotal).formatted()) 项", "…and \((summary.errorCount - shownTotal).formatted()) more", "…и ещё \((summary.errorCount - shownTotal).formatted()) \(L10n.russianPlural(summary.errorCount - shownTotal, one: "ошибка", few: "ошибки", many: "ошибок"))"))
+                    Text(L10n.format("…以及另外 \((summary.errorCount - shownTotal).formatted()) 项", "…and \((summary.errorCount - shownTotal).formatted()) more", "…и ещё \((summary.errorCount - shownTotal).formatted()) \(L10n.russianPlural(summary.errorCount - shownTotal, one: "ошибка", few: "ошибки", many: "ошибок"))"))
                         .font(.system(size: 11))
                         .foregroundStyle(.primary.opacity(0.5))
                         .padding(.top, 2)
@@ -202,7 +202,7 @@ struct ModuleContainerView: View {
     private func cleaningView(progress: CleaningEngine.Progress) -> some View {
         let total = progress.totalItems
         let current = progress.processedItems.formatted()
-        let detail = L10n.tr("已处理 \(current) / \(total.formatted()) 项",
+        let detail = L10n.format("已处理 \(current) / \(total.formatted()) 项",
                              "\(current) of \(total.formatted()) processed",
                              "Обработано \(current) из \(total.formatted())")
         return progressBody(
@@ -264,7 +264,7 @@ struct ModuleContainerView: View {
     private var permissionDeniedView: some View {
         statusView(symbol: "lock.shield", color: .orange,
                    heading: L10n.tr("需要完全磁盘访问权限", "Full Disk Access needed", "Требуется полный доступ к диску"),
-                   explanation: L10n.tr("请在系统设置中为 \(MCConstants.appName) 开启完全磁盘访问权限，然后重新扫描。",
+                   explanation: L10n.format("请在系统设置中为 \(MCConstants.appName) 开启完全磁盘访问权限，然后重新扫描。",
                                         "Allow Full Disk Access for \(MCConstants.appName) in System Settings, then scan again.",
                                         "Предоставьте \(MCConstants.appName) полный доступ к диску и повторите сканирование."),
                    needsPermission: true)
@@ -275,7 +275,7 @@ struct ModuleContainerView: View {
     ) -> some View {
         FitOrScroll {
             HStack(alignment: .top, spacing: 20) {
-                Image(systemName: symbol).font(.system(size: 36, weight: .medium)).foregroundStyle(color)
+                ManagerSymbol(symbol).font(.system(size: 36, weight: .medium)).foregroundStyle(color)
                     .frame(width: 64, height: 64).background(color.opacity(0.09), in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 9) {
@@ -332,7 +332,7 @@ struct ModuleContainerView: View {
                     ? L10n.tr("删除后无法恢复，请核对所选项目。", "Deletion is permanent. Review the selected items.")
                     : L10n.tr("核对文件和路径后再操作", "Review files and locations before proceeding"))
                 Button(action: onScan) {
-                    Label(retryTitle, systemImage: target == .projectJunk ? "folder" : "arrow.clockwise")
+                    Label(retryTitle, managerSymbol: target == .projectJunk ? "folder" : "arrow.clockwise")
                         .labelStyle(.iconOnly)
                 }
                 .buttonStyle(ToolIconStyle()).help(retryTitle).disabled(confirming)
@@ -374,7 +374,7 @@ struct ModuleContainerView: View {
                     Button(L10n.tr("取消", "Cancel", "Отмена"), role: .cancel) { }
                     Button(L10n.tr("清空废纸篓", "Empty Trash", "Очистить Корзину"), role: .destructive) { onClean() }
                 } message: {
-                    Text(L10n.tr("这会永久删除 \(selectedCount.formatted()) 项（\(formattedSelectedSize)），且无法撤销。", "This permanently deletes \(selectedCount.formatted()) item\(selectedCount == 1 ? "" : "s") (\(formattedSelectedSize)) and cannot be undone.", "Безвозвратное удаление: \(selectedCount.formatted()) \(L10n.russianPlural(selectedCount, one: "объект", few: "объекта", many: "объектов")) (\(formattedSelectedSize)). Отменить это действие нельзя."))
+                    Text(L10n.format("这会永久删除 \(selectedCount.formatted()) 项（\(formattedSelectedSize)），且无法撤销。", "This permanently deletes \(selectedCount.formatted()) item\(selectedCount == 1 ? "" : "s") (\(formattedSelectedSize)) and cannot be undone.", "Безвозвратное удаление: \(selectedCount.formatted()) \(L10n.russianPlural(selectedCount, one: "объект", few: "объекта", many: "объектов")) (\(formattedSelectedSize)). Отменить это действие нельзя."))
                 }
         }
         .padding(.horizontal, 20)
@@ -392,10 +392,10 @@ struct ModuleContainerView: View {
         let partial = summary.removedCount < summary.selectedCount || summary.errorCount > 0
         let color: Color = stopped || partial ? .orange : .managerAccent
         return VStack(alignment: .leading, spacing: 18) {
-            Label(title, systemImage: target.toolSymbol)
+            Label(title, managerSymbol: target.toolSymbol)
                 .font(.callout.weight(.semibold)).foregroundStyle(Color.managerMuted)
             HStack(spacing: 12) {
-                Image(systemName: stopped ? "pause.circle" : partial ? "exclamationmark.circle" : "checkmark.circle")
+                ManagerSymbol(stopped ? "pause.circle" : partial ? "exclamationmark.circle" : "checkmark.circle")
                     .foregroundStyle(color).font(.system(size: 30, weight: .medium))
                 Text(outcome(summary)).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
             }
@@ -418,7 +418,7 @@ struct ModuleContainerView: View {
             HStack(spacing: 10) {
                 if summary.errorCount > 0 {
                     Button { showActivityLog = true } label: {
-                        Label(L10n.tr("查看日志", "View Log", "Открыть журнал"), systemImage: "doc.text.magnifyingglass")
+                        Label(L10n.tr("查看日志", "View Log", "Открыть журнал"), managerSymbol: "doc.text.magnifyingglass")
                     }
                     .buttonStyle(ToolActionStyle(.secondary))
                 }

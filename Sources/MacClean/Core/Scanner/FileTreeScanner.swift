@@ -163,6 +163,6 @@ public final class FileNode: @unchecked Sendable {
     }
 
     public var formattedTotalSize: String {
-        ByteCountFormatter.string(fromByteCount: Int64(clamping: totalSize), countStyle: .file)
+        FileSizeFormatter.format(Int64(clamping: totalSize))
     }
 }

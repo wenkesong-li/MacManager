@@ -43,7 +43,7 @@ final class QuickEmptyTrash {
                 let removed = try await CleanActions.emptyLocalTrash(plan, engine: state.cleaningEngine)
                 if removed < plan.count {
                     message(L10n.tr("部分项目未清空", "Some items were not emptied"),
-                            L10n.tr("已清空 \(removed) 项，共 \(plan.count) 项。其余项目可能已变动、被锁定或没有访问权限，请在访达中查看。",
+                            L10n.format("已清空 \(removed) 项，共 \(plan.count) 项。其余项目可能已变动、被锁定或没有访问权限，请在访达中查看。",
                                     "Emptied \(removed) of \(plan.count) items. Review changed, locked or inaccessible items in Finder."))
                 }
             } catch {
@@ -56,7 +56,7 @@ final class QuickEmptyTrash {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L10n.tr("清空本机废纸篓？", "Empty local Trash?")
-        alert.informativeText = L10n.tr(
+        alert.informativeText = L10n.format(
             "将永久删除本机废纸篓中的 \(count) 项，无法恢复。外接磁盘的废纸篓不受影响。",
             "Permanently delete \(count) items from the Trash on this Mac? This cannot be undone. External drives are unaffected.")
         let cancel = alert.addButton(withTitle: L10n.tr("取消", "Cancel"))

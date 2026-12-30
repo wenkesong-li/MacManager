@@ -5,6 +5,7 @@ resources="$1"
 test -d "$resources"
 mkdir -p "$resources/Licenses"
 install -m 644 LICENSE "$resources/LICENSE"
+install -m 644 Resources/Lucide/LICENSE "$resources/Licenses/Lucide.txt"
 for package in GRDB.swift Sparkle; do
     sourceFile=".build/checkouts/$package/LICENSE"
     if [[ ! -s "$sourceFile" ]]; then

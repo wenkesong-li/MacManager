@@ -92,7 +92,7 @@ final class SleepPolicy {
     }
 
     func report(_ detail: String, failed: Bool) {
-        let time = Date.now.formatted(date: .omitted, time: .standard)
+        let time = Date.now.displayString(date: .omitted, time: .standard)
         self.failed = failed
         lastEvent = time + " · " + detail
         // Corrections do not wait for a response. Avoid interrupting a locked

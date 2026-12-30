@@ -32,7 +32,7 @@ struct UnusedAppsView: View {
                 Button {
                     Task { await reload() }
                 } label: {
-                    Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
+                    Label(L10n.tr("刷新", "Refresh", "Обновить"), managerSymbol: "arrow.clockwise")
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading)
@@ -85,7 +85,7 @@ struct UnusedAppsView: View {
                 } else if unavailable {
                     VStack(spacing: 8) {
                         Spacer()
-                        Image(systemName: "magnifyingglass.circle")
+                        ManagerSymbol("magnifyingglass.circle")
                             .font(.system(size: 44)).foregroundStyle(Color.managerMuted)
                         Text(L10n.tr("Spotlight 没有应用的使用记录", "Spotlight has no usage history for your apps", "В Spotlight нет истории использования приложений"))
                             .font(.system(size: 13, weight: .medium))
@@ -104,7 +104,7 @@ struct UnusedAppsView: View {
                 } else if apps.isEmpty {
                     VStack {
                         Spacer()
-                        Image(systemName: "checkmark.circle.fill")
+                        ManagerSymbol("checkmark.circle.fill")
                             .font(.system(size: 44)).foregroundStyle(Color.managerAccent)
                         Text(L10n.tr("没有符合条件的应用", "No unused apps in this window", "Нет неиспользуемых приложений за этот период"))
                             .font(.headline).foregroundStyle(Color.managerMuted)
@@ -140,7 +140,7 @@ struct UnusedAppsView: View {
                                 Spacer()
                                 Text(FileSizeFormatter.format(app.totalBytes))
                                     .font(.callout.weight(.semibold)).monospacedDigit().fixedSize()
-                                Image(systemName: "chevron.forward").foregroundStyle(Color.managerAccent)
+                                ManagerSymbol("chevron.forward").foregroundStyle(Color.managerAccent)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 9)
@@ -180,7 +180,7 @@ struct UnusedAppsView: View {
     private func subtitle(for app: UnusedAppRecord) -> String {
         let last: String
         if let date = app.lastUsed {
-            last = date.formatted(date: .abbreviated, time: .omitted)
+            last = date.displayString(date: .abbreviated, time: .omitted)
         } else {
             last = L10n.tr("未知", "Unknown", "Неизвестно")
         }

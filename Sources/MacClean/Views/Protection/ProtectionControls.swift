@@ -41,7 +41,7 @@ struct CatalogNoMatches: View {
     let reset: () -> Void
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.secondary)
+            ManagerSymbol("magnifyingglass").font(.title2).foregroundStyle(.secondary)
             Text(L10n.tr("没有匹配项", "No matches", "Нет совпадений")).font(.headline)
             Button(L10n.tr("清除筛选", "Clear filters"), action: reset)
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -60,7 +60,7 @@ struct ProtectionMessage: View {
             if loading {
                 ProgressView().controlSize(.large)
             } else {
-                Image(systemName: symbol)
+                ManagerSymbol(symbol)
                     .font(.system(size: 36, weight: .light))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
@@ -87,12 +87,12 @@ struct ProtectionScope<Options: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) {
-                    Label(title, systemImage: symbol).fixedSize()
+                    Label(title, managerSymbol: symbol).fixedSize()
                     Spacer()
                     options().fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(title, systemImage: symbol)
+                    Label(title, managerSymbol: symbol)
                     options()
                 }
             }

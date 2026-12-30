@@ -24,7 +24,7 @@ struct RecordingPage: View {
             }
             if let file = recorder.lastSaved, file.lastPathComponent.hasPrefix("."), FileManager.default.fileExists(atPath: file.path) {
                 HStack(spacing: 12) {
-                    Image(systemName: "film").font(.title2).foregroundStyle(Color.managerAccent)
+                    ManagerSymbol("film").font(.title2).foregroundStyle(Color.managerAccent)
                     Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button(L10n.tr("播放", "Play")) { NSWorkspace.shared.open(file) }
@@ -45,7 +45,7 @@ struct RecordingPage: View {
             }
             HStack(spacing: 10) {
                 Button { showOptions.toggle() } label: {
-                    Label("\(recorder.format) · \(recorder.fps) fps", systemImage: "slider.horizontal.3")
+                    Label(recorder.format + " · " + L10n.format("\(recorder.fps) 帧/秒", "\(recorder.fps) fps"), managerSymbol: "slider.horizontal.3")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
                 .accessibilityLabel(L10n.tr("录制选项", "Recording options"))
@@ -58,7 +58,7 @@ struct RecordingPage: View {
                 Button { manager.record(mode) } label: {
                     Label(mode == .region ? L10n.tr("选择区域", "Select region") :
                         mode == .window ? L10n.tr("选择窗口", "Select window") :
-                        L10n.tr("开始录制", "Start recording"), systemImage: "record.circle")
+                        L10n.tr("开始录制", "Start recording"), managerSymbol: "record.circle")
                 }
                 .buttonStyle(ToolActionStyle(.primary)).fixedSize()
             }
@@ -68,7 +68,7 @@ struct RecordingPage: View {
     private var liveControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: recorder.paused ? "pause.circle.fill" : "record.circle")
+                ManagerSymbol(recorder.paused ? "pause.circle.fill" : "record.circle")
                     .foregroundStyle(recorder.paused ? Color.orange : Color.red)
                 Text(recorder.paused ? L10n.tr("已暂停", "Paused") : L10n.tr("录制中", "Recording"))
                     .font(.headline)
@@ -80,12 +80,12 @@ struct RecordingPage: View {
             HStack(spacing: 10) {
                 Button { recorder.pauseOrResume() } label: {
                     Label(recorder.paused ? L10n.tr("继续", "Resume") : L10n.tr("暂停", "Pause"),
-                          systemImage: recorder.paused ? "play.fill" : "pause.fill")
+                          managerSymbol: recorder.paused ? "play.fill" : "pause.fill")
                 }.buttonStyle(ToolActionStyle(.secondary))
                 Spacer(minLength: 4)
                 Button { recorder.stop() } label: {
                     Label(shortcuts.hint(.stopRecord, label: L10n.tr("停止录屏", "Stop recording")),
-                          systemImage: "stop.fill")
+                          managerSymbol: "stop.fill")
                 }.buttonStyle(ToolActionStyle(.destructive))
             }
         }.padding(14).toolSurface()
@@ -103,9 +103,9 @@ struct RecordingPage: View {
         let active = mode == choice
         return Button { mode = choice } label: {
             HStack(spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 16, weight: .medium))
+                ManagerSymbol(symbol).font(.system(size: 16, weight: .medium))
                 Text(label).font(.body.weight(.medium)).lineLimit(1)
-                if active { Image(systemName: "checkmark.circle.fill").font(.callout) }
+                if active { ManagerSymbol("checkmark.circle.fill").font(.callout) }
             }
             .frame(maxWidth: .infinity, minHeight: 40)
             .foregroundStyle(active ? Color.managerAccent : Color.primary)
@@ -120,7 +120,7 @@ struct RecordingPage: View {
     private var settings: some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack {
-                Label(L10n.tr("录制选项", "Recording options"), systemImage: "slider.horizontal.3")
+                Label(L10n.tr("录制选项", "Recording options"), managerSymbol: "slider.horizontal.3")
                     .font(.headline)
                 Spacer()
                 ToolFilter(title: L10n.tr("视频格式", "Format"), selection: $recorder.gif, options: [
@@ -131,7 +131,7 @@ struct RecordingPage: View {
             if recorder.gif {
                 HStack(spacing: 12) {
                     RecordingFrameRatePicker()
-                    Label(L10n.tr("静音 · 最长 60 秒 · 长边最多 960 像素", "Silent · up to 60 seconds · up to 960 px"), systemImage: "info.circle")
+                    Label(L10n.tr("静音 · 最长 60 秒 · 长边最多 960 像素", "Silent · up to 60 seconds · up to 960 px"), managerSymbol: "info.circle")
                         .font(.callout).foregroundStyle(.secondary)
                 }
             } else {

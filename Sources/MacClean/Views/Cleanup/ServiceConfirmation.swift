@@ -112,7 +112,7 @@ private struct ServiceActionCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(15)
             .toolSurface()
-            Label(note, systemImage: "info.circle")
+            Label(note, managerSymbol: "info.circle")
                 .font(.callout).foregroundStyle(Color.managerMuted).fixedSize(horizontal: false, vertical: true)
             if canRemember {
                 Toggle(isOn: $remember) {
@@ -129,7 +129,7 @@ private struct ServiceActionCard: View {
                 Button(L10n.tr("取消", "Cancel")) { respond(.cancel) }
                     .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
                 Button { respond(remember ? .remember : .once) } label: {
-                    Label(action.title, systemImage: symbol).frame(minWidth: 72)
+                    Label(action.title, managerSymbol: symbol).frame(minWidth: 72)
                 }
                 .accessibilityLabel(action.title)
                 .buttonStyle(ToolActionStyle(action == .stop || action == .disableLogin ? .destructive : .primary))
@@ -150,14 +150,14 @@ private struct ServiceActionCard: View {
 
     private func pathRow(_ path: String, symbol: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Image(systemName: symbol).frame(width: 16).foregroundStyle(Color.managerMuted).accessibilityHidden(true)
+            ManagerSymbol(symbol).frame(width: 16).foregroundStyle(Color.managerMuted).accessibilityHidden(true)
             Text(verbatim: path).font(.system(size: 11.5, design: .monospaced))
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
     }
 
     private func address(_ title: String, port: Int, symbol: String) -> some View {
-        Label(title + "  127.0.0.1:" + String(port), systemImage: symbol)
+        Label(title + "  127.0.0.1:" + String(port), managerSymbol: symbol)
             .font(.callout.monospacedDigit().weight(.medium)).foregroundStyle(Color.managerAccent)
             .textSelection(.enabled)
     }

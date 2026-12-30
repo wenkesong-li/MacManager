@@ -14,7 +14,7 @@ struct ShortcutSettingsLink: View {
             else { state.selectedSidebarItem = .settings }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: "keyboard").font(.system(size: 15))
+                ManagerSymbol("keyboard").font(.system(size: 15))
                 if showTitle { Text(title) }
             }
             .frame(minWidth: 24, minHeight: 23).contentShape(Rectangle())
@@ -78,40 +78,44 @@ struct ShortcutSettingsView: View {
             if let source {
                 HStack {
                     Button { self.source = nil; resetFilters() } label: {
-                        Label(L10n.tr("全部快捷键", "All shortcuts"), systemImage: "chevron.backward")
+                        Label(L10n.tr("全部快捷键", "All shortcuts"), managerSymbol: "chevron.backward")
                     }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                     Text(source.title).font(.callout.weight(.semibold)).foregroundStyle(Color.managerAccent)
                 }
             }
-            HStack(spacing: 10) {
+            SettingsPairLayout(minimumLabelWidth: 232, spacing: 10) {
                 ToolSearchField(L10n.tr("搜索功能或快捷键", "Search actions or shortcuts"), text: $query)
                 Toggle(L10n.tr("仅看已启用", "Enabled only"), isOn: $configuredOnly)
                     .toggleStyle(.switch).controlSize(.small).fixedSize()
             }
-            HStack(spacing: 8) {
-                Picker(L10n.tr("功能分类", "Category"), selection: $category) {
-                    Text(L10n.tr("全部分类", "All categories")).tag(ShortcutCategory?.none)
-                    ForEach(options) { group in
-                        Label(group.category.title, systemImage: group.category.icon).tag(Optional(group.category))
+            SettingsPairLayout(minimumLabelWidth: 236, spacing: 8) {
+                HStack(spacing: 8) {
+                    Picker(L10n.tr("功能分类", "Category"), selection: $category) {
+                        Text(L10n.tr("全部分类", "All categories")).tag(ShortcutCategory?.none)
+                        ForEach(options) { group in
+                            Label(group.category.title, managerSymbol: group.category.icon).tag(Optional(group.category))
+                        }
                     }
+                    .labelsHidden().help(category?.title ?? L10n.tr("功能分类", "Category"))
+                    let count = list.reduce(0) { $0 + $1.actions.count }
+                    Text(L10n.format("\(count) 项", "\(count) actions")).font(.caption).monospacedDigit()
+                        .foregroundStyle(Color.managerMuted).fixedSize()
+                    Spacer(minLength: 0)
                 }
-                .labelsHidden().frame(maxWidth: 196).help(L10n.tr("功能分类", "Category"))
-                let count = list.reduce(0) { $0 + $1.actions.count }
-                Text(L10n.tr("\(count) 项", "\(count) actions")).font(.caption).monospacedDigit()
-                    .foregroundStyle(Color.managerMuted)
-                Spacer(minLength: 0)
-                if !query.isEmpty || configuredOnly || category != nil {
-                    Button { resetFilters() } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
-                        .buttonStyle(ToolIconStyle(compact: true))
-                        .help(L10n.tr("清除筛选", "Clear filters"))
-                        .accessibilityLabel(L10n.tr("清除筛选", "Clear filters"))
-                }
-                if list.count > 1 {
-                    Button(allCollapsed ? L10n.tr("全部展开", "Expand all") : L10n.tr("全部折叠", "Collapse all")) {
-                        if allCollapsed { collapsed.subtract(list.map(\.id)) }
-                        else { collapsed.formUnion(list.map(\.id)) }
+                HStack(spacing: 8) {
+                    if !query.isEmpty || configuredOnly || category != nil {
+                        Button { resetFilters() } label: { ManagerSymbol("line.3.horizontal.decrease.circle") }
+                            .buttonStyle(ToolIconStyle(compact: true))
+                            .help(L10n.tr("清除筛选", "Clear filters"))
+                            .accessibilityLabel(L10n.tr("清除筛选", "Clear filters"))
                     }
-                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    if list.count > 1 {
+                        Button(allCollapsed ? L10n.tr("全部展开", "Expand all") : L10n.tr("全部折叠", "Collapse all")) {
+                            if allCollapsed { collapsed.subtract(list.map(\.id)) }
+                            else { collapsed.formUnion(list.map(\.id)) }
+                        }
+                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    }
                 }
             }
             Text(L10n.tr("点按键位后输入组合键。Esc 取消，Delete 清空。全局快捷键在后台也有效。", "Click a key field and press a combination. Esc cancels, Delete clears. Global shortcuts also work in the background."))
@@ -155,47 +159,50 @@ struct ShortcutRow: View {
         let value = center.preference(action)
         let scope = value.global ? L10n.tr("全局", "Global") : L10n.tr("应用内", "In app")
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 9) {
-                Image(systemName: action.icon).font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Color.managerAccent).frame(width: 20).accessibilityHidden(true)
-                Text(action.title).font(.body.weight(.medium)).lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if action.canChangeScope {
-                    Picker(L10n.tr("生效范围", "Scope"), selection: Binding(get: { value.global }, set: { global in
+            SettingsPairLayout(minimumLabelWidth: 180, spacing: 9) {
+                HStack(spacing: 9) {
+                    ManagerSymbol(action.icon).font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.managerAccent).frame(width: 20).accessibilityHidden(true)
+                    Text(action.title).font(.body.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 9) {
+                    if action.canChangeScope {
+                        Picker(L10n.tr("生效范围", "Scope"), selection: Binding(get: { value.global }, set: { global in
+                            var next = value
+                            next.global = global
+                            center.update(action, next)
+                        })) {
+                            Text(L10n.tr("应用内", "In app")).tag(false)
+                            Text(L10n.tr("全局", "Global")).tag(true)
+                        }.labelsHidden().controlSize(.small).fixedSize().help(scope)
+                    } else if !compact {
+                        Text(scope).font(.callout).foregroundStyle(.secondary).padding(.trailing, 6)
+                    }
+                    if visible {
+                        ShortcutRecorder(value: value.binding, onChange: { center.assign($0, to: action) },
+                                         onRecording: { center.record(action, active: $0) })
+                    }
+                    Button { center.update(action, action.standard) } label: {
+                        ManagerSymbol("arrow.counterclockwise")
+                            .frame(width: 24, height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(ToolIconStyle(compact: true))
+                    .help(L10n.tr("恢复默认", "Restore default"))
+                    .accessibilityLabel(L10n.tr("恢复默认", "Restore default") + " · " + action.title)
+                    .disabled(value == action.standard && center.problem(for: action) == nil)
+                    // Keep the saved preference editable even if macOS refused registration.
+                    Toggle(action.title, isOn: Binding(get: { value.enabled }, set: { enabled in
                         var next = value
-                        next.global = global
+                        next.enabled = enabled
                         center.update(action, next)
-                    })) {
-                        Text(L10n.tr("应用内", "In app")).tag(false)
-                        Text(L10n.tr("全局", "Global")).tag(true)
-                    }.labelsHidden().controlSize(.small).frame(width: 86)
-                } else if !compact {
-                    Text(scope).font(.callout).foregroundStyle(.secondary).padding(.trailing, 6)
+                    }))
+                    .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(value.binding == nil)
                 }
-                if visible {
-                    ShortcutRecorder(value: value.binding, onChange: { center.assign($0, to: action) },
-                                     onRecording: { center.record(action, active: $0) })
-                }
-                Button { center.update(action, action.standard) } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                        .frame(width: 24, height: 28).contentShape(Rectangle())
-                }
-                .buttonStyle(ToolIconStyle(compact: true))
-                .help(L10n.tr("恢复默认", "Restore default"))
-                .accessibilityLabel(L10n.tr("恢复默认", "Restore default") + " · " + action.title)
-                .disabled(value == action.standard && center.problems[action] == nil)
-                // Keep the saved preference editable even if macOS refused registration.
-                Toggle(action.title, isOn: Binding(get: { value.enabled }, set: { enabled in
-                    var next = value
-                    next.enabled = enabled
-                    center.update(action, next)
-                }))
-                .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(value.binding == nil)
             }
-            if let issue = center.problems[action] {
+            if let issue = center.problem(for: action) {
                 HStack(spacing: 8) {
-                    Label(issue, systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+                    Label(issue, managerSymbol: "exclamationmark.circle").foregroundStyle(.orange)
                     if value.enabled && value.global && !center.registered.contains(action) {
                         Button(L10n.tr("重试注册", "Retry registration")) { center.update(action, value) }
                             .buttonStyle(.link).fixedSize()

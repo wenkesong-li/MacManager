@@ -26,9 +26,9 @@ public final class MenuBarLauncher {
         public var errorDescription: String? {
             switch self {
             case .registrationFailed(let msg):
-                return L10n.tr("无法启用菜单栏小组件：\(msg)", "Couldn't enable the menu bar widget: \(msg)", "Не удалось включить виджет в строке меню: \(msg)")
+                return L10n.format("无法启用菜单栏小组件：\(msg)", "Couldn't enable the menu bar widget: \(msg)", "Не удалось включить виджет в строке меню: \(msg)")
             case .unregisterFailed(let msg):
-                return L10n.tr("无法停用菜单栏小组件：\(msg)", "Couldn't disable the menu bar widget: \(msg)", "Не удалось отключить виджет в строке меню: \(msg)")
+                return L10n.format("无法停用菜单栏小组件：\(msg)", "Couldn't disable the menu bar widget: \(msg)", "Не удалось отключить виджет в строке меню: \(msg)")
             }
         }
     }

@@ -51,7 +51,7 @@ struct SkillInstallView: View {
                 Spacer()
             }
             if !message.isEmpty {
-                Label(message, systemImage: "exclamationmark.triangle")
+                Label(message, managerSymbol: "exclamationmark.triangle")
                     .foregroundStyle(.orange).lineLimit(3).textSelection(.enabled).help(message)
             }
             footer
@@ -85,7 +85,7 @@ struct SkillInstallView: View {
                 address = "vercel-labs/skills"
                 path = ""
             } label: {
-                Label(L10n.tr("填入示例仓库", "Use example repository"), systemImage: "text.badge.plus")
+                Label(L10n.tr("填入示例仓库", "Use example repository"), managerSymbol: "text.badge.plus")
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
         }
         .textFieldStyle(.roundedBorder).controlSize(.large)
@@ -105,17 +105,17 @@ struct SkillInstallView: View {
             List(rows, id: \.path) { option in
                 Button { fetch(option) } label: {
                     HStack {
-                        Image(systemName: "folder").foregroundStyle(.indigo)
+                        ManagerSymbol("folder").foregroundStyle(.indigo)
                         Text(verbatim: option.path.isEmpty ? "/" : option.path).lineLimit(2).truncationMode(.middle)
                         Spacer()
-                        Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                        ManagerSymbol("chevron.forward").foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, minHeight: 36).contentShape(Rectangle())
                     .help(option.path.isEmpty ? "/" : option.path)
                 }.buttonStyle(.plain)
                 .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
             }
-            .overlay { if rows.isEmpty { ContentUnavailableView.search(text: search) } }
+            .overlay { if rows.isEmpty { ToolEmptyState.search(text: search) } }
             .listStyle(.inset).scrollContentBackground(.hidden).toolSurface()
         }
     }
@@ -130,7 +130,7 @@ struct SkillInstallView: View {
                         .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                     Text(verbatim: skill.source.title).font(.callout.monospaced()).textSelection(.enabled)
                     let count = skill.files.keys.filter { !$0.hasSuffix("/") }.count
-                    Text(L10n.tr("\(count) 个文件 · 仓库快照 ", "\(count) files · Snapshot ") + String(skill.revision.prefix(9)))
+                    Text(L10n.format("\(count) 个文件 · 仓库快照 ", "\(count) files · Snapshot ") + String(skill.revision.prefix(9)))
                         .font(.callout).foregroundStyle(.secondary)
                     HStack {
                         Button("SKILL.md") { showText = true }
@@ -145,11 +145,11 @@ struct SkillInstallView: View {
                                 .truncationMode(.middle).help(file)
                             if executable { Text(L10n.tr("可执行", "Executable")).font(.caption) }
                         } icon: {
-                            Image(systemName: executable ? "terminal" : "doc")
+                            ManagerSymbol(executable ? "terminal" : "doc")
                         }.foregroundStyle(executable ? Color.orange : .secondary)
                     }
                     if count > 8 {
-                        Text(L10n.tr("另有 \(count - 8) 个文件，可在访达中查看。", "\(count - 8) more files available in Finder."))
+                        Text(L10n.format("另有 \(count - 8) 个文件，可在访达中查看。", "\(count - 8) more files available in Finder."))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -166,7 +166,7 @@ struct SkillInstallView: View {
                     .help(skill.destination(root).path)
             }
             if exists(skill) {
-                Label(L10n.tr("该目录已存在，请切换安装位置或在本机列表更新。", "Already exists. Choose another location or update from Installed."), systemImage: "info.circle")
+                Label(L10n.tr("该目录已存在，请切换安装位置或在本机列表更新。", "Already exists. Choose another location or update from Installed."), managerSymbol: "info.circle")
                     .foregroundStyle(.orange)
             } else {
                 Toggle(L10n.tr("我已核对来源，信任其中的指令和脚本。", "I reviewed the source and trust the instructions and scripts."), isOn: $trusted)
@@ -179,7 +179,7 @@ struct SkillInstallView: View {
 
     private func success(_ url: URL) -> some View {
         VStack(spacing: 12) {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 42)).foregroundStyle(.green)
+            ManagerSymbol("checkmark.circle.fill").font(.system(size: 42)).foregroundStyle(.green)
             Text(L10n.tr("安装完成", "Installed")).font(.title2.bold())
             Text(verbatim: (url.path as NSString).abbreviatingWithTildeInPath).textSelection(.enabled)
             Text(L10n.tr("已保存更新来源。重新打开对应工具的会话即可加载。", "Update source saved. Start a new session in your tool to load the skill."))

@@ -105,15 +105,16 @@ struct ShortcutGroupView: View {
                 expanded.toggle()
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: group.category.icon)
+                    ManagerSymbol(group.category.icon)
                         .foregroundStyle(.indigo)
                         .frame(width: 28, height: 28)
                         .background(.indigo.opacity(0.11), in: RoundedRectangle(cornerRadius: 8))
                     Text(group.category.title).font(.headline)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Text("\(group.actions.count)").monospacedDigit().font(.callout)
                         .foregroundStyle(.secondary)
-                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    ManagerSymbol(expanded ? "chevron.down" : "chevron.forward")
                         .font(.caption.bold()).foregroundStyle(.secondary).frame(width: 14)
                 }
                 .contentShape(Rectangle())

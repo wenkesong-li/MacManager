@@ -604,7 +604,7 @@ extension LocalDeveloperServices {
             guard revision == original.revision else { throw Issue.changed }
             let document = try LocalServicePorts.Document(text, format: format)
             guard port != original.port || console != original.console else {
-                throw Issue("端口未变化。", "No port changes.")
+                throw Issue(L10n.tr("端口未变化。", "No port changes."))
             }
             return try document.updating(port: port, console: console)
         }
@@ -671,10 +671,10 @@ extension LocalDeveloperServices {
                 try Task.checkCancellation()
                 let free = replacement.ports.count == 1 ? false : await LocalServiceEndpoint.portsFree([port])
                 if !free {
-                    throw Issue("端口 \(port) 已被占用或无法确认可用。", "Port \(port) is in use or unavailable.")
+                    throw Issue(L10n.format("端口 \(port) 已被占用或无法确认可用。", "Port \(port) is in use or unavailable."))
                 }
             }
-            throw Issue("端口状态已变化，请重试。", "Port availability changed. Try again.")
+            throw Issue(L10n.tr("端口状态已变化，请重试。", "Port availability changed. Try again."))
         }
         // The previous port may belong to another program. Only the newly
         // selected endpoints must be free, but the target must be stopped.

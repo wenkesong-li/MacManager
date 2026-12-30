@@ -130,8 +130,8 @@ public struct SidebarView: View {
             HStack(spacing: 6) {
                 Button { state.findingTool = true } label: {
                     HStack(spacing: 7) {
-                        Image(systemName: "magnifyingglass").fontWeight(.medium)
-                        Text(L10n.tr("搜索工具", "Find tools", "Найти")).lineLimit(1)
+                        ManagerSymbol("magnifyingglass").fontWeight(.medium)
+                        Text(L10n.tr("搜索工具", "Find tools", "Найти")).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         if let shortcut = ShortcutCenter.shared.active(.toolFinder) {
                             Text(shortcut.display).font(.caption.monospaced())
@@ -139,7 +139,7 @@ public struct SidebarView: View {
                                 .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 4))
                         }
                     }
-                    .padding(.horizontal, 9).frame(height: 33)
+                    .padding(.horizontal, 9).padding(.vertical, 4).frame(minHeight: 33)
                     .foregroundStyle(Color.managerMuted)
                     .background(Color.managerPanel.opacity(0.84), in: RoundedRectangle(cornerRadius: 9))
                     .contentShape(Rectangle())
@@ -148,7 +148,7 @@ public struct SidebarView: View {
                 .accessibilityLabel(DesktopShortcut.toolFinder.title)
                 .help(DesktopShortcut.toolFinder.title)
                 Button { editing = true } label: {
-                    Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .medium))
+                    ManagerSymbol("slider.horizontal.3").font(.system(size: 14, weight: .medium))
                         .frame(width: 30, height: 32).contentShape(Rectangle())
                 }
                 .buttonStyle(ToolIconStyle())
@@ -199,7 +199,7 @@ public struct SidebarView: View {
                     row(page)
                         .id(page)
                         .draggable(SidebarDrag(scope: scope, page: page.deepLinkID)) {
-                            Label(page.sidebarTitle, systemImage: page.icon).padding(8).background(.regularMaterial)
+                            Label(page.sidebarTitle, managerSymbol: page.icon).padding(8).background(.regularMaterial)
                         }
                         .dropDestination(for: SidebarDrag.self) { values, point in
                             dropPage = nil
@@ -232,14 +232,14 @@ public struct SidebarView: View {
         let folded = layout.folded.contains(group)
         return Button { if !editing { layout.toggleFold(group) } } label: {
             HStack(spacing: 6) {
-                Text(group.title).tracking(0.6)
+                Text(group.title).tracking(0.6).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: editing ? "line.3.horizontal" : (folded ? "chevron.forward" : "chevron.down"))
+                ManagerSymbol(editing ? "line.3.horizontal" : (folded ? "chevron.forward" : "chevron.down"))
                     .font(.system(size: 10, weight: .semibold)).frame(width: 14)
                 if editing || folded { Text(layout.visible(in: group).count, format: .number).monospacedDigit() }
             }
             .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.managerMuted)
-            .padding(.horizontal, 8).frame(height: 25)
+            .padding(.horizontal, 8).padding(.vertical, 3).frame(minHeight: 25)
             .background(Color.managerAccent.opacity(dropGroup == group ? 0.20 : 0), in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
@@ -268,11 +268,11 @@ public struct SidebarView: View {
 
     private var settingsFooter: some View {
         let target: AppearanceMode = colorScheme == .dark ? .light : .dark
-        let hint = L10n.tr("切换至" + target.label + "，右键选择跟随系统", "Switch to " + target.label + ". Right-click for System.")
+        let hint = L10n.format("切换至\(target.label)，右键选择跟随系统", "Switch to \(target.label). Right-click for System.")
         return HStack(spacing: 4) {
             Button { editing = false; open(.settings) } label: {
                 HStack(spacing: 7) {
-                    Image(systemName: "gearshape")
+                    ManagerSymbol("gearshape")
                         .foregroundStyle(selection == .settings ? Color.managerAccent : Color.secondary)
                     Text(L10n.tr("设置", "Settings", "Настройки")).font(.system(size: 13, weight: .medium))
                     Spacer(minLength: 0)
@@ -280,13 +280,13 @@ public struct SidebarView: View {
                         .font(.system(size: 11)).monospacedDigit()
                         .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
-                .padding(.horizontal, 9).frame(height: 33)
+                .padding(.horizontal, 9).padding(.vertical, 4).frame(minHeight: 33)
                 .background(selection == .settings ? Color.primary.opacity(0.09) : Color.clear,
                             in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
             Button { setAppearance(target) } label: {
-                Image(systemName: target == .light ? "sun.max.fill" : "moon.fill")
+                ManagerSymbol(target == .light ? "sun.max.fill" : "moon.fill")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(target == .light ? Color.orange : Color.managerAccent)
                     .frame(width: 30, height: 30)
@@ -318,21 +318,21 @@ public struct SidebarView: View {
             Button { activate(page) } label: {
                 HStack(spacing: 7) {
                     if editing {
-                        Image(systemName: "line.3.horizontal").font(.caption2).foregroundStyle(.secondary)
+                        ManagerSymbol("line.3.horizontal").font(.caption2).foregroundStyle(.secondary)
                     }
                     ToolGlyph(item: page, size: editing && subpage ? 20 : 23)
                     Text(title).font(.system(size: 13, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? Color.managerAccent : .primary)
-                        .lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.88)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     if page.opensInOwnWindow {
-                        Image(systemName: "arrow.up.right.square").font(.caption).foregroundStyle(.secondary)
+                        ManagerSymbol("arrow.up.right.square").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                     if editing {
-                        Image(systemName: hidden ? "eye.slash" : "eye.fill")
+                        ManagerSymbol(hidden ? "eye.slash" : "eye.fill")
                             .foregroundStyle(hidden ? Color.secondary : .managerAccent).frame(width: 19)
                     } else if hovered == page && HomeTools.items(homeTools).contains(page) {
-                        Image(systemName: "pin.fill").font(.caption2).foregroundStyle(selected ? .managerAccent : Color.secondary)
+                        ManagerSymbol("pin.fill").font(.caption2).foregroundStyle(selected ? .managerAccent : Color.secondary)
                     }
                 }
                 .opacity(editing && hidden ? 0.58 : 1)

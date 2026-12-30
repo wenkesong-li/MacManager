@@ -191,7 +191,7 @@ struct ToolSearchField: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
+            ManagerSymbol("magnifyingglass")
                 .foregroundStyle(focused ? Color.managerAccent : .managerMuted)
                 .accessibilityHidden(true)
             TextField(prompt, text: $text)
@@ -200,7 +200,7 @@ struct ToolSearchField: View {
                 .accessibilityLabel(prompt)
                 .onExitCommand { if text.isEmpty { focused = false } else { text = "" } }
             Button { text = ""; focused = true } label: {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                ManagerSymbol("xmark.circle.fill").foregroundStyle(.secondary)
             }
             .buttonStyle(ToolIconStyle(compact: true))
             .help(L10n.tr("清空搜索", "Clear search"))
@@ -251,6 +251,34 @@ struct ToolRowToggleStyle: ToggleStyle {
         .opacity(enabled ? 1 : 0.6)
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.checkbox)
+        }
+    }
+}
+
+/// Keep search and empty states in the same language as the active workspace.
+struct ToolEmptyState: View {
+    let title: String
+    let symbol: String
+    let detail: Text?
+
+    init(_ title: String, symbol: String, description: Text? = nil) {
+        self.title = title
+        self.symbol = symbol
+        self.detail = description
+    }
+
+    static func search(text: String) -> ToolEmptyState {
+        let title = L10n.tr("没有匹配项", "No matches", "Нет совпадений")
+        let tip = L10n.tr("请更改关键词或范围。", "Try changing the search or filter.")
+        return ToolEmptyState(title, symbol: "magnifyingglass",
+                              description: Text(verbatim: text.isEmpty ? tip : "“\(text)”\n\(tip)"))
+    }
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, managerSymbol: symbol)
+        } description: {
+            if let detail { detail }
         }
     }
 }

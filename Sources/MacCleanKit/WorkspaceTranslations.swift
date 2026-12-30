@@ -5,10 +5,10 @@ import Foundation
 package enum WorkspaceTranslations {
     static func lookup(_ key: String, language: AppLanguage) -> String? {
         guard let column = columns[language] else {
-            return RegionalTranslations.lookup(key, language: language)
+            return RegionalTranslations.lookup(key, language: language) ?? LocalCatalog.lookup(key, language: language)
         }
         guard let values = catalog[key],
-              values.indices.contains(column) else { return nil }
+              values.indices.contains(column) else { return LocalCatalog.lookup(key, language: language) }
         return values[column]
     }
 

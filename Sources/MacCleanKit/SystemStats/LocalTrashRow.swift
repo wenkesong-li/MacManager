@@ -12,7 +12,7 @@ package struct LocalTrashRow: View {
         HStack(spacing: 9) {
             Button { onTrashAction(.review) } label: {
                 HStack(spacing: 9) {
-                    Image(systemName: "trash")
+                    ManagerSymbol("trash")
                         .font(.system(size: 15, weight: .medium)).foregroundStyle(MenuInk.accent)
                         .frame(width: 31, height: 31).accessibilityHidden(true)
                         .background(MenuInk.accent.opacity(0.09), in: Circle())
@@ -21,7 +21,7 @@ package struct LocalTrashRow: View {
                         HStack(spacing: 5) {
                             Text(L10n.tr("本机废纸篓", "Local Trash")).fontWeight(.semibold).foregroundStyle(MenuInk.title)
                                 .lineLimit(1).minimumScaleFactor(0.76)
-                            Image(systemName: "chevron.forward").font(.system(size: 9, weight: .bold))
+                            ManagerSymbol("chevron.forward").font(.system(size: 9, weight: .bold))
                                 .foregroundStyle(ManagerTheme.current.muted).accessibilityHidden(true)
                         }
                         Text(trashDetail).font(.system(size: 11)).foregroundStyle(ManagerTheme.current.muted)
@@ -70,7 +70,7 @@ package struct LocalTrashRow: View {
             guard let bytes else { return items + L10n.tr(" · 正在计算…", " · Calculating…") }
             if partial && bytes == 0 { return items + L10n.tr(" · 大小未知", " · Unknown size") }
             let size = FileSizeFormatter.format(bytes)
-            return items + " · " + (partial ? L10n.tr("至少 \(size)", "At least \(size)") : size)
+            return items + " · " + (partial ? L10n.format("至少 \(size)", "At least \(size)") : size)
         }
     }
 }

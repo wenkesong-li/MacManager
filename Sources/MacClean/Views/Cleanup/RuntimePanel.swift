@@ -20,7 +20,7 @@ struct RuntimeVersionButton: View {
             if let tool = ToolchainTool(runtimeName: item.name) {
                 let name = [tool.title, item.version ?? "", item.source].filter { !$0.isEmpty }.joined(separator: " · ")
                 Button { request = RuntimeVersionRequest(tool: tool) } label: {
-                    Image(systemName: "arrow.left.arrow.right")
+                    ManagerSymbol("arrow.left.arrow.right")
                         .foregroundStyle(Color.managerAccent)
                 }
                 .buttonStyle(ToolIconStyle())
@@ -30,7 +30,7 @@ struct RuntimeVersionButton: View {
             }
         } else {
             Button { request = RuntimeVersionRequest(tool: nil) } label: {
-                Label(title, systemImage: "arrow.left.arrow.right")
+                Label(title, managerSymbol: "arrow.left.arrow.right")
             }
             .buttonStyle(ToolActionStyle(.secondary, compact: true))
             .fixedSize()
@@ -106,8 +106,8 @@ struct RuntimePanel: View {
                         ManagerStatus.shared.open(.devControl)
                     } label: {
                         ViewThatFits(in: .horizontal) {
-                            Label(SidebarItem.devControl.title, systemImage: "switch.2").fixedSize()
-                            Image(systemName: "switch.2")
+                            Label(SidebarItem.devControl.title, managerSymbol: "switch.2").fixedSize()
+                            ManagerSymbol("switch.2")
                         }
                     }
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -126,7 +126,7 @@ struct RuntimePanel: View {
     private func runtimeTab(_ isContainer: Bool, _ icon: String, _ title: String) -> some View {
         let active = containers == isContainer
         return Button { containers = isContainer } label: {
-            Label(title, systemImage: icon)
+            Label(title, managerSymbol: icon)
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(active ? Color.managerAccent : Color.managerMuted)
@@ -152,7 +152,9 @@ struct RuntimePanel: View {
         } label: {
             Label(L10n.tr("扫描目录", "Directories"), systemImage: "folder.badge.plus")
         }
+        .menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true))
         .fixedSize().disabled(scanning)
+        .help(L10n.tr("扫描目录", "Directories"))
     }
 
     private var inventory: some View {
@@ -181,7 +183,7 @@ struct RuntimePanel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if visible.isEmpty {
                 ContentUnavailableView {
-                    Label(L10n.tr("未找到匹配的环境", "No matching runtimes"), systemImage: "terminal")
+                    Label(L10n.tr("未找到匹配的环境", "No matching runtimes"), managerSymbol: "terminal")
                 } actions: {
                     if !term.isEmpty || filter != .all {
                         Button(L10n.tr("清除筛选", "Clear filters")) { query = ""; filter = .all }
@@ -241,7 +243,7 @@ private struct RuntimeLine: View {
                     if item.isService {
                         DeveloperServiceIcon(name: item.name).frame(width: 32, height: 32)
                     } else {
-                        Image(systemName: "terminal").foregroundStyle(DeveloperPalette.violet)
+                        ManagerSymbol("terminal").foregroundStyle(DeveloperPalette.violet)
                             .frame(width: 32, height: 32)
                             .background(DeveloperPalette.violet.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
                     }
@@ -262,7 +264,7 @@ private struct RuntimeLine: View {
                     VStack(alignment: .trailing, spacing: 4) {
                         Text(sizeLabel).font(.body.weight(.medium)).monospacedDigit()
                         if item.running {
-                            Label(L10n.tr("运行中", "Running"), systemImage: "circle.fill").foregroundStyle(DeveloperPalette.aqua)
+                            Label(L10n.tr("运行中", "Running"), managerSymbol: "circle.fill").foregroundStyle(DeveloperPalette.aqua)
                         } else if item.isService {
                             Text(L10n.tr("未检测到进程", "Not detected")).foregroundStyle(.secondary)
                         } else {
@@ -273,10 +275,10 @@ private struct RuntimeLine: View {
             }.buttonStyle(.plain).help(item.root.path)
             RuntimeVersionButton(request: $versions, scope: "runtime", item: item)
                 .disabled(ManagedUpgradeCenter.shared.busy)
-            Button(action: reveal) { Image(systemName: "folder") }
+            Button(action: reveal) { ManagerSymbol("folder") }
                 .buttonStyle(ToolIconStyle()).help(L10n.tr("在访达中显示", "Show in Finder"))
                 .accessibilityLabel(item.name + " · " + L10n.tr("在访达中显示", "Show in Finder"))
-            Button { showDetail.toggle() } label: { Image(systemName: "info.circle") }
+            Button { showDetail.toggle() } label: { ManagerSymbol("info.circle") }
                 .buttonStyle(ToolIconStyle()).accessibilityLabel(L10n.tr("管理 ", "Manage ") + item.name)
                 .help(L10n.tr("版本、路径与管理", "Version, path and actions"))
                 .popover(isPresented: $showDetail, arrowEdge: .trailing) { details }

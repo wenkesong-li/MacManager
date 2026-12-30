@@ -41,39 +41,41 @@ struct SkillsView: View {
                     : L10n.tr("管理本机 Skill 和更新来源", "Manage skills and update sources"))
                 Button { reload() } label: {
                     if loading { ProgressView().controlSize(.small) }
-                    else { Image(systemName: "arrow.clockwise") }
+                    else { ManagerSymbol("arrow.clockwise") }
                 }.buttonStyle(ToolIconStyle()).disabled(loading)
                     .help(L10n.tr("重新扫描", "Rescan")).accessibilityLabel(L10n.tr("重新扫描", "Rescan"))
                 Button { request = SkillInstallRequest() } label: {
-                    Label(L10n.tr("GitHub 安装", "Install from GitHub"), systemImage: "plus")
+                    Label(L10n.tr("GitHub 安装", "Install from GitHub"), managerSymbol: "plus")
                 }.buttonStyle(ToolActionStyle(.secondary))
                 Button { batch = true } label: {
-                    Label(L10n.tr("检查全部更新", "Check all updates"), systemImage: "arrow.triangle.2.circlepath")
+                    Label(L10n.tr("检查全部更新", "Check all updates"), managerSymbol: "arrow.triangle.2.circlepath")
                 }
                 .buttonStyle(ToolActionStyle(.primary))
                 .disabled(loading)
                 .help(L10n.tr("检查全部 Skill，包括当前筛选以外的项目。", "Check all skills, including filtered items."))
             }
-            HStack(spacing: 12) {
+            FilterToolbar(searchWidth: 322) {
                 ToolFilter(title: L10n.tr("Skill 来源", "Skill source"), selection: $community, options: [
                     .init(false, L10n.tr("本机", "Installed"), "desktopcomputer", count: items.count),
                     .init(true, L10n.tr("社区推荐", "Community"), "person.2")
                 ])
                 .onChange(of: community) { _, _ in query = "" }
-                ToolSearchField(L10n.tr("名称、描述或路径", "Name, description or path"), text: $query)
-                if community {
-                    Picker(L10n.tr("全部分类", "Categories"), selection: $category) {
-                        Text(L10n.tr("全部分类", "Categories") + " \(CommunitySkill.catalog.count)").tag("")
-                        ForEach(["开发", "效率", "设计", "研究"], id: \.self) { key in
-                            Text(CommunitySkill.catalog.first { $0.category == key }?.localizedCategory ?? key).tag(key)
-                        }
-                    }.labelsHidden().frame(width: 132)
-                } else {
-                    Picker(L10n.tr("Skill 来源", "Skill source"), selection: $scope) {
-                        Text(L10n.tr("全部", "All") + " \(items.count)").tag(Scope.all)
-                        Text(L10n.tr("可管理", "Editable") + " \(items.count - managed)").tag(Scope.local)
-                        Text(L10n.tr("只读", "Read only") + " \(managed)").tag(Scope.managed)
-                    }.labelsHidden().frame(width: 132)
+                HStack(spacing: 10) {
+                    ToolSearchField(L10n.tr("名称、描述或路径", "Name, description or path"), text: $query)
+                    if community {
+                        Picker(L10n.tr("全部分类", "Categories"), selection: $category) {
+                            Text(L10n.tr("全部分类", "Categories") + " \(CommunitySkill.catalog.count)").tag("")
+                            ForEach(["开发", "效率", "设计", "研究"], id: \.self) { key in
+                                Text(CommunitySkill.catalog.first { $0.category == key }?.localizedCategory ?? key).tag(key)
+                            }
+                        }.labelsHidden().fixedSize()
+                    } else {
+                        Picker(L10n.tr("Skill 来源", "Skill source"), selection: $scope) {
+                            Text(L10n.tr("全部", "All") + " \(items.count)").tag(Scope.all)
+                            Text(L10n.tr("可管理", "Editable") + " \(items.count - managed)").tag(Scope.local)
+                            Text(L10n.tr("只读", "Read only") + " \(managed)").tag(Scope.managed)
+                        }.labelsHidden().fixedSize()
+                    }
                 }
             }
             Group {
@@ -86,8 +88,8 @@ struct SkillsView: View {
                         request = SkillInstallRequest(entry: entry)
                     }
                 } else if rows.isEmpty {
-                    ContentUnavailableView(L10n.tr("没有找到 Skill", "No skills found"),
-                        systemImage: "doc.text.magnifyingglass",
+                    ToolEmptyState(L10n.tr("没有找到 Skill", "No skills found"),
+                        symbol: "doc.text.magnifyingglass",
                         description: Text(items.isEmpty
                             ? L10n.tr("检查 Agents、Codex、Claude 等用户目录中的 SKILL.md。", "Check your Agents, Codex and Claude skill directories.")
                             : L10n.tr("请更改关键词或范围。", "Try changing the search or filter.")))
@@ -97,7 +99,7 @@ struct SkillsView: View {
                             ScrollViewReader { proxy in
                                 List(rows, selection: $selection) { skill in
                                     HStack(spacing: 8) {
-                                        Image(systemName: skill.readOnly ? "lock.fill" : "doc.text.fill")
+                                        ManagerSymbol(skill.readOnly ? "lock.fill" : "doc.text.fill")
                                             .foregroundStyle(skill.readOnly ? Color.secondary : Color.indigo)
                                             .frame(width: 17)
                                         VStack(alignment: .leading, spacing: 4) {
@@ -229,19 +231,19 @@ private struct SkillDetail: View {
                 Text(verbatim: (skill.id as NSString).abbreviatingWithTildeInPath)
                     .font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                 HStack {
-                    Button { preview = true } label: { Label("SKILL.md", systemImage: "doc.text") }
+                    Button { preview = true } label: { Label("SKILL.md", managerSymbol: "doc.text") }
                     Button { reveal(skill.directory) } label: {
-                        Label(L10n.tr("在访达中显示", "Reveal in Finder"), systemImage: "folder")
+                        Label(L10n.tr("在访达中显示", "Reveal in Finder"), managerSymbol: "folder")
                     }
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 Divider()
                 if skill.isSubskill {
-                    Label(L10n.tr("子技能随主 Skill 一起检查和更新。", "Checked and updated with its parent skill."), systemImage: "square.stack.3d.up")
+                    Label(L10n.tr("子技能随主 Skill 一起检查和更新。", "Checked and updated with its parent skill."), managerSymbol: "square.stack.3d.up")
                 } else if skill.readOnly {
                     Label(L10n.tr("只读。内置 Skill 和插件请通过所属应用更新，链接或仓库请在原目录维护。",
                                   "Read only. Update built-ins and plugins through their host, and links or repositories at the source."),
-                          systemImage: "lock.shield").foregroundStyle(.secondary)
+                          managerSymbol: "lock.shield").foregroundStyle(.secondary)
                 } else {
                     sourceEditor
                 }
@@ -267,7 +269,7 @@ private struct SkillDetail: View {
 
     @ViewBuilder private var sourceEditor: some View {
         if let backup {
-            Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Label(message, managerSymbol: "checkmark.circle.fill").foregroundStyle(.green)
             HStack {
                 Button(L10n.tr("查看备份", "Show backup")) { reveal(backup) }
                 Button(L10n.tr("刷新详情", "Refresh details"), action: reload)
@@ -324,7 +326,7 @@ private struct SkillDetail: View {
                         .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 }
             } else if !message.isEmpty {
-                Label(message, systemImage: failed ? "exclamationmark.triangle" : "checkmark.circle")
+                Label(message, managerSymbol: failed ? "exclamationmark.triangle" : "checkmark.circle")
                     .foregroundStyle(failed ? Color.orange : Color.primary).textSelection(.enabled)
             }
             if let last = SkillUpdater.lastBackup(for: skill.directory) {
@@ -334,7 +336,7 @@ private struct SkillDetail: View {
             }
             if FileManager.default.fileExists(atPath: SkillUpdater.backups.path) {
                 Button { NSWorkspace.shared.open(SkillUpdater.backups) } label: {
-                    Label(L10n.tr("打开备份目录", "Open backups"), systemImage: "folder")
+                    Label(L10n.tr("打开备份目录", "Open backups"), managerSymbol: "folder")
                 }.buttonStyle(ToolActionStyle(.secondary, compact: true))
             }
         }

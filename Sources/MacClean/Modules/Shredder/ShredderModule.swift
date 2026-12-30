@@ -29,7 +29,7 @@ public actor SecureEraser {
         var errorDescription: String? {
             switch self {
             case .secureEraseDirectory(let path):
-                L10n.tr(
+                L10n.format(
                     "安全擦除不能用于文件夹：\(path)",
                     "Secure erase cannot be used on directories: \(path)",
                     "Безопасное стирание нельзя применять к папкам: \(path)")

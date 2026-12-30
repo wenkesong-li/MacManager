@@ -50,7 +50,7 @@ struct LogViewerView: View {
         Group {
             if displayedText.isEmpty {
                 VStack(spacing: 8) {
-                    Image(systemName: errorsOnly ? "checkmark.seal" : "doc.text")
+                    ManagerSymbol(errorsOnly ? "checkmark.seal" : "doc.text")
                         .font(.system(size: 32))
                         .foregroundStyle(.secondary)
                     Text(errorsOnly
@@ -77,7 +77,7 @@ struct LogViewerView: View {
             Button {
                 revealInFinder()
             } label: {
-                Label(L10n.tr("在 Finder 中显示", "Reveal in Finder", "Показать в Finder"), systemImage: "folder")
+                Label(L10n.tr("在 Finder 中显示", "Reveal in Finder", "Показать в Finder"), managerSymbol: "folder")
             }
             .buttonStyle(ToolActionStyle(.secondary))
 
@@ -85,7 +85,7 @@ struct LogViewerView: View {
                 copyAll()
             } label: {
                 Label(copied ? L10n.tr("已复制", "Copied", "Скопировано") : L10n.tr("复制全部", "Copy All", "Скопировать всё"),
-                      systemImage: copied ? "checkmark" : "doc.on.doc")
+                      managerSymbol: copied ? "checkmark" : "doc.on.doc")
             }
             .buttonStyle(ToolActionStyle(.secondary))
             .disabled(displayedText.isEmpty)

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import MacCleanKit
 
@@ -45,6 +46,38 @@ struct WorkspaceDirectory {
     }
 }
 
+/// The sidebar, popover and selected row share the same text budget. Measure
+/// the boldest state so activating a page never resizes its own label.
+@MainActor
+enum DirectoryLayout {
+    static let leading: CGFloat = 12
+    static let inset: CGFloat = 7
+    static let padding: CGFloat = 9
+    static let icon: CGFloat = 22
+    static let gap: CGFloat = 8
+    static let arrow: CGFloat = 11
+    static let fontSize: CGFloat = 13
+
+    static func preferredWidth(_ directory: WorkspaceDirectory) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+        let widest = directory.entries.reduce(CGFloat.zero) { largest, item in
+            let text = ceil((item.title as NSString).size(withAttributes: [.font: font]).width)
+            return max(largest, text + (item.opensInOwnWindow ? arrow + gap : 0))
+        }
+        let scroll = NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        return ceil(widest + icon + gap + 2 * (inset + padding) + scroll + 5)
+    }
+
+    static func pinnedWidth(_ directory: WorkspaceDirectory, available: CGFloat) -> CGFloat {
+        // Keep room for the two-pane tools. A narrow window keeps the
+        // breadcrumb and the same, scrollable directory in its popover.
+        guard directory.available, available >= 865 else { return 0 }
+        let preferred = max(170, min(250, leading + preferredWidth(directory)))
+        return min(available - 700, preferred)
+    }
+}
+
 struct ToolDirectory: View {
     let directory: WorkspaceDirectory
     var didSelect: () -> Void = {}
@@ -61,12 +94,13 @@ struct ToolDirectory: View {
                         if let label = directory.heading(item) {
                             Text(label).font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Color.managerMuted)
-                                .padding(.leading, 9).padding(.top, item == directory.entries.first ? 5 : 15)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.leading, DirectoryLayout.padding).padding(.top, item == directory.entries.first ? 5 : 15)
                                 .padding(.bottom, 3).accessibilityAddTraits(.isHeader)
                         }
                         row(item).id(item)
                     }
-                }.padding(9).frame(maxWidth: .infinity)
+                }.padding(DirectoryLayout.inset).frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollBounceBehavior(.basedOnSize)
             .onChange(of: directory.page, initial: true) { _, page in proxy.scrollTo(page) }
@@ -83,19 +117,27 @@ struct ToolDirectory: View {
             if item.opensInOwnWindow { ManagerStatus.shared.open(item) }
             else { state.workspace.show(item) }
         } label: {
-            HStack(spacing: 9) {
-                ToolGlyph(item: item, size: 23)
-                Text(item.title).font(.system(size: 13, weight: current ? .semibold : .regular))
-                    .lineLimit(2).minimumScaleFactor(0.83)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+            HStack(spacing: DirectoryLayout.gap) {
+                ToolGlyph(item: item, size: DirectoryLayout.icon)
+                let title = item.title
+                let weight: Font.Weight = current ? .semibold : .regular
+                ViewThatFits(in: .horizontal) {
+                    Text(title).font(.system(size: DirectoryLayout.fontSize, weight: weight)).fixedSize()
+                    Text(title).font(.system(size: 12, weight: weight)).fixedSize()
+                    Text(title).font(.system(size: DirectoryLayout.fontSize, weight: weight))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if item.opensInOwnWindow {
-                    Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .medium))
+                    ManagerSymbol("arrow.up.right").font(.system(size: 10, weight: .medium))
+                        .frame(width: DirectoryLayout.arrow)
                         .foregroundStyle(Color.managerMuted)
+                        .accessibilityHidden(true)
                 }
             }
             .foregroundStyle(current ? theme.accent : Color.primary)
-            .padding(.horizontal, 9).padding(.vertical, 6)
+            .padding(.horizontal, DirectoryLayout.padding).padding(.vertical, 7)
             .frame(maxWidth: .infinity, minHeight: 37, alignment: .leading)
             .background {
                 if current {
@@ -125,24 +167,31 @@ struct ChapterButton: View {
     var body: some View {
         Button { showing.toggle() } label: {
             HStack(spacing: 7) {
-                Image(systemName: "sidebar.leading").foregroundStyle(Color.managerAccent)
-                Text(directory.title).fontWeight(.semibold)
-                Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.secondary)
+                ManagerSymbol("sidebar.leading").foregroundStyle(Color.managerAccent)
+                ViewThatFits(in: .horizontal) {
+                    Text(directory.title).fontWeight(.semibold).fixedSize()
+                    EmptyView()
+                }
+                ManagerSymbol("chevron.down").font(.caption2).foregroundStyle(.secondary)
             }
             .lineLimit(1).frame(minHeight: 31).padding(.horizontal, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .modifier(ToolFeedback(radius: 9, tint: .managerAccent))
+        .help(directory.title)
         .accessibilityLabel(directory.title + " · " + L10n.tr("切换工具", "Switch tool"))
         .popover(isPresented: $showing, arrowEdge: .bottom) {
             VStack(spacing: 0) {
                 ToolDirectory(directory: directory) { showing = false }
                     .frame(height: min(370, CGFloat(directory.entries.count) * 46 + 85))
                 Divider()
-                Toggle(L10n.tr("宽窗口常驻目录", "Pin in wide windows"), isOn: $visible)
-                    .toggleStyle(.switch).controlSize(.small).padding(12)
-            }.frame(width: 212)
+                Toggle(isOn: $visible) {
+                    Text(L10n.tr("宽窗口常驻目录", "Pin in wide windows"))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .toggleStyle(.switch).controlSize(.small).padding(12)
+            }.frame(width: max(230, min(320, DirectoryLayout.preferredWidth(directory))))
         }
     }
 }

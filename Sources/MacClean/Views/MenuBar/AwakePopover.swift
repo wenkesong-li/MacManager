@@ -15,6 +15,8 @@ struct AwakePopover: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingKey = false
     @State private var contentHeight: CGFloat = 354
+    @State private var headerHeight: CGFloat = 98
+    @State private var footerHeight: CGFloat = 28
 
     var body: some View {
         let locale = language.resolved
@@ -26,9 +28,10 @@ struct AwakePopover: View {
     @ViewBuilder private var panelContent: some View {
         // A single hierarchy keeps text-field focus and shortcut recording
         // intact when warnings or disclosures change the panel's height.
-        let available = max(100, min(530, maxHeight - 166))
+        let available = max(50, min(530, maxHeight - 2 * 11 - 2 * 9 - headerHeight - footerHeight))
         VStack(spacing: 9) {
             header
+                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { headerHeight = $0 }
             ScrollView {
                 controls
                     .padding(.horizontal, 3)
@@ -42,13 +45,16 @@ struct AwakePopover: View {
                     awake.closePopover()
                     ManagerStatus.shared.open(.awake)
                 } label: {
-                    Label(L10n.tr("保持唤醒设置", "Keep Awake settings"), systemImage: "slider.horizontal.3")
+                    Label(L10n.tr("保持唤醒设置", "Keep Awake settings"), managerSymbol: "slider.horizontal.3")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 Spacer(minLength: 0)
                 Button(L10n.tr("关闭", "Close")) { awake.closePopover() }
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
-            }.padding(.horizontal, 3)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 3)
+            .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { footerHeight = $0 }
         }
         .padding(11)
         .frame(width: 346)
@@ -81,13 +87,13 @@ struct AwakePopover: View {
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !awake.reason.isEmpty {
-                Label(awake.reason, systemImage: "info.circle")
+                Label(awake.reason, managerSymbol: "info.circle")
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             if showDuration {
                 AwakeDuration()
                 Button { showDuration = false } label: {
-                    Label(L10n.tr("收起时长", "Hide duration"), systemImage: "chevron.up")
+                    Label(L10n.tr("收起时长", "Hide duration"), managerSymbol: "chevron.up")
                         .font(.caption.weight(.medium)).foregroundStyle(Color.managerMuted)
                         .frame(maxWidth: .infinity, minHeight: 20).contentShape(Rectangle())
                 }.buttonStyle(.plain).modifier(ToolFeedback(radius: 6))
@@ -105,9 +111,10 @@ struct AwakePopover: View {
     private func disclosure(_ title: String, icon: String, expanded: Binding<Bool>) -> some View {
         Button { expanded.wrappedValue.toggle() } label: {
             HStack {
-                Label(title, systemImage: icon).font(.callout.weight(.semibold))
-                Spacer()
-                Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.forward")
+                Label(title, managerSymbol: icon).font(.callout.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                ManagerSymbol(expanded.wrappedValue ? "chevron.down" : "chevron.forward")
                     .font(.caption.bold()).accessibilityHidden(true)
                     .animation(reduceMotion || !effects ? nil : .easeOut(duration: 0.19), value: expanded.wrappedValue)
             }
@@ -155,7 +162,7 @@ struct AwakePopover: View {
                    Binding(get: { awake.plugOnly || awake.stopOnUnplug }, set: { awake.stopOnUnplug = $0 }))
                 .disabled(awake.plugOnly)
                 .help(awake.plugOnly ? L10n.tr("仅在接电时唤醒已启用", "AC-only mode is on") : "")
-            option("battery.25percent", L10n.tr("电量降至 \(awake.preferredCutoff)% 时停止",
+            option("battery.25percent", L10n.format("电量降至 \(awake.preferredCutoff)% 时停止",
                 "Stop at \(awake.preferredCutoff)% battery"),
                    Binding(get: { awake.cutoff > 0 }, set: { awake.cutoff = $0 ? awake.preferredCutoff : 0 }))
                 .disabled(awake.plugOnly)
@@ -167,12 +174,14 @@ struct AwakePopover: View {
         return VStack(alignment: .leading, spacing: 4) {
             Button { editingKey.toggle() } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "keyboard").frame(width: 20).accessibilityHidden(true)
+                    ManagerSymbol("keyboard").frame(width: 20).accessibilityHidden(true)
                         .foregroundStyle(key != nil ? Color.managerAccent : .managerMuted)
                     Text(L10n.tr("键盘快捷键", "Keyboard shortcut"))
-                    Spacer()
+                        .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
                     Text(key ?? L10n.tr("设置", "Set")).foregroundStyle(.secondary)
-                    Image(systemName: editingKey ? "chevron.down" : "chevron.forward").font(.caption).accessibilityHidden(true)
+                        .fixedSize()
+                    ManagerSymbol(editingKey ? "chevron.down" : "chevron.forward").font(.caption).accessibilityHidden(true)
                 }.font(.callout).frame(minHeight: 28).contentShape(Rectangle())
             }.buttonStyle(.plain)
             .modifier(ToolFeedback(radius: 7, tint: .managerAccent))
@@ -183,7 +192,7 @@ struct AwakePopover: View {
             if editingKey {
                 ShortcutRecorder(value: shortcuts.preference(.awake).binding, onChange: { shortcuts.assign($0, to: .awake) },
                                  onRecording: { shortcuts.record(.awake, active: $0) }).padding(.leading, 29)
-                if let issue = shortcuts.problems[.awake] {
+                if let issue = shortcuts.problem(for: .awake) {
                     Text(issue).font(.caption).foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true).padding(.leading, 29)
                 }

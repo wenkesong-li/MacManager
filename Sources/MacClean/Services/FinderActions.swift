@@ -20,7 +20,8 @@ enum FinderAction: String, CaseIterable, Identifiable {
     var identifier: String { MCConstants.bundleIdentifier + ".finder." + rawValue }
 
     var title: String {
-        switch self {
+        if let label = FinderWorkflow.localizedTitle(rawValue) { return label }
+        return switch self {
         case .archive: L10n.tr("压缩或解压", "Compress or extract")
         case .paths: L10n.tr("复制完整路径", "Copy paths")
         case .basename: L10n.tr("复制名称（不带扩展名）", "Copy names without extensions")
@@ -42,7 +43,7 @@ enum FinderAction: String, CaseIterable, Identifiable {
         case .names: L10n.tr("保留扩展名，省略上级目录", "Include extensions without parent folders")
         case .terminal: L10n.tr("进入所选文件夹或首个文件的所在目录", "Start in the selected folder or the first file’s parent")
         case .text, .markdown, .csv, .json:
-            L10n.tr("在所选文件夹中创建 .\(fileExtension ?? "") 文件，重名自动编号", "Create a uniquely named .\(fileExtension ?? "") file in the selected folder")
+            L10n.format("在所选文件夹中创建 .\(fileExtension ?? "") 文件，重名自动编号", "Create a uniquely named .\(fileExtension ?? "") file in the selected folder")
         }
     }
     var icon: String {
@@ -101,13 +102,15 @@ enum FinderAction: String, CaseIterable, Identifiable {
         case .text, .markdown, .csv, .json:
             guard let fileExtension else { return "" }
             let content = self == .json ? "{}" : ""
+            let encoded = Data(L10n.tr("未命名", "Untitled").utf8).base64EncodedString()
             return prefix + #"""
                 [ -d "$1" ] || exit 1
                 set -C
+                stem="$(printf '%s' '\#(encoded)' | /usr/bin/base64 -D)"
                 for i in {1..1000}; do
                     suffix=""
                     if [ "$i" -gt 1 ]; then suffix=" ($i)"; fi
-                    file="$1/Untitled$suffix.\#(fileExtension)"
+                    file="$1/$stem$suffix.\#(fileExtension)"
                     if [ -e "$file" ] || [ -L "$file" ]; then continue; fi
                     printf '%s' '\#(content)' > "$file"
                     /usr/bin/open -R "$file"
@@ -120,7 +123,7 @@ enum FinderAction: String, CaseIterable, Identifiable {
 
     func write(to package: URL) throws {
         try FinderWorkflow.write(to: package, identifier: identifier, title: title,
-                                 script: script, foldersOnly: fileExtension != nil)
+                                 key: rawValue, script: script, foldersOnly: fileExtension != nil)
     }
 }
 
@@ -130,7 +133,9 @@ struct FinderTextTemplate {
     let suffix: String
     let body: String
     var fileName: String { stem + "." + suffix }
-    var title: String { L10n.tr("新建 ", "New ") + fileName }
+    var title: String {
+        FinderWorkflow.localizedTitle("template", name: fileName) ?? (L10n.tr("新建 ", "New ") + fileName)
+    }
 
     init(stem: String, suffix: String, body: String) {
         self.stem = stem.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -177,7 +182,7 @@ struct FinderTextTemplate {
             exit 1
             """#
         try FinderWorkflow.write(to: package, identifier: Self.identifier(id), title: title,
-                                 script: script, foldersOnly: true, templateName: fileName)
+                                 key: "template", name: fileName, script: script, foldersOnly: true)
     }
 
     static func identifier(_ id: UUID) -> String {
@@ -186,8 +191,15 @@ struct FinderTextTemplate {
 }
 
 private enum FinderWorkflow {
-    static func write(to package: URL, identifier: String, title: String,
-                      script: String, foldersOnly: Bool, templateName: String? = nil) throws {
+    static func localizedTitle(_ key: String, name: String? = nil,
+                               locale: String = AppLanguage.current.resolved.rawValue) -> String? {
+        guard let url = Bundle.main.url(forResource: locale, withExtension: "lproj"),
+              let language = Bundle(url: url) else { return nil }
+        return FinderMenuMessage.title(for: key, name: name, in: language)
+    }
+
+    static func write(to package: URL, identifier: String, title: String, key: String, name: String? = nil,
+                      script: String, foldersOnly: Bool) throws {
         let contents = package.appendingPathComponent("Contents")
         let resources = contents.appendingPathComponent("Resources")
         try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
@@ -203,7 +215,17 @@ private enum FinderWorkflow {
             "CFBundleIdentifier": identifier, "CFBundleName": label, "CFBundlePackageType": "BNDL",
             "CFBundleVersion": "1", "CFBundleShortVersionString": "1.0", "NSServices": [service]
         ]
-        info["MacManagerTemplateName"] = templateName
+        if key == "template" { info["MacManagerTemplateName"] = name }
+        // Services appear in Finder even if the extension is disabled. Resolve
+        // labels in the calling app's locale, not the one used at installation.
+        for language in AppLanguage.allCases where language != .system {
+            guard let translation = localizedTitle(key, name: name, locale: language.rawValue) else { continue }
+            let folder = resources.appendingPathComponent(language.rawValue + ".lproj", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let strings = try PropertyListSerialization.data(
+                fromPropertyList: [label: "Mac Manager · " + translation], format: .binary, options: 0)
+            try strings.write(to: folder.appendingPathComponent("ServicesMenu.strings"))
+        }
         let parameters: [String: Any] = [
             "COMMAND_STRING": script, "CheckedForUserDefaultShell": true,
             "inputMethod": 1, "shell": "/bin/bash", "source": ""
@@ -262,11 +284,15 @@ struct FinderService: Identifiable {
     }
 
     var title: String {
-        if let templateName { return L10n.tr("新建 ", "New ") + templateName }
+        if let templateName {
+            return FinderWorkflow.localizedTitle("template", name: templateName)
+                ?? (L10n.tr("新建 ", "New ") + templateName)
+        }
         if let appID = applicationID {
             let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: appID)
                 .map { $0.deletingPathExtension().lastPathComponent } ?? appID
-            return L10n.tr("使用 \(name) 打开", "Open with \(name)")
+            return FinderWorkflow.localizedTitle("open", name: name)
+                ?? L10n.format("使用 \(name) 打开", "Open with \(name)")
         }
         return url.deletingPathExtension().lastPathComponent
     }
@@ -354,7 +380,8 @@ final class FinderActionStore {
         defer { try? files.removeItem(at: stage) }
         let app = url.deletingPathExtension().lastPathComponent
         try FinderWorkflow.write(to: stage, identifier: MCConstants.bundleIdentifier + ".finder.open." + id,
-            title: L10n.tr("使用 \(app) 打开", "Open with \(app)"),
+            title: FinderWorkflow.localizedTitle("open", name: app) ?? L10n.format("使用 \(app) 打开", "Open with \(app)"),
+            key: "open", name: app,
             script: "set -e\n[ \"$#\" -gt 0 ] || exit 0\n/usr/bin/open -b " + id + " \"$@\"", foldersOnly: false)
         try files.moveItem(at: stage, to: target)
     }

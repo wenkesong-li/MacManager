@@ -210,7 +210,7 @@ public struct FileListView: View {
             Button {
                 reviewing = true
             } label: {
-                Label(L10n.tr("核对所选", "Review selection", "Проверить выбор"), systemImage: "checklist")
+                Label(L10n.tr("核对所选", "Review selection", "Проверить выбор"), managerSymbol: "checklist")
             }
             .disabled(selectedItems.isEmpty)
             .buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -271,7 +271,7 @@ private struct SelectionReview: View {
                     Spacer()
                     Button {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
-                    } label: { Image(systemName: "folder") }
+                    } label: { ManagerSymbol("folder") }
                     .buttonStyle(ToolIconStyle())
                     .help(L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder"))
                     Button(L10n.tr("取消勾选", "Deselect", "Снять выбор")) {

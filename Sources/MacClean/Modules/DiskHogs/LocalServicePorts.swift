@@ -11,19 +11,19 @@ struct LocalServicePorts: Sendable {
 
     struct Problem: LocalizedError {
         let errorDescription: String?
-        init(_ zh: String, _ en: String) { errorDescription = L10n.tr(zh, en) }
+        init(_ text: String) { errorDescription = text }
         static var unsupported: Self {
-            Self("无法确定唯一的端口配置，请检查配置文件格式、重复项和引用文件。",
-                 "Cannot identify a single port configuration. Check for unsupported syntax, duplicates or includes.")
+            Self(L10n.tr("无法确定唯一的端口配置，请检查配置文件格式、重复项和引用文件。",
+                 "Cannot identify a single port configuration. Check for unsupported syntax, duplicates or includes."))
         }
         static var changed: Self {
-            Self("服务、配置或权限已变化，请刷新后重新打开。", "The service, configuration or permissions changed. Refresh and reopen.")
+            Self(L10n.tr("服务、配置或权限已变化，请刷新后重新打开。", "The service, configuration or permissions changed. Refresh and reopen."))
         }
         static var running: Self {
-            Self("请先停止服务，确认没有其他实例运行后再修改。", "Stop the service and check for other instances before editing.")
+            Self(L10n.tr("请先停止服务，确认没有其他实例运行后再修改。", "Stop the service and check for other instances before editing."))
         }
         static var busy: Self {
-            Self("正在处理其他操作，请稍后重试。", "Another operation is in progress. Try again shortly.")
+            Self(L10n.tr("正在处理其他操作，请稍后重试。", "Another operation is in progress. Try again shortly."))
         }
     }
 
@@ -136,21 +136,21 @@ struct LocalServicePorts: Sendable {
         func updating(port: Int, console: Int?) throws -> (text: String, ports: [Int]) {
             guard (1024...65535).contains(port), (admin == nil) == (console == nil),
                   (console.map { (1024...65535).contains($0) } ?? true) else {
-                throw Problem("端口范围为 1024 至 65535。", "Choose ports between 1024 and 65535.")
+                throw Problem(L10n.tr("端口范围为 1024 至 65535。", "Choose ports between 1024 and 65535."))
             }
             var ports = [port]
             if let console { ports.append(console) }
             if format == .nacos {
                 guard port <= 64534 else {
-                    throw Problem("Nacos 主端口不能超过 64534。", "The Nacos main port cannot exceed 64534.")
+                    throw Problem(L10n.tr("Nacos 主端口不能超过 64534。", "The Nacos main port cannot exceed 64534."))
                 }
                 ports += [port + 1000, port + 1001]
             }
             guard Set(ports).count == ports.count else {
-                throw Problem("端口不能与其他监听端口或 gRPC 端口重叠。", "Choose distinct service, console and gRPC ports.")
+                throw Problem(L10n.tr("端口不能与其他监听端口或 gRPC 端口重叠。", "Choose distinct service, console and gRPC ports."))
             }
             if format == .mysql && port == (fields["mysqlx-port"]?.value ?? 33060) {
-                throw Problem("该端口为 MySQL X 协议保留。", "This port is reserved for MySQL X Protocol.")
+                throw Problem(L10n.tr("该端口为 MySQL X 协议保留。", "This port is reserved for MySQL X Protocol."))
             }
 
             var updated = lines

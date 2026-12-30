@@ -37,7 +37,7 @@ public struct ScanButton: View {
         } else {
             Button(action: action) {
                 HStack(spacing: 7) {
-                    Image(systemName: systemImage)
+                    ManagerSymbol(systemImage)
                         .font(.system(size: 14, weight: .semibold))
                         .scaleEffect(hovered && !reduceMotion ? 1.12 : 1)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)

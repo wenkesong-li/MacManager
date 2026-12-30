@@ -21,7 +21,7 @@ struct ViewerFilmstrip: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(file.lastPathComponent)
-                        .accessibilityValue(L10n.tr("第 \(position + 1) 张，共 \(files.count) 张",
+                        .accessibilityValue(L10n.format("第 \(position + 1) 张，共 \(files.count) 张",
                                                     "\(position + 1) of \(files.count)"))
                         .accessibilityAddTraits(position == index ? .isSelected : [])
                         .help(file.lastPathComponent)
@@ -66,7 +66,7 @@ private struct FilmstripImage: View {
                 Image(decorative: thumbnail, scale: 1)
                     .resizable().scaledToFit()
             } else {
-                Image(systemName: unavailable ? "photo.badge.exclamationmark" : "photo")
+                ManagerSymbol(unavailable ? "photo.badge.exclamationmark" : "photo")
                     .foregroundStyle(.secondary)
             }
         }
@@ -139,11 +139,11 @@ struct ViewerInfo: View {
                         if board.setString(url.path, forType: .string) { copied = url }
                     } label: {
                         Label(copied == url ? L10n.tr("已复制", "Copied") : L10n.tr("复制路径", "Copy path"),
-                              systemImage: copied == url ? "checkmark" : "doc.on.doc")
+                              managerSymbol: copied == url ? "checkmark" : "doc.on.doc")
                             .frame(maxWidth: .infinity)
                     }
                     Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
-                        Label(L10n.tr("在访达中显示", "Reveal in Finder"), systemImage: "folder")
+                        Label(L10n.tr("在访达中显示", "Reveal in Finder"), managerSymbol: "folder")
                             .frame(maxWidth: .infinity)
                     }
                 }

@@ -43,7 +43,7 @@ extension SidebarItem {
     var opensInOwnWindow: Bool { self == .fileBrowser || self == .imageViewer }
 
     var launchHelp: String {
-        opensInOwnWindow ? L10n.tr("在独立窗口打开" + title, "Open " + title + " in its own window") : title
+        opensInOwnWindow ? L10n.format("在独立窗口打开\(title)", "Open \(title) in its own window") : title
     }
 
     var scanProvider: (any ScanModule)? {
@@ -113,14 +113,13 @@ struct ToolDeck: View {
     var body: some View {
         let directory = WorkspaceDirectory(workspace.selected, layout: layout)
         GeometryReader { bounds in
-            let side: CGFloat = directory.available && showDirectory && bounds.size.width >= 865
-                ? min(185, max(159, bounds.size.width * 0.175)) : 0
+            let side = showDirectory ? DirectoryLayout.pinnedWidth(directory, available: bounds.size.width) : 0
             HStack(spacing: 0) {
                 if side > 0 {
                     ToolDirectory(directory: directory)
                         .background(Color.managerPanel.opacity(0.42), in: RoundedRectangle(cornerRadius: 16))
                         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.065)))
-                        .padding(.leading, 12).padding(.top, 8).padding(.bottom, 17)
+                        .padding(.leading, DirectoryLayout.leading).padding(.top, 8).padding(.bottom, 17)
                         .frame(width: side)
                 }
                 ZStack {

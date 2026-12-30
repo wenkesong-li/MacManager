@@ -92,13 +92,13 @@ public struct DiskHogsClient: Sendable {
             + runtimes.map { ($0.name, SimulatorInventory.deleteRuntimeArguments(identifier: $0.identifier)) }
         guard !jobs.isEmpty else { return [] }
         guard let simctl = await Self.simctlPath() else {
-            return jobs.map { ItemResult(name: $0.name, outcome: .launchFailed("simctl")) }
+            return jobs.map { ItemResult(name: $0.name, outcome: .launchFailed(L10n.tr("未找到 simctl", "simctl not found"))) }
         }
         var results: [ItemResult] = []
         for job in jobs {
             if Task.isCancelled { break }
             guard let arguments = job.arguments else {
-                results.append(ItemResult(name: job.name, outcome: .launchFailed("invalid identifier")))
+                results.append(ItemResult(name: job.name, outcome: .launchFailed(L10n.tr("模拟器标识符无效", "Invalid simulator identifier"))))
                 continue
             }
             let outcome = await BoundedProcess.run(simctl, arguments, timeout: Self.deleteTimeout)

@@ -279,7 +279,7 @@ public final class AutoStartManager: @unchecked Sendable {
         if enabled {
             // When enabling, we need the app path. Look it up from bundle ID.
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) else {
-                throw ToggleError.sfltoolFailed("Cannot find app for bundle ID: \(bundleId)")
+                throw ToggleError.sfltoolFailed(L10n.format("找不到标识符为 \(bundleId) 的应用。", "No app found for bundle ID \(bundleId)."))
             }
             // Escape backslash and double-quote so a path like /Apps/foo".app
             // cannot break out of the AppleScript string literal.

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import MacCleanKit
 import UniformTypeIdentifiers
@@ -11,6 +12,28 @@ private struct HomeToolDrag: Codable, Transferable {
     }
 }
 
+@MainActor
+enum HomeToolLayout {
+    /// Avoid orphaning the final letter of a long word on a second line.
+    /// CJK titles can break between characters. Allow other scripts to wrap
+    /// between words, leaving room on each side for the text padding.
+    static func minimumWidth(for items: [SidebarItem]) -> CGFloat {
+        switch AppLanguage.current.resolved {
+        case .zhHans, .zhHant, .ja, .ko: return 82
+        default:
+            let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+            var width: CGFloat = 108
+            for item in items {
+                for word in item.title.split(whereSeparator: { $0.isWhitespace }) {
+                    let measured = (String(word) as NSString).size(withAttributes: [.font: font])
+                    width = max(width, ceil(measured.width) + 14)
+                }
+            }
+            return min(width, 200)
+        }
+    }
+}
+
 struct HomePinnedTools: View {
     var columnCount = 4
     var short = false
@@ -21,45 +44,44 @@ struct HomePinnedTools: View {
     @State private var target: SidebarItem?
     @State private var editing = false
     @State private var hovered: SidebarItem?
+    @State private var availableColumns = 6
     private let learning = HomeToolSuggestions.shared
 
     var body: some View {
         let pinned = HomeTools.items(tools)
         let automatic = learning.suggestions(excluding: pinned)
         let displayed = pinned + automatic
-        VStack(alignment: .leading, spacing: 9) {
-            if theme != .dawn {
-                HStack {
-                    Text(L10n.tr("常用工具", "Pinned tools", "Избранное"))
-                        .font(.system(size: 16, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    editTools
-                }
+        let dock = theme == .dawn
+        VStack(alignment: .leading, spacing: short ? 6 : 10) {
+            HStack(spacing: 10) {
+                Text(L10n.tr("常用工具", "Pinned tools", "Избранное"))
+                    .font(.system(size: 16, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if !displayed.isEmpty { editTools }
             }
             if displayed.isEmpty {
                 Button { editing = true } label: {
-                    Label(L10n.tr("添加常用工具", "Pin tools"), systemImage: "plus.circle")
-                        .foregroundStyle(Color.managerAccent).frame(maxWidth: .infinity, minHeight: 62)
-                        .toolSurface()
-                        .contentShape(Rectangle())
+                    HStack(spacing: 6) {
+                        ManagerGlyph("circle-plus", size: 17).accessibilityHidden(true)
+                        Text(L10n.tr("添加常用工具", "Pin tools"))
+                    }
+                    .foregroundStyle(Color.managerAccent)
+                    .frame(maxWidth: .infinity, minHeight: 62)
+                    .background(Color.managerAccent.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(HomeShortcutStyle(radius: 10))
+                .buttonStyle(HomeShortcutStyle(radius: 12))
             } else {
-                if theme == .dawn {
-                    toolGrid(displayed, pinned: pinned)
-                        .padding(.horizontal, 19).padding(.vertical, short ? 6 : 12)
-                        .frame(maxWidth: 740)
-                        .toolSurface()
-                        .overlay(alignment: .topTrailing) {
-                            editTools.padding(.top, -6).padding(.trailing, -5)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 4)
-                } else {
-                    toolGrid(displayed, pinned: pinned)
-                }
+                toolGrid(displayed, pinned: pinned)
             }
         }
+        .padding(.horizontal, dock ? 15 : 0)
+        .padding(.vertical, dock ? (short ? 8 : 13) : 0)
+        .frame(maxWidth: dock ? 740 : .infinity)
+        .background { if dock { Color.clear.toolSurface() } }
+        .frame(maxWidth: .infinity)
         .animation(reduce ? nil : .smooth(duration: 0.31), value: theme)
         .animation(reduce ? nil : .snappy(duration: 0.26), value: displayed)
         .sheet(isPresented: $editing) {
@@ -70,32 +92,50 @@ struct HomePinnedTools: View {
         }
     }
 
-    @ViewBuilder private var editTools: some View {
+    private var editTools: some View {
         Button { editing = true } label: {
-            if theme == .dawn {
-                Image(systemName: "slider.horizontal.3")
-                    .frame(width: 28, height: 28)
-                    .background(.regularMaterial, in: Circle())
-            } else {
-                HStack(spacing: 6) {
-                    Text(L10n.tr("全部工具", "All tools"))
-                    Image(systemName: "chevron.forward").font(.caption.bold())
-                }.font(.callout.weight(.semibold))
+            HStack(spacing: 6) {
+                ManagerGlyph("sliders-horizontal", size: 14).accessibilityHidden(true)
+                Text(L10n.tr("全部工具", "All tools"))
+                    .font(.callout.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .foregroundStyle(theme.accent)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .frame(minHeight: 28)
+            .background(theme.accent.opacity(0.09), in: Capsule())
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(theme.accent)
+        .buttonStyle(HomeShortcutStyle(radius: 14))
         .accessibilityLabel(L10n.tr("编辑首页常用工具", "Edit pinned tools"))
         .help(L10n.tr("添加、移除或排序常用工具", "Add, remove or reorder pinned tools"))
     }
 
+    private var columns: Int { max(1, min(availableColumns, columnCount)) }
+
     private func toolGrid(_ items: [SidebarItem], pinned: [SidebarItem]) -> some View {
-        let column = GridItem(.flexible(minimum: 0), spacing: 8)
-        return LazyVGrid(columns: Array(repeating: column, count: columnCount), spacing: 9) {
+        let column = GridItem(.flexible(minimum: 0), spacing: 8, alignment: .top)
+        let minWidth = HomeToolLayout.minimumWidth(for: items)
+        return LazyVGrid(columns: Array(repeating: column, count: columns), spacing: short ? 6 : 10) {
             ForEach(items) { item in
                 shortcut(item, pinned, displayed: items)
             }
         }
+        // Measure the actual dock, which may be much narrower than its window.
+        .onGeometryChange(for: Int.self) { geometry in
+            max(1, Int((geometry.size.width + 8) / (minWidth + 8)))
+        } action: { availableColumns = $0 }
+    }
+
+    private var suggestionBadge: some View {
+        ManagerGlyph("sparkles", size: short ? 10 : 12)
+            .foregroundStyle(Color.white)
+            .frame(width: short ? 16 : 19, height: short ? 16 : 19)
+            .background(theme.fill, in: Circle())
+            .overlay(Circle().strokeBorder(Color.managerPanel, lineWidth: 1.5))
+            .padding(.top, -4).padding(.trailing, -6)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
     }
 
     private func shortcut(_ item: SidebarItem, _ pinned: [SidebarItem], displayed: [SidebarItem]) -> some View {
@@ -103,33 +143,35 @@ struct HomePinnedTools: View {
         let over = hovered == item && !reduce
         let neighboring = !reduce && theme == .dawn && hovered.map { other in
             guard let a = displayed.firstIndex(of: item), let b = displayed.firstIndex(of: other) else { return false }
-            return a / columnCount == b / columnCount && abs(a - b) == 1
+            return a / columns == b / columns && abs(a - b) == 1
         } == true
-        let enlarged = theme == .dawn
+        let dock = theme == .dawn
         return Button { ManagerStatus.shared.open(item) } label: {
-            VStack(spacing: 7) {
-                ToolGlyph(item: item, size: short ? 39 : enlarged ? 50 : 44)
-                    .rotationEffect(.degrees(over ? (theme == .glacier ? -5 : 3) : 0))
-                    .scaleEffect(over ? (enlarged ? 1.23 : 1.11) : neighboring ? 1.09 : 1)
-                    .offset(y: over ? (enlarged ? -11 : -3) : neighboring ? -5 : 0)
-                    .animation(reduce ? nil : .smooth(duration: 0.24), value: hovered)
+            VStack(spacing: short ? 6 : 9) {
+                ToolGlyph(item: item, size: short ? 38 : dock ? 50 : 46)
+                    .overlay(alignment: .topTrailing) {
+                        if recommended { suggestionBadge }
+                    }
+                    .scaleEffect(over ? (dock ? 1.13 : 1.08) : neighboring ? 1.04 : 1)
+                    .offset(y: over ? (dock ? -5 : -3) : neighboring ? -2 : 0)
+                    .animation(reduce ? nil : .smooth(duration: 0.21), value: hovered)
                 Text(item.title).font(.system(size: 13, weight: .medium))
-                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.84)
-                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 5)
+                    .multilineTextAlignment(.center)
+                    .allowsTightening(true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 5)
             }
-            .frame(maxWidth: .infinity, minHeight: short ? 80 : (theme == .polar ? 104 : 93))
+            .padding(.vertical, short ? 8 : 12)
+            .frame(maxWidth: .infinity, minHeight: short ? 80 : (theme == .polar ? 104 : 96), alignment: .top)
             .background {
                 if theme == .polar { Color.clear.toolSurface() }
             }
-            .overlay(alignment: .topLeading) {
-                if recommended {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(theme.accent).padding(6)
-                        .accessibilityHidden(true)
+            .overlay {
+                if target == item {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(theme.accent, lineWidth: 2).allowsHitTesting(false)
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(theme.accent, lineWidth: target == item ? 2 : 0))
             .contentShape(Rectangle())
         }
         .buttonStyle(HomeShortcutStyle())
@@ -270,7 +312,10 @@ private struct HomeToolEditor: View {
                 Text(L10n.tr("编辑首页常用工具", "Edit pinned tools")).font(.title2.bold())
                 Spacer()
                 Toggle(isOn: $automatic) {
-                    Label(L10n.tr("自动推荐", "Suggest tools"), systemImage: "sparkles")
+                    HStack(spacing: 5) {
+                        ManagerGlyph("sparkles", size: 14).foregroundStyle(Color.managerAccent).accessibilityHidden(true)
+                        Text(L10n.tr("自动推荐", "Suggest tools"))
+                    }
                 }.toggleStyle(.switch).controlSize(.small)
             }
             Text(automatic
@@ -279,7 +324,7 @@ private struct HomeToolEditor: View {
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading) {
-                    Text(L10n.tr("已固定 \(pinned.count) 项", "\(pinned.count) pinned")).font(.headline)
+                    Text(L10n.format("已固定 \(pinned.count) 项", "\(pinned.count) pinned")).font(.headline)
                     Text(L10n.tr("拖动或使用箭头排序", "Drag or use arrows to reorder")).foregroundStyle(.secondary)
                     List {
                         ForEach(pinned) { item in
@@ -296,7 +341,7 @@ private struct HomeToolEditor: View {
                     .scrollContentBackground(.hidden)
                     .overlay {
                         if pinned.isEmpty && suggested.isEmpty {
-                            Text(L10n.tr("从右侧添加工具", "Add tools from the right")).foregroundStyle(.secondary)
+                            Text(L10n.tr("添加常用工具", "Pin tools")).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -316,13 +361,13 @@ private struct HomeToolEditor: View {
                                                 ToolGlyph(item: item, size: 24)
                                                 Text(item.title)
                                                 Spacer()
-                                                Image(systemName: "plus.circle").foregroundStyle(Color.managerAccent)
+                                                ManagerGlyph("circle-plus", size: 16).foregroundStyle(Color.managerAccent).accessibilityHidden(true)
                                             }
                                             .padding(.vertical, 5).padding(.horizontal, 7)
                                             .contentShape(Rectangle())
                                         }
                                         .buttonStyle(HomeShortcutStyle())
-                                        .accessibilityLabel(L10n.tr("添加 \(item.title)", "Add \(item.title)"))
+                                        .accessibilityLabel(L10n.format("添加 \(item.title)", "Add \(item.title)"))
                                     }
                                 }
                             }
@@ -352,14 +397,14 @@ private struct HomeToolEditor: View {
 
     private func suggestionRow(_ item: SidebarItem) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: "sparkles").foregroundStyle(Color.managerAccent)
+            ManagerGlyph("sparkles", size: 14).foregroundStyle(Color.managerAccent).accessibilityHidden(true)
             ToolGlyph(item: item, size: 24)
-            Text(item.title).lineLimit(1)
+            Text(item.title).lineLimit(2).help(item.title)
             Spacer(minLength: 2)
-            Button { pinned.append(item) } label: { Image(systemName: "pin") }
+            Button { pinned.append(item) } label: { ManagerGlyph("pin", size: 15) }
                 .help(L10n.tr("固定到首页", "Pin to Home"))
                 .accessibilityLabel(L10n.tr("固定 ", "Pin ") + item.title)
-            Button { removed.insert(item) } label: { Image(systemName: "minus.circle") }
+            Button { removed.insert(item) } label: { ManagerGlyph("circle-minus", size: 15) }
                 .buttonStyle(ToolIconStyle(destructive: true, compact: true))
                 .help(L10n.tr("移除并不再推荐", "Remove and stop suggesting"))
                 .accessibilityLabel(L10n.tr("移除 ", "Remove ") + item.title)
@@ -370,19 +415,22 @@ private struct HomeToolEditor: View {
     private func pinnedRow(_ item: SidebarItem) -> some View {
         let index = pinned.firstIndex(of: item) ?? 0
         return HStack(spacing: 5) {
-            Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+            ManagerGlyph("grip-vertical", size: 14).foregroundStyle(.tertiary).accessibilityHidden(true)
             ToolGlyph(item: item, size: 24)
-            Text(item.title).lineLimit(2)
+            Text(item.title).lineLimit(2).help(item.title)
             Spacer(minLength: 2)
-            Button { shift(item, by: -1) } label: { Image(systemName: "chevron.up") }
+            Button { shift(item, by: -1) } label: { ManagerGlyph("chevron-up", size: 15) }
                 .disabled(index == 0)
-                .accessibilityLabel(L10n.tr("上移 \(item.title)", "Move \(item.title) up"))
-            Button { shift(item, by: 1) } label: { Image(systemName: "chevron.down") }
+                .help(L10n.tr("前移一位", "Move earlier"))
+                .accessibilityLabel(L10n.format("上移 \(item.title)", "Move \(item.title) up"))
+            Button { shift(item, by: 1) } label: { ManagerGlyph("chevron-down", size: 15) }
                 .disabled(index + 1 >= pinned.count)
-                .accessibilityLabel(L10n.tr("下移 \(item.title)", "Move \(item.title) down"))
-            Button { pinned.removeAll { $0 == item }; removed.insert(item) } label: { Image(systemName: "minus.circle") }
+                .help(L10n.tr("后移一位", "Move later"))
+                .accessibilityLabel(L10n.format("下移 \(item.title)", "Move \(item.title) down"))
+            Button { pinned.removeAll { $0 == item }; removed.insert(item) } label: { ManagerGlyph("circle-minus", size: 15) }
                 .buttonStyle(ToolIconStyle(destructive: true, compact: true))
-                .accessibilityLabel(L10n.tr("移除 \(item.title)", "Remove \(item.title)"))
+                .help(L10n.tr("从首页移除", "Unpin from Home", "Убрать с главной"))
+                .accessibilityLabel(L10n.format("移除 \(item.title)", "Remove \(item.title)"))
         }
         .buttonStyle(ToolIconStyle(compact: true))
         .padding(.vertical, 3)

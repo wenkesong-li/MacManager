@@ -23,12 +23,12 @@ struct ShredderView: View {
 
             if let result {
                 VStack(spacing: 16) {
-                    Image(systemName: result.errors.isEmpty
+                    ManagerSymbol(result.errors.isEmpty
                           ? "checkmark.circle.fill"
                           : "exclamationmark.triangle.fill")
                         .font(.system(size: 50))
                         .foregroundStyle(result.errors.isEmpty ? Color.green : Color.orange)
-                    Text(L10n.tr("已处理 \(result.erasedCount) 项", "\(result.erasedCount) items processed", "\(result.erasedCount) \(L10n.russianPlural(result.erasedCount, one: "файл удалён", few: "файла удалено", many: "файлов удалено"))"))
+                    Text(L10n.format("已处理 \(result.erasedCount) 项", "\(result.erasedCount) items processed", "\(result.erasedCount) \(L10n.russianPlural(result.erasedCount, one: "файл удалён", few: "файла удалено", many: "файлов удалено"))"))
                         .font(.headline)
                         .foregroundStyle(.primary)
                     Text(FileSizeFormatter.format(result.totalSize))
@@ -44,7 +44,7 @@ struct ShredderView: View {
                             .textSelection(.enabled)
 
                         if result.errors.count > 1 {
-                            Text(L10n.tr(
+                            Text(L10n.format(
                                 "以及另外 \(result.errors.count - 1) 个错误",
                                 "And \(result.errors.count - 1) more error\(result.errors.count == 2 ? "" : "s")",
                                 "И ещё \(result.errors.count - 1) \(L10n.russianPlural(result.errors.count - 1, one: "ошибка", few: "ошибки", many: "ошибок"))"))
@@ -117,8 +117,8 @@ struct ShredderView: View {
                 .init(.standard, L10n.tr("移到废纸篓", "Move to Trash", "В Корзину"), "trash"),
                 .init(.permanent, L10n.tr("永久删除", "Permanent Delete", "Безвозвратно"), "trash.slash"),
                 .init(.secure, L10n.tr("安全擦除", "Secure Erase", "С перезаписью"), "lock.shield")
-            ])
-            Label(modeNote, systemImage: eraseMode == .standard ? "info.circle" : "exclamationmark.triangle.fill")
+            ], allowsTwoRows: true)
+            Label(modeNote, managerSymbol: eraseMode == .standard ? "info.circle" : "exclamationmark.triangle.fill")
                 .font(.callout)
                 .foregroundStyle(eraseMode == .standard ? Color.secondary : Color.orange)
                 .multilineTextAlignment(.center)
@@ -128,7 +128,7 @@ struct ShredderView: View {
 
     private var dropZone: some View {
         VStack(spacing: 18) {
-            Image(systemName: "doc.badge.plus")
+            ManagerSymbol("doc.badge.plus")
                 .font(.system(size: 52, weight: .light))
                 .foregroundStyle(ModuleTheme.files.buttonGradient)
             Text(L10n.tr("拖入文件或文件夹", "Drop files or folders here", "Перетащите файлы или папки сюда"))
@@ -154,7 +154,7 @@ struct ShredderView: View {
     private var selectionList: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(L10n.tr("已选择 \(filesToShred.count) 项", "\(filesToShred.count) items selected", "Выбрано объектов: \(filesToShred.count)"))
+                Text(L10n.format("已选择 \(filesToShred.count) 项", "\(filesToShred.count) items selected", "Выбрано объектов: \(filesToShred.count)"))
                     .font(.headline)
                 Spacer()
                 Button(L10n.tr("取消全选", "Deselect All", "Снять всё")) { filesToShred = [] }
@@ -163,7 +163,7 @@ struct ShredderView: View {
             Divider()
             List(filesToShred, id: \.self) { url in
                 HStack(spacing: 12) {
-                    Image(systemName: url.hasDirectoryPath ? "folder.fill" : "doc.fill")
+                    ManagerSymbol(url.hasDirectoryPath ? "folder.fill" : "doc.fill")
                         .font(.title3).foregroundStyle(.cyan)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
@@ -175,7 +175,7 @@ struct ShredderView: View {
                     Button {
                         filesToShred.removeAll { $0 == url }
                     } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        ManagerSymbol("xmark.circle.fill").foregroundStyle(.secondary)
                     }
                     .buttonStyle(ToolIconStyle())
                     .help(L10n.tr("取消选择", "Deselect", "Снять выбор"))

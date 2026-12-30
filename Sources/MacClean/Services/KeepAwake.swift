@@ -97,16 +97,16 @@ final class KeepAwake: NSObject {
     var statusLabel: String {
         guard active else { return L10n.tr("未启用", "Off") + " · " + Self.label(minutes) }
         guard let end else { return Self.label(0) }
-        let time = end.formatted(date: .omitted, time: .shortened)
+        let time = end.displayString(date: .omitted, time: .shortened)
         return Calendar.current.isDateInToday(end)
-            ? L10n.tr("活动至 \(time)", "Active until \(time)")
-            : L10n.tr("活动至 ", "Active until ") + end.formatted(date: .abbreviated, time: .shortened)
+            ? L10n.format("活动至 \(time)", "Active until \(time)")
+            : L10n.tr("活动至 ", "Active until ") + end.displayString(date: .abbreviated, time: .shortened)
     }
 
     static func label(_ minutes: Int) -> String {
         if minutes == 0 { return L10n.tr("直到手动关闭", "Until stopped") }
-        if minutes % 60 == 0 { return L10n.tr("\(minutes/60) 小时", "\(minutes/60) hr") }
-        return L10n.tr("\(minutes) 分钟", "\(minutes) min")
+        if minutes % 60 == 0 { return L10n.format("\(minutes/60) 小时", "\(minutes/60) hr") }
+        return L10n.format("\(minutes) 分钟", "\(minutes) min")
     }
 
     private override init() {
@@ -350,7 +350,7 @@ final class KeepAwake: NSObject {
             item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         let label = L10n.tr("保持唤醒", "Keep Awake")
-        let image = NSImage(systemSymbolName: active ? "cup.and.saucer.fill" : "cup.and.saucer",
+        let image = NSImage.managerSymbol(active ? "cup.and.saucer.fill" : "cup.and.saucer",
                             accessibilityDescription: label)
         item.button?.image = image
         item.button?.contentTintColor = colorIcon ? (active ? .systemOrange : .systemBlue) : nil

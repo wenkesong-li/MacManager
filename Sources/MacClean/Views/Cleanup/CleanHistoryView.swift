@@ -21,7 +21,7 @@ struct CleanHistoryView: View {
                 Button {
                     confirmClear = true
                 } label: {
-                    Label(L10n.tr("清除历史", "Clear History", "Очистить историю"), systemImage: "trash.slash")
+                    Label(L10n.tr("清除历史", "Clear History", "Очистить историю"), managerSymbol: "trash.slash")
                 }
                 .buttonStyle(ToolIconStyle(destructive: true))
                 .disabled(sessions.isEmpty || isRestoring)
@@ -30,7 +30,7 @@ struct CleanHistoryView: View {
                 Button {
                     sessions = CleanHistoryRecorder.load()
                 } label: {
-                    Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
+                    Label(L10n.tr("刷新", "Refresh", "Обновить"), managerSymbol: "arrow.clockwise")
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isRestoring)
@@ -40,9 +40,9 @@ struct CleanHistoryView: View {
 
             Group {
                 if sessions.isEmpty {
-                    ContentUnavailableView(
+                    ToolEmptyState(
                         L10n.tr("暂无可恢复的清理记录", "No cleans to restore yet", "Пока нет очисток для восстановления"),
-                        systemImage: "clock.arrow.circlepath",
+                        symbol: "clock.arrow.circlepath",
                         description: Text(L10n.tr("清理后可在这里查看记录并核对原路径。", "Review original paths here after cleanup.", "После очистки здесь можно проверить исходные пути.")))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -50,19 +50,19 @@ struct CleanHistoryView: View {
                         HStack(spacing: 14) {
                             Button { details = session } label: {
                                 HStack(spacing: 14) {
-                                    Image(systemName: "clock.arrow.circlepath")
+                                    ManagerSymbol("clock.arrow.circlepath")
                                         .font(.title3).foregroundStyle(.teal)
                                         .frame(width: 38, height: 38)
                                         .background(.teal.opacity(0.12), in: Circle())
                                     VStack(alignment: .leading, spacing: 5) {
-                                        Text(session.date.formatted(date: .abbreviated, time: .shortened))
+                                        Text(session.date.displayString(date: .abbreviated, time: .shortened))
                                             .font(.system(size: 13, weight: .medium))
                                         Text("\(Self.itemCount(session.items.count)) · \(FileSizeFormatter.format(session.totalBytes))")
                                             .font(.system(size: 11))
                                             .foregroundStyle(.secondary)
                                         if session.isPartial {
                                             Label(L10n.tr("部分可恢复", "Partly restorable", "Восстанавливается частично"),
-                                                  systemImage: "exclamationmark.triangle")
+                                                  managerSymbol: "exclamationmark.triangle")
                                                 .font(.system(size: 11))
                                                 .foregroundStyle(.orange)
                                         }
@@ -99,14 +99,14 @@ struct CleanHistoryView: View {
         .sheet(item: $details) { session in
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text(session.date.formatted(date: .abbreviated, time: .shortened))
+                    Text(session.date.displayString(date: .abbreviated, time: .shortened))
                         .font(.title2.bold())
                     Spacer()
                     Text(Self.itemCount(session.items.count)).foregroundStyle(.secondary)
                 }
                 if session.isPartial {
                     Label(L10n.tr("部分可恢复", "Partly restorable", "Восстанавливается частично"),
-                          systemImage: "exclamationmark.triangle.fill")
+                          managerSymbol: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 }
                 List(session.items) { item in
@@ -189,16 +189,8 @@ struct CleanHistoryView: View {
         }
     }
 
-    // Counts go through static, translatable format strings so every
-    // language gets them (interpolated keys can't live in the fallback
-    // dictionaries).
-
     static func itemCount(_ n: Int) -> String {
-        String(format: L10n.tr(
-            "%ld 项",
-            n == 1 ? "%ld item" : "%ld items",
-            "%ld \(L10n.russianPlural(n, one: "элемент", few: "элемента", many: "элементов"))"
-        ), n)
+        CleanupStrings.itemCount(n)
     }
 
     static func restoreMessage(for session: CleanHistorySession) -> String {

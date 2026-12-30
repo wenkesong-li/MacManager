@@ -57,7 +57,7 @@ struct ResourceHogsView: View {
                 } else if rows.isEmpty {
                     VStack(spacing: 8) {
                         Spacer()
-                        Image(systemName: "gauge.with.dots.needle.67percent")
+                        ManagerSymbol("gauge.with.dots.needle.67percent")
                             .font(.system(size: 32))
                             .foregroundStyle(.tertiary)
                         Text(L10n.tr("没有可显示的应用", "No apps to show", "Нет приложений для отображения"))
@@ -97,7 +97,7 @@ struct ResourceHogsView: View {
             Task { await refresh() }
         }
         .alert(
-            L10n.tr(
+            L10n.format(
                 "强制退出 \(pendingQuit?.snapshot.name ?? "")？",
                 "Force Quit \(pendingQuit?.snapshot.name ?? "")?",
                 "Принудительно завершить \(pendingQuit?.snapshot.name ?? "")?"
@@ -118,7 +118,7 @@ struct ResourceHogsView: View {
             ))
         }
         .alert(statusMessage ?? "", isPresented: $showStatus) {
-            Button("OK") { showStatus = false }
+            Button(L10n.tr("好", "OK", "ОК")) { showStatus = false }
         }
     }
 
@@ -213,9 +213,9 @@ private struct ResourceHogRowView: View {
                 Button(L10n.tr("强制退出…", "Force Quit…", "Завершить…"), action: onQuit)
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
                     .fixedSize()
-                    .accessibilityLabel(L10n.tr("强制退出 \(row.snapshot.name)", "Force Quit \(row.snapshot.name)", "Завершить \(row.snapshot.name)"))
+                    .accessibilityLabel(L10n.format("强制退出 \(row.snapshot.name)", "Force Quit \(row.snapshot.name)", "Завершить \(row.snapshot.name)"))
             } else {
-                Image(systemName: "lock.fill")
+                ManagerSymbol("lock.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
                     .frame(width: 86)
@@ -232,7 +232,7 @@ private struct ResourceHogRowView: View {
             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path(percentEncoded: false)))
                 .resizable()
         } else {
-            Image(systemName: "app.dashed")
+            ManagerSymbol("app.dashed")
                 .font(.system(size: 20))
                 .foregroundStyle(.tertiary)
         }

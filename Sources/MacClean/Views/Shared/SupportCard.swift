@@ -38,7 +38,7 @@ struct SupportCard: View {
                     Circle()
                         .fill(Color.indigo.opacity(0.22))
                         .frame(width: 38, height: 38)
-                    Image(systemName: "book.fill")
+                    ManagerSymbol("book.fill")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.primary.opacity(0.85))
                         .symbolEffect(.bounce, value: iconBounce)
@@ -77,7 +77,7 @@ struct SupportCard: View {
 
     @ViewBuilder private var primaryActions: some View {
         Button(action: openGuide) {
-            Label(ProjectStrings.guide, systemImage: "arrow.up.right")
+            Label(ProjectStrings.guide, managerSymbol: "arrow.up.right")
         }
         .buttonStyle(ToolActionStyle(.primary, compact: true))
         .help(MCConstants.localizedGuideURL.absoluteString)

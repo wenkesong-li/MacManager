@@ -23,7 +23,7 @@ struct ToolFinder: View {
         let highlight = choice.flatMap { pages.contains($0) ? $0 : nil } ?? pages.first
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(Color.managerAccent)
+                ManagerSymbol("magnifyingglass").font(.title2).foregroundStyle(Color.managerAccent)
                 TextField(L10n.tr("搜索工具或功能", "Find a tool or feature"), text: $query)
                     .textFieldStyle(.plain).font(.system(size: 17)).focused($typing)
                     .onSubmit { if let highlight { launch(highlight) } }
@@ -32,7 +32,7 @@ struct ToolFinder: View {
                     .onExitCommand { dismiss() }
                 if !query.isEmpty {
                     Button { query = ""; typing = true } label: {
-                        Image(systemName: "xmark.circle.fill")
+                        ManagerSymbol("xmark.circle.fill")
                     }
                     .buttonStyle(ToolIconStyle(compact: true))
                     .help(L10n.tr("清空搜索", "Clear search"))
@@ -45,7 +45,7 @@ struct ToolFinder: View {
             .padding(17)
             Divider()
             if pages.isEmpty {
-                ContentUnavailableView.search(text: query)
+                ToolEmptyState.search(text: query)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -70,7 +70,7 @@ struct ToolFinder: View {
             HStack {
                 Text(L10n.tr("↑ ↓  选择    ↩  打开", "↑ ↓  Select     ↩  Open"))
                 Spacer()
-                Text(L10n.tr("\(pages.count) 个工具", "\(pages.count) tools")).monospacedDigit()
+                Text(L10n.format("\(pages.count) 个工具", "\(pages.count) tools")).monospacedDigit()
             }
             .font(.callout).foregroundStyle(Color.managerMuted)
             .padding(.horizontal, 18).padding(.vertical, 10)
@@ -99,7 +99,7 @@ struct ToolFinder: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item == .smartScan ? item.sidebarTitle : item.title)
                         .font(.system(size: 14, weight: .medium))
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .fixedSize(horizontal: false, vertical: true)
                     if item.title != item.sidebarParent.sidebarTitle && item != .smartScan {
                         Text(item.sidebarParent.sidebarTitle).font(.caption).foregroundStyle(Color.managerMuted)
                     }
@@ -107,13 +107,13 @@ struct ToolFinder: View {
                 .layoutPriority(1)
                 Spacer(minLength: 4)
                 if layout.hidden.contains(item) {
-                    Image(systemName: "eye.slash").foregroundStyle(.secondary)
+                    ManagerSymbol("eye.slash").foregroundStyle(.secondary)
                         .help(L10n.tr("已在侧栏隐藏", "Hidden from sidebar"))
                 }
                 if let binding = ShortcutCenter.shared.active(.page(item)) {
                     Text(binding.display).monospaced().foregroundStyle(.secondary)
                 }
-                Image(systemName: item.opensInOwnWindow ? "arrow.up.right" : "return")
+                ManagerSymbol(item.opensInOwnWindow ? "arrow.up.right" : "return")
                     .accessibilityHidden(true)
                     .foregroundStyle(Color.managerAccent).opacity(active || item.opensInOwnWindow ? 1 : 0)
             }

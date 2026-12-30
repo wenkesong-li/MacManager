@@ -38,11 +38,35 @@ final class BrowserDock: NSObject, NSApplicationDelegate {
             // when Mac Manager is not running.
             openBrowser()
         }
-        let folder = NSWorkspace.shared.icon(for: .folder)
+        NSApp.applicationIconImage = browserIcon()
+    }
+
+    /// Mirror the two-panel glyph in the Finder menu. Keep the parent app's
+    /// badge so the helper is distinguishable from the system Finder.
+    private func browserIcon() -> NSImage {
         let badge = NSWorkspace.shared.icon(forFile: hostURL.path)
-        NSApp.applicationIconImage = NSImage(size: NSSize(width: 512, height: 512), flipped: false) { rect in
-            folder.draw(in: rect)
-            badge.draw(in: NSRect(x: 262, y: 6, width: 245, height: 245))
+        guard let url = Bundle.main.url(forResource: "columns-2", withExtension: "svg"),
+              let glyph = NSImage(contentsOf: url) else { return badge }
+        return NSImage(size: NSSize(width: 512, height: 512), flipped: false) { _ in
+            let tile = NSBezierPath(roundedRect: NSRect(x: 50, y: 50, width: 412, height: 412),
+                                    xRadius: 98, yRadius: 98)
+            NSGradient(starting: NSColor(srgbRed: 0.08, green: 0.75, blue: 0.79, alpha: 1),
+                       ending: NSColor(srgbRed: 0.18, green: 0.29, blue: 0.77, alpha: 1))?
+                .draw(in: tile, angle: -60)
+            tile.lineWidth = 3
+            NSColor.white.withAlphaComponent(0.34).setStroke()
+            tile.stroke()
+            if let context = NSGraphicsContext.current?.cgContext {
+                // Tint the vector in an isolated layer at the Dock's actual
+                // drawing scale instead of enlarging a 24 px raster image.
+                let rect = NSRect(x: 96, y: 96, width: 320, height: 320)
+                context.beginTransparencyLayer(auxiliaryInfo: nil)
+                glyph.draw(in: rect)
+                NSColor.white.setFill()
+                rect.fill(using: .sourceIn)
+                context.endTransparencyLayer()
+            }
+            badge.draw(in: NSRect(x: 298, y: 2, width: 210, height: 210))
             return true
         }
     }

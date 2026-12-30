@@ -204,8 +204,8 @@ final class VersionCatalog {
             if !candidates.contains(where: { $0.tool == tool && Self.version($0.version, for: tool) == version }) {
                 DeveloperControl.shared.refresh()
                 ToolchainCenter.shared.refresh()
-                throw ToolchainProfile.Problem("待核对：安装命令已完成，尚未找到同版本的可执行文件。请刷新核对软件包与实际版本，暂勿重复安装。",
-                                               "Pending verification. Installation finished but the executable version differs. Refresh before reinstalling.")
+                throw ToolchainProfile.Problem(L10n.tr("待核对：安装命令已完成，尚未找到同版本的可执行文件。请刷新核对软件包与实际版本，暂勿重复安装。",
+                                               "Pending verification. Installation finished but the executable version differs. Refresh before reinstalling."))
             }
             return L10n.tr("已安装，可在已安装列表中切换默认版本。", "Installed. Choose a default from Installed.")
         }
@@ -214,8 +214,8 @@ final class VersionCatalog {
     fileprivate enum VersionInstaller {
         nonisolated static func install(_ tool: ToolchainTool, version: String, route: VersionInstallPlan.Route,
                                         progress: @escaping @Sendable (String) -> Void) async throws {
-            let unavailable = ToolchainProfile.Problem("安装渠道没有匹配的精确版本，已停止。请刷新或查看官网归档。",
-                                                        "No matching release. Refresh or check the publisher archive.")
+            let unavailable = ToolchainProfile.Problem(L10n.tr("安装渠道没有匹配的精确版本，已停止。请刷新或查看官网归档。",
+                                                        "No matching release. Refresh or check the publisher archive."))
             try Task.checkCancellation()
             switch route {
             case .brew(let formula):

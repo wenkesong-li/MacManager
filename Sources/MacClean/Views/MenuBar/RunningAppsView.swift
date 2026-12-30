@@ -40,28 +40,29 @@ struct RunningAppsView: View {
                 Spacer()
                 if !lastChanges.isEmpty {
                     Button { undo() } label: {
-                        Label(L10n.tr("撤销上次操作", "Undo last change"), systemImage: "arrow.uturn.backward")
+                        Label(L10n.tr("撤销上次操作", "Undo last change"), managerSymbol: "arrow.uturn.backward")
                     }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                 }
                 Button(L10n.tr("完成", "Done")) { dismiss() }
                     .buttonStyle(ToolActionStyle(.primary, compact: true)).keyboardShortcut(.cancelAction)
             }
-            HStack(spacing: 9) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(L10n.tr("应用名称或标识符", "Name or bundle ID"), text: $query)
-                    .textFieldStyle(.plain)
-                    .onSubmit { if let only = rows.first, rows.count == 1 { activate(only) } }
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(.secondary)
-                        .accessibilityLabel(L10n.tr("清除搜索", "Clear search"))
+            FilterToolbar(filterFirst: false) {
+                HStack(spacing: 9) {
+                    ManagerSymbol("magnifyingglass").foregroundStyle(.secondary)
+                    TextField(L10n.tr("应用名称或标识符", "Name or bundle ID"), text: $query)
+                        .textFieldStyle(.plain)
+                        .onSubmit { if let only = rows.first, rows.count == 1 { activate(only) } }
+                    if !query.isEmpty {
+                        Button { query = "" } label: { ManagerSymbol("xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(.secondary)
+                            .accessibilityLabel(L10n.tr("清除搜索", "Clear search"))
+                    }
                 }
                 ToolFilter(title: L10n.tr("窗口状态", "Visibility"), selection: $scope, options: [
                     .init(.all, L10n.tr("全部", "All"), "square.grid.2x2"),
                     .init(.visible, L10n.tr("已显示", "Shown"), "eye"),
                     .init(.hidden, L10n.tr("已隐藏", "Hidden"), "eye.slash")
                 ])
-                .layoutPriority(1)
             }.padding(11).toolSurface()
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
@@ -102,7 +103,7 @@ struct RunningAppsView: View {
                         NSWorkspace.shared.open(url)
                     }
                 } label: {
-                    Label(L10n.tr("桌面与程序坞设置", "Desktop & Dock settings"), systemImage: "arrow.up.forward.app")
+                    Label(L10n.tr("桌面与程序坞设置", "Desktop & Dock settings"), managerSymbol: "arrow.up.forward.app")
                 }.buttonStyle(ToolActionStyle(.secondary, compact: true))
             }
         }

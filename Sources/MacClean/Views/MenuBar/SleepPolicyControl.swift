@@ -65,7 +65,7 @@ struct SleepPolicyControl: View {
                         .buttonStyle(ToolActionStyle(.secondary, compact: true))
                     }
                     if !policy.lastEvent.isEmpty && (!compact || policy.failed) {
-                        Label(policy.lastEvent, systemImage: policy.failed ? "exclamationmark.triangle" : "clock")
+                        Label(policy.lastEvent, managerSymbol: policy.failed ? "exclamationmark.triangle" : "clock")
                             .font(.caption).foregroundStyle(policy.failed ? Color.orange : .managerMuted)
                             .padding(7).frame(maxWidth: .infinity, alignment: .leading)
                             .background((policy.failed ? Color.orange : .managerMuted).opacity(0.10),

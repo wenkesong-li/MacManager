@@ -1,5 +1,4 @@
 import Foundation
-import MacCleanKit
 import OSLog
 
 /// Strips redundant architecture slices from a Mach-O universal binary.
@@ -46,15 +45,15 @@ public actor ThinBinaryOperation {
                     "Входной файл не является универсальным бинарным файлом Mach-O"
                 )
             case .raceDetected(let message):
-                L10n.tr(
+                L10n.format(
                     "精简期间二进制文件被其他进程修改：\(message)",
                     "binary changed under us while thinning: \(message)",
                     "Бинарный файл изменился во время обработки: \(message)"
                 )
             case .lipoFailed(let stderr):
-                L10n.tr("lipo 执行失败：\(stderr)", "lipo failed: \(stderr)", "Ошибка lipo: \(stderr)")
+                L10n.format("lipo 执行失败：\(stderr)", "lipo failed: \(stderr)", "Ошибка lipo: \(stderr)")
             case .backupFailed(let message):
-                L10n.tr(
+                L10n.format(
                     "原子备份或替换失败：\(message)",
                     "atomic backup/promote failed: \(message)",
                     "Не удалось атомарно создать копию или заменить файл: \(message)"
@@ -95,7 +94,7 @@ public actor ThinBinaryOperation {
             throw OpError.notFat
         }
         guard archs.contains(targetArch.lipoName) else {
-            throw OpError.lipoFailed(stderr: L10n.tr(
+            throw OpError.lipoFailed(stderr: L10n.format(
                 "目标架构 \(targetArch.lipoName) 不在 \(archs) 中",
                 "target arch \(targetArch.lipoName) not present in \(archs)",
                 "Целевая архитектура \(targetArch.lipoName) отсутствует в \(archs)"
@@ -128,7 +127,7 @@ public actor ThinBinaryOperation {
         let preLipoInode = (preLipoAttrs[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
         if preLipoInode != originalInode || preLipoSize != originalSize {
             throw OpError.raceDetected(
-                L10n.tr(
+                L10n.format(
                     "inode \(originalInode)→\(preLipoInode) 或大小 \(originalSize)→\(preLipoSize) 在启动和 lipo 步骤之间发生了变化",
                     "inode \(originalInode)→\(preLipoInode) or size \(originalSize)→\(preLipoSize) changed between start and lipo step",
                     "Между началом операции и шагом lipo изменились inode \(originalInode)→\(preLipoInode) или размер \(originalSize)→\(preLipoSize)"
@@ -152,7 +151,7 @@ public actor ThinBinaryOperation {
         do {
             try fm.moveItem(at: binary, to: backupURL)
         } catch {
-            throw OpError.backupFailed(L10n.tr(
+            throw OpError.backupFailed(L10n.format(
                 "无法备份原文件：\(error.localizedDescription)",
                 "could not back up original: \(error.localizedDescription)",
                 "Не удалось создать копию исходного файла: \(error.localizedDescription)"
@@ -162,7 +161,7 @@ public actor ThinBinaryOperation {
             try fm.moveItem(at: thinningURL, to: binary)
         } catch {
             try? fm.moveItem(at: backupURL, to: binary)
-            throw OpError.backupFailed(L10n.tr(
+            throw OpError.backupFailed(L10n.format(
                 "无法替换精简后的文件：\(error.localizedDescription)",
                 "could not promote thinned file: \(error.localizedDescription)",
                 "Не удалось установить обработанный файл: \(error.localizedDescription)"

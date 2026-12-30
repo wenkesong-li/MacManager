@@ -18,12 +18,12 @@ struct MenuReadoutControls: View {
         let hint = active.isEmpty
             ? L10n.tr("仅显示 M，开启后恢复上次的指标组合。",
                       "Only M is shown. Turn on to restore your previous metrics.")
-            : L10n.tr("已显示 \(active.count) 项。关闭总开关后保留当前组合。",
+            : L10n.format("已显示 \(active.count) 项。关闭总开关后保留当前组合。",
                       "\(active.count) selected. Turning this off remembers your selection.")
         VStack(alignment: .leading, spacing: 10) {
             switchButton(title, isOn: Binding(get: { !selection.isEmpty }, set: toggleAll)) {
                 HStack(spacing: 12) {
-                    Image(systemName: "chart.bar.fill")
+                    ManagerSymbol("chart.bar.fill")
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: 30, height: 30)
                         .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 9))
@@ -44,7 +44,7 @@ struct MenuReadoutControls: View {
                     let enabled = active.contains(indicator)
                     switchButton(indicator.title, isOn: binding(for: indicator)) {
                         HStack(spacing: 7) {
-                            Image(systemName: indicator.symbol).frame(width: 18)
+                            ManagerSymbol(indicator.symbol).frame(width: 18)
                                 .foregroundStyle(enabled ? Color.managerAccent : Color.managerMuted)
                             Text(indicator.title).font(.callout.weight(.medium)).lineLimit(2)
                         }

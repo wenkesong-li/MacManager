@@ -33,7 +33,7 @@ struct DiskHogsView: View {
                 Button {
                     startWork { await reload() }
                 } label: {
-                    Label(DiskHogsText.refresh, systemImage: "arrow.clockwise")
+                    Label(DiskHogsText.refresh, managerSymbol: "arrow.clockwise")
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading || isWorking)
@@ -50,7 +50,7 @@ struct DiskHogsView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if dockerState == .notInstalled && dockerDiskImageSize == nil
                             && devices.isEmpty && runtimes.isEmpty && statusLines.isEmpty {
-                    ContentUnavailableView(DiskHogsText.nothingFound, systemImage: "internaldrive.fill")
+                    ToolEmptyState(DiskHogsText.nothingFound, symbol: "internaldrive.fill")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
@@ -113,7 +113,7 @@ struct DiskHogsView: View {
                 if let bytes = dockerDiskImageSize {
                     lockedRow(infoLabel(
                         title: DiskHogsText.dockerDiskImage + "  ·  " + DiskHogsText.size + " "
-                            + ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file),
+                            + FileSizeFormatter.format(Int64(bytes)),
                         note: DiskHogsText.dockerDiskImageNote
                     ))
                 }
@@ -148,7 +148,7 @@ struct DiskHogsView: View {
                         .disabled(selectedDocker.isEmpty || isWorking)
                 }
             } header: {
-                Label("Docker", systemImage: "shippingbox.fill")
+                Label("Docker", managerSymbol: "shippingbox.fill")
                     .font(.headline).foregroundStyle(.blue)
             }
         }
@@ -172,7 +172,7 @@ struct DiskHogsView: View {
 
     private func lockedRow(_ label: some View) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "lock.fill")
+            ManagerSymbol("lock.fill")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .padding(.top, 2)
@@ -195,7 +195,7 @@ struct DiskHogsView: View {
                     .buttonStyle(ToolActionStyle(.destructive))
                     .disabled(selectedSim.isEmpty || isWorking)
             } header: {
-                Label(DiskHogsText.xcodeSection, systemImage: "iphone.gen3")
+                Label(DiskHogsText.xcodeSection, managerSymbol: "iphone.gen3")
                     .font(.headline).foregroundStyle(.teal)
             }
         }
@@ -222,7 +222,7 @@ struct DiskHogsView: View {
 
     private func runtimeDetail(_ runtime: SimulatorRuntime) -> String {
         guard let bytes = runtime.sizeBytes, bytes > 0 else { return DiskHogsText.olderRuntime }
-        return DiskHogsText.olderRuntime + "  ·  " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        return DiskHogsText.olderRuntime + "  ·  " + FileSizeFormatter.format(bytes)
     }
 
     // MARK: - Confirmation copy

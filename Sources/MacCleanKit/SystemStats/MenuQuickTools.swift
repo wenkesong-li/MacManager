@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -133,20 +134,21 @@ package struct MenuShortcutShelf: View {
     package var body: some View {
         VStack(spacing: 7) {
             HStack {
-                Label(L10n.tr("快捷功能", "Quick tools"), systemImage: "square.grid.2x2.fill")
+                Label(L10n.tr("快捷功能", "Quick tools"), managerSymbol: "square.grid.2x2.fill")
                     .font(.system(size: 13, weight: .semibold)).foregroundStyle(MenuInk.title)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 2)
                 Button(action: edit) {
-                    Label(L10n.tr("编辑", "Edit"), systemImage: "slider.horizontal.3")
+                    Label(L10n.tr("编辑", "Edit"), managerSymbol: "slider.horizontal.3")
                         .font(.system(size: 12, weight: .medium)).padding(.horizontal, 8)
-                        .frame(height: 26).contentShape(Rectangle())
+                        .frame(minHeight: 26).contentShape(Rectangle())
                 }
                 .buttonStyle(MenuActionStyle())
                 .help(L10n.tr("添加、移除或拖动排列快捷功能", "Add, remove or reorder tools"))
             }
             if MenuQuickTools.items(saved).isEmpty {
                 Button(action: edit) {
-                    Label(L10n.tr("添加快捷功能", "Add tools"), systemImage: "plus.circle")
+                    Label(L10n.tr("添加快捷功能", "Add tools"), managerSymbol: "plus.circle")
                         .frame(maxWidth: .infinity, minHeight: 54)
                 }.buttonStyle(MenuActionStyle())
             } else {
@@ -161,20 +163,33 @@ private struct QuickToolGrid: View {
     var open: ((String) -> Void)?
     @State private var scope = UUID()
     @State private var target: SidebarItem?
+    @State private var gridWidth: CGFloat = 356
+    @State private var gridHeight: CGFloat = 58
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var tools: [SidebarItem] { MenuQuickTools.items(saved) }
 
     var body: some View {
         let pages = tools
+        // Account for localized labels and the actual viewport, including
+        // always-visible scroll bars. The editor can be wider than the panel.
+        let font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+        let longest = pages.map { ($0.shortLabel as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let preferred = min(162, max(68, ceil(longest) + 10))
+        let columns = max(1, min(4, Int((gridWidth + 5) / (preferred + 5))))
         ScrollView {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 4), spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5, alignment: .top),
+                                     count: columns), spacing: 6) {
                 ForEach(pages) { item in
                     tile(item)
                 }
             }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                gridWidth = size.width
+                gridHeight = ceil(size.height)
+            }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(height: pages.count > 4 ? 122 : 58)
+        .frame(height: min(122, max(58, gridHeight)))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.17), value: saved)
     }
 
@@ -188,11 +203,12 @@ private struct QuickToolGrid: View {
             VStack(spacing: 2) {
                 QuickToolIcon(item: item)
                 Text(item.shortLabel).font(.system(size: 11.5, weight: .medium)).foregroundStyle(MenuInk.title)
-                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
-                    .frame(height: 26, alignment: .top)
+                    .multilineTextAlignment(.center).allowsTightening(true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 26, alignment: .top)
             }
             .padding(.horizontal, 3)
-            .frame(maxWidth: .infinity, minHeight: 58, maxHeight: 58)
+            .frame(maxWidth: .infinity, minHeight: 58, alignment: .top)
             .overlay(shape.strokeBorder(highlight ? MenuInk.accent : .clear, lineWidth: 2))
             .overlay(alignment: .topTrailing) {
                 if open == nil {
@@ -206,7 +222,7 @@ private struct QuickToolGrid: View {
         .accessibilityLabel(open == nil ? L10n.tr("移除", "Remove") + " " + item.title : item.title)
         .help(item.title + " · " + L10n.tr("拖动排序", "Drag to reorder"))
         .draggable(ToolDrag(scope: scope, slug: item.deepLinkID)) {
-            Label(item.shortLabel, systemImage: item.icon).padding(9)
+            Label(item.shortLabel, managerSymbol: item.icon).padding(9)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9))
         }
         .dropDestination(for: ToolDrag.self) { values, _ in
@@ -262,24 +278,25 @@ package struct MenuToolEditor: View {
             HStack(spacing: 8) {
                 Text(L10n.tr("快捷功能", "Quick tools")).font(.system(size: 16, weight: .bold))
                     .foregroundStyle(MenuInk.title)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("\(items.count)").foregroundStyle(MenuInk.accent).monospacedDigit()
                     .padding(.horizontal, 7).frame(height: 21)
                     .background(MenuInk.accent.opacity(0.09), in: Capsule())
                 Spacer()
                 Button { saved = MenuQuickTools.defaults } label: {
-                    Image(systemName: "arrow.counterclockwise").frame(width: 28, height: 28)
+                    ManagerSymbol("arrow.counterclockwise").frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(MenuActionStyle(quiet: true)).disabled(saved == MenuQuickTools.defaults)
                 .accessibilityLabel(L10n.tr("恢复默认", "Reset")).help(L10n.tr("恢复默认", "Reset"))
                 Button(action: done) {
                     Text(L10n.tr("完成", "Done")).fontWeight(.semibold)
-                        .padding(.horizontal, 14).frame(height: 28)
+                        .padding(.horizontal, 14).frame(minHeight: 28)
                 }.buttonStyle(MenuActionStyle(primary: true))
             }
             if !items.isEmpty {
                 Label(L10n.tr("拖动排序，点按移除", "Drag to reorder, click to remove"),
-                      systemImage: "arrow.up.and.down.and.arrow.left.and.right")
+                      managerSymbol: "arrow.up.and.down.and.arrow.left.and.right")
                     .font(.system(size: 11)).foregroundStyle(ManagerTheme.current.muted)
                 QuickToolGrid(saved: $saved)
             } else {
@@ -288,7 +305,7 @@ package struct MenuToolEditor: View {
             }
             Divider()
             HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                ManagerSymbol("magnifyingglass").foregroundStyle(.secondary)
                 TextField(L10n.tr("搜索可添加的工具", "Find tools to add"), text: $query)
                     .textFieldStyle(.plain).focused($searching)
                 if !query.isEmpty {
@@ -296,7 +313,7 @@ package struct MenuToolEditor: View {
                         query = ""
                         searching = true
                     } label: {
-                        Image(systemName: "xmark.circle.fill").frame(width: 22, height: 22)
+                        ManagerSymbol("xmark.circle.fill").frame(width: 22, height: 22)
                     }.buttonStyle(.plain).accessibilityLabel(L10n.tr("清除搜索", "Clear search"))
                 }
             }
@@ -329,7 +346,7 @@ package struct MenuToolEditor: View {
                         Text(section == .main ? L10n.tr("常用", "General") : section.title)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(ManagerTheme.current.muted).padding(.top, 7)
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 2) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: 6)], spacing: 2) {
                             ForEach(pages) { item in
                                 addButton(item)
                             }
@@ -347,10 +364,12 @@ package struct MenuToolEditor: View {
         } label: {
             HStack(spacing: 6) {
                 QuickToolIcon(item: item, compact: true)
-                Text(item.title).foregroundStyle(MenuInk.title).lineLimit(2).minimumScaleFactor(0.82)
-                    .multilineTextAlignment(.leading)
+                Text(item.title).foregroundStyle(MenuInk.title)
+                    .multilineTextAlignment(.leading).allowsTightening(true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 4)
                 Spacer(minLength: 1)
-                Image(systemName: "plus").font(.system(size: 11, weight: .bold))
+                ManagerSymbol("plus").font(.system(size: 11, weight: .bold)).fixedSize()
             }
             .frame(minHeight: 35)
             .padding(.horizontal, 6).contentShape(Rectangle())

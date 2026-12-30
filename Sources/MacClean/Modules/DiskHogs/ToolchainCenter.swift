@@ -85,7 +85,7 @@ final class ToolchainCenter {
                 if let selection {
                     let fresh = await ToolchainInventory.scan()
                     guard selection.tool == tool, fresh.contains(selection) else {
-                        throw ToolchainProfile.Problem("工具版本或路径已变更，请重新扫描。", "Installation changed. Refresh before applying.")
+                        throw ToolchainProfile.Problem(L10n.tr("工具版本或路径已变更，请重新扫描。", "Installation changed. Refresh before applying."))
                     }
                 }
                 let saved = try await Task.detached(priority: .userInitiated) {

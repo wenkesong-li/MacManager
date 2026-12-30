@@ -148,7 +148,7 @@ struct DuplicatesView: View {
             Button(L10n.tr("取消", "Cancel", "Отмена"), role: .cancel) {}
         } message: {
             // Reads a cached value only — no disk I/O, no per-toggle work (#128).
-            Text(L10n.tr(
+            Text(L10n.format(
                 "保留所有副本，预计释放 \(FileSizeFormatter.format(consolidateEstimate))",
                 "Keeps every copy, frees about \(FileSizeFormatter.format(consolidateEstimate))",
                 "Сохраняет все копии, освободит примерно \(FileSizeFormatter.format(consolidateEstimate))"))
@@ -178,7 +178,7 @@ struct DuplicatesView: View {
                     .contentTransition(.interpolate)
                     .animation(.easeInOut(duration: 0.2), value: scanPhase)
 
-                Text(L10n.tr("已用时：\(formatElapsed(elapsedSeconds))", "Elapsed: \(formatElapsed(elapsedSeconds))", "Прошло: \(formatElapsed(elapsedSeconds))"))
+                Text(L10n.format("已用时：\(formatElapsed(elapsedSeconds))", "Elapsed: \(formatElapsed(elapsedSeconds))", "Прошло: \(formatElapsed(elapsedSeconds))"))
                     .font(.system(size: 12, design: .monospacedUnlessRightToLeft))
                     .foregroundStyle(.primary.opacity(0.6))
             }

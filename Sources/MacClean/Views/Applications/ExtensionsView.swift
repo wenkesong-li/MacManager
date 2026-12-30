@@ -30,7 +30,7 @@ struct ExtensionsView: View {
                 Button {
                     Task { await reload() }
                 } label: {
-                    Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
+                    Label(L10n.tr("刷新", "Refresh", "Обновить"), managerSymbol: "arrow.clockwise")
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading || isRemoving)
@@ -110,7 +110,7 @@ struct ExtensionsView: View {
                 Task { await remove(captured) }
             }
         } message: { item in
-            Text(L10n.tr(
+            Text(L10n.format(
                 "\(item.name) 将被移到废纸篓。如有需要，你可以从废纸篓恢复。",
                 "\(item.name) will be moved to the Trash. You can restore it from the Trash if needed.",
                 "«\(item.name)» будет перемещено в Корзину. При необходимости его можно восстановить."
@@ -205,7 +205,7 @@ struct ExtensionsView: View {
         Button {
             client.revealInFinder(item.path)
         } label: {
-            Label(reveal, systemImage: "folder").labelStyle(.iconOnly)
+            Label(reveal, managerSymbol: "folder").labelStyle(.iconOnly)
         }
         .buttonStyle(ToolIconStyle())
         .help(reveal)
@@ -216,7 +216,7 @@ struct ExtensionsView: View {
             .buttonStyle(ToolActionStyle(.destructive, compact: true))
             .disabled(isRemoving)
         } else {
-            Label(L10n.tr("只读", "Read only"), systemImage: "lock")
+            Label(L10n.tr("只读", "Read only"), managerSymbol: "lock")
                 .font(.caption).foregroundStyle(Color.managerMuted)
                 .fixedSize()
         }
@@ -267,7 +267,7 @@ struct ExtensionsView: View {
             engine: appState.cleaningEngine
         )
         if !result.errors.isEmpty {
-            errorMessage = L10n.tr(
+            errorMessage = L10n.format(
                 "无法将 \(item.name) 移到废纸篓。",
                 "Couldn't move \(item.name) to the Trash.",
                 "Не удалось переместить «\(item.name)» в Корзину."

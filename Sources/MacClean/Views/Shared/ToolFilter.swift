@@ -1,6 +1,7 @@
+import MacCleanKit
 import SwiftUI
 
-/// Compact page navigation. A native menu takes over before any title or count is truncated.
+/// Inline controls stay on one line. Standalone page filters can use a second row.
 struct ToolFilter<Value: Hashable>: View {
     struct Option {
         let value: Value
@@ -21,6 +22,7 @@ struct ToolFilter<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
     let options: [Option]
+    var allowsTwoRows = false
     @Environment(\.reduceWorkspaceMotion) private var reduced
     @Environment(\.layoutDirection) private var direction
     @FocusState private var focus: Value?
@@ -29,26 +31,53 @@ struct ToolFilter<Value: Hashable>: View {
         ViewThatFits(in: .horizontal) {
             strip(icons: true)
             strip(icons: false)
+            if allowsTwoRows && options.count > 2 {
+                let middle = (options.count + 1) / 2
+                VStack(alignment: .leading, spacing: 3) {
+                    strip(icons: false, items: options.prefix(middle))
+                    strip(icons: false, items: options.dropFirst(middle))
+                }.fixedSize()
+            }
+            compactMenu(showsTitle: true)
+            compactMenu(showsTitle: false)
+        }
+    }
+
+    private func compactMenu(showsTitle: Bool) -> some View {
+        let current = options.first { $0.value == selection }
+        let label = current?.label ?? title
+        return Menu {
             Picker(title, selection: $selection) {
                 ForEach(options, id: \.value) { item in
                     Label(item.label, systemImage: item.icon).tag(item.value)
                 }
             }
-            .pickerStyle(.menu).labelsHidden()
-            .accessibilityLabel(title)
-            .help(options.first(where: { $0.value == selection })?.label ?? title)
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: current?.icon ?? "slider.horizontal.3")
+                if showsTitle { Text(verbatim: label).font(.callout.weight(.medium)) }
+                Image(systemName: "chevron.down").font(.caption2)
+            }
+            .foregroundStyle(Color.managerAccent)
+            .padding(.horizontal, 8).frame(minHeight: 30)
+            .background(Color.managerAccent.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
         }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel(title).accessibilityValue(label)
+        .help(title + " · " + label)
     }
 
-    private func strip(icons: Bool) -> some View {
+    private func strip(icons: Bool, items: ArraySlice<Option>? = nil) -> some View {
         HStack(spacing: icons ? 5 : 2) {
-            ForEach(options, id: \.value) { item in
+            ForEach(items ?? options[...], id: \.value) { item in
                 let active = selection == item.value
                 Button {
                     if !active { selection = item.value }
                 } label: {
                     HStack(spacing: 5) {
-                        if icons { Image(systemName: item.icon).font(.system(size: 12, weight: .medium)) }
+                        if icons { ManagerSymbol(item.icon).font(.system(size: 12, weight: .medium)) }
                         Text(item.title).font(.system(size: 13, weight: .medium))
                         if let count = item.count {
                             Text("\(count)").font(.caption.monospacedDigit().weight(.medium))
@@ -58,7 +87,7 @@ struct ToolFilter<Value: Hashable>: View {
                     }
                     .foregroundStyle(active ? Color.managerAccent : Color.managerMuted)
                     .padding(.horizontal, icons ? 9 : 6)
-                    .frame(height: 32)
+                    .frame(minHeight: 32)
                     .contentShape(Rectangle())
                     .overlay(alignment: .bottom) {
                         Capsule().fill(Color.managerAccent)
@@ -87,5 +116,46 @@ struct ToolFilter<Value: Hashable>: View {
             selection = options[next].value
             return .handled
         }
+    }
+}
+
+/// Preserve search focus while the filter moves to its own line. Keep a usable
+/// input width before reserving space for the filter's localized options.
+struct FilterToolbar: Layout {
+    var filterFirst = true
+    var searchWidth: CGFloat = 176
+    var spacing: CGFloat = 10
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = frames(for: proposal.width, subviews: subviews)
+        return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (child, frame) in zip(subviews, frames(for: bounds.width, subviews: subviews)) {
+            child.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                        anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func frames(for width: CGFloat?, subviews: Subviews) -> [CGRect] {
+        guard subviews.count == 2 else { return [] }
+        let filter = subviews[filterFirst ? 0 : 1]
+        let search = subviews[filterFirst ? 1 : 0]
+        let ideal = filter.sizeThatFits(.unspecified).width
+        let required = ideal + spacing + searchWidth
+        let available = width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? required
+        let stacked = available < required
+        let inputWidth = stacked ? available : available - spacing - ideal
+        let input = search.sizeThatFits(ProposedViewSize(width: inputWidth, height: nil))
+        let strip = filter.sizeThatFits(ProposedViewSize(width: min(available, ideal), height: nil))
+        let height = max(input.height, strip.height)
+        let a = CGRect(x: filterFirst || stacked ? 0 : available - strip.width,
+                       y: stacked ? (filterFirst ? 0 : input.height + 5) : (height - strip.height) / 2,
+                       width: strip.width, height: strip.height)
+        let b = CGRect(x: !filterFirst || stacked ? 0 : available - inputWidth,
+                       y: stacked ? (filterFirst ? strip.height + 5 : 0) : (height - input.height) / 2,
+                       width: inputWidth, height: input.height)
+        return filterFirst ? [a, b] : [b, a]
     }
 }

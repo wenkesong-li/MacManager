@@ -40,7 +40,7 @@ struct CommunitySkillsView: View {
     var body: some View {
         let results = matches
         if results.isEmpty {
-            ContentUnavailableView.search(text: query)
+            ToolEmptyState.search(text: query)
         } else {
             List(results) { entry in
                 let installed = items.first { $0.name == entry.name }
@@ -48,7 +48,7 @@ struct CommunitySkillsView: View {
                     if let installed { show(installed) } else { install(entry) }
                 } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: entry.icon)
+                        ManagerSymbol(entry.icon)
                             .font(.system(size: 19, weight: .medium)).foregroundStyle(entry.tint)
                             .frame(width: 42, height: 42)
                             .background(entry.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
@@ -62,10 +62,10 @@ struct CommunitySkillsView: View {
                         }
                         Spacer(minLength: 0)
                         if installed != nil {
-                            Label(L10n.tr("已安装", "Installed"), systemImage: "checkmark.circle.fill")
+                            Label(L10n.tr("已安装", "Installed"), managerSymbol: "checkmark.circle.fill")
                                 .foregroundStyle(.secondary).fixedSize()
                         } else {
-                            Label(L10n.tr("预览安装", "Preview"), systemImage: "arrow.down.circle")
+                            Label(L10n.tr("预览安装", "Preview"), managerSymbol: "arrow.down.circle")
                                 .font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
                                 .padding(.horizontal, 11).frame(height: 30)
                                 .background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))

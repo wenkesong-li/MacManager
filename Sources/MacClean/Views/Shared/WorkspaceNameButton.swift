@@ -16,7 +16,7 @@ struct WorkspaceNameButton: View {
             HStack(spacing: 5) {
                 Text(verbatim: title)
                     .font(font).lineLimit(1).minimumScaleFactor(0.74).truncationMode(.tail)
-                Image(systemName: "pencil")
+                ManagerSymbol("pencil")
                     .font(.system(size: settings ? 13 : 11, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
@@ -44,7 +44,7 @@ private struct NicknameEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(L10n.tr("显示昵称", "Display nickname", "Отображаемое имя"), systemImage: "character.cursor.ibeam")
+            Label(L10n.tr("显示昵称", "Display nickname", "Отображаемое имя"), managerSymbol: "character.cursor.ibeam")
                 .font(.headline)
             TextField(L10n.tr("我的 Mac", "My Mac", "Мой Mac"), text: $draft)
                 .textFieldStyle(.roundedBorder).controlSize(.large)

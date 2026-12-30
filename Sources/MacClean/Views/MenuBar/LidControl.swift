@@ -27,8 +27,8 @@ struct LidControl: View {
         if !session.message.isEmpty { return session.message }
         if session.running {
             let end = min(awake.end ?? .distantFuture, session.until ?? .distantFuture)
-            let time = end.formatted(date: .omitted, time: .shortened)
-            return L10n.tr("合盖锁定并关闭所有显示器，后台运行至 \(time)。拔电即结束。",
+            let time = end.displayString(date: .omitted, time: .shortened)
+            return L10n.format("合盖锁定并关闭所有显示器，后台运行至 \(time)。拔电即结束。",
                            "Closing the lid locks and turns off all displays. Runs until \(time) or unplugged.")
         }
         if !session.installed {
@@ -69,7 +69,7 @@ struct LidControl: View {
                     if session.running || (!compact && !session.needsRecovery && session.installed) {
                         Label(L10n.tr("仅本次生效，最长 8 小时。拔电、停止唤醒或退出时恢复系统睡眠。请保持通风，勿放入包内。",
                                       "This session only, up to 8 hours. Unplug, stop Keep Awake or quit to restore sleep. Ensure ventilation. Never put it in a bag."),
-                              systemImage: "exclamationmark.triangle")
+                              managerSymbol: "exclamationmark.triangle")
                             .font(.caption)
                             .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                             .background(Color.orange.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
@@ -132,7 +132,7 @@ struct LidControl: View {
                 Button {
                     screen.sleepDisplays(lid: false)
                 } label: {
-                    Label(L10n.tr("立即锁屏并息屏", "Lock & sleep displays"), systemImage: "moon.fill")
+                    Label(L10n.tr("立即锁屏并息屏", "Lock & sleep displays"), managerSymbol: "moon.fill")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 .fixedSize()
@@ -189,7 +189,7 @@ struct LidControl: View {
     private var helperActions: some View {
         HStack(spacing: 12) {
             if session.ready {
-                Label(L10n.tr("电源助手已就绪", "Power helper ready"), systemImage: "checkmark.circle.fill")
+                Label(L10n.tr("电源助手已就绪", "Power helper ready"), managerSymbol: "checkmark.circle.fill")
                     .foregroundStyle(.secondary).symbolRenderingMode(.multicolor)
             } else if !busy {
                 Button(L10n.tr("登录项与扩展", "Login Items & Extensions")) { SMAppService.openSystemSettingsLoginItems() }

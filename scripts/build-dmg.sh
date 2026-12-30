@@ -143,30 +143,6 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
 <dict>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
-    <key>CFBundleLocalizations</key>
-    <array>
-        <string>en</string>
-        <string>ru</string>
-        <string>de</string>
-        <string>zh-Hans</string>
-        <string>zh-Hant</string>
-        <string>fr</string>
-        <string>it</string>
-        <string>es</string>
-        <string>pt-BR</string>
-        <string>ja</string>
-        <string>ko</string>
-        <string>tr</string>
-        <string>fa</string>
-        <string>nl</string>
-        <string>sv</string>
-        <string>pl</string>
-        <string>ar</string>
-        <string>hi</string>
-        <string>th</string>
-        <string>vi</string>
-        <string>id</string>
-    </array>
     <key>CFBundleExecutable</key>
     <string>MacManager</string>
     <key>CFBundleIdentifier</key>
@@ -198,12 +174,12 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
     <key>LSMultipleInstancesProhibited</key>
     <true/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>用于在优化工具中查看和管理登录项。Allow System Events to show and manage login items in Optimization.</string>
+    <string>Allow System Events to show and manage login items.</string>
     <key>NSServices</key>
     <array>
         <dict>
             <key>NSMenuItem</key>
-            <dict><key>default</key><string>Mac Manager · 访达增强</string></dict>
+            <dict><key>default</key><string>Mac Manager · File Browser</string></dict>
             <key>NSPortName</key><string>Mac Manager</string>
             <key>NSMessage</key><string>browseSelection</string>
             <key>NSSendTypes</key><array><string>public.file-url</string></array>
@@ -213,11 +189,11 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
         </dict>
     </array>
     <key>NSScreenCaptureUsageDescription</key>
-    <string>用于截图、识别文字和录屏，录屏可选系统声音。实时菜单栏打开时只预览顶部菜单栏区域，预览图不会保存。</string>
+    <string>Use the screen for screenshots, text recognition and recordings with optional system audio. The live menu bar preview shows only the top bar and is never saved.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>仅在你选择麦克风作为录屏音源时录制声音。</string>
+    <string>Record audio only when you select the microphone as a recording source.</string>
     <key>NSDesktopFolderUsageDescription</key>
-    <string>Show screenshots from the screenshot folder you selected.</string>
+    <string>Show screenshots from the folder you selected.</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
@@ -287,30 +263,6 @@ cat > "${MENU_APP}/Contents/Info.plist" << MENU_PLIST
 <dict>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
-    <key>CFBundleLocalizations</key>
-    <array>
-        <string>en</string>
-        <string>ru</string>
-        <string>de</string>
-        <string>zh-Hans</string>
-        <string>zh-Hant</string>
-        <string>fr</string>
-        <string>it</string>
-        <string>es</string>
-        <string>pt-BR</string>
-        <string>ja</string>
-        <string>ko</string>
-        <string>tr</string>
-        <string>fa</string>
-        <string>nl</string>
-        <string>sv</string>
-        <string>pl</string>
-        <string>ar</string>
-        <string>hi</string>
-        <string>th</string>
-        <string>vi</string>
-        <string>id</string>
-    </array>
     <key>CFBundleExecutable</key>
     <string>MacManagerMenu</string>
     <key>CFBundleIdentifier</key>
@@ -347,7 +299,7 @@ fi
 
 # The Finder launcher is a regular Dock app, not a separately registered login item.
 BROWSER_APP="${APP_BUNDLE}/Contents/Helpers/MacManagerBrowser.app"
-mkdir -p "${BROWSER_APP}/Contents/MacOS" "${BROWSER_APP}/Contents/Resources/"{en,zh-Hans,zh-Hant}.lproj
+mkdir -p "${BROWSER_APP}/Contents/MacOS" "${BROWSER_APP}/Contents/Resources"
 cp "${BUILD_DIR}/MacManagerBrowser" "${BROWSER_APP}/Contents/MacOS/"
 LID_HELPER="${APP_BUNDLE}/Contents/Helpers/MacManagerLid"
 cp "${BUILD_DIR}/MacManagerLid" "$LID_HELPER"
@@ -360,7 +312,7 @@ cat > "${BROWSER_APP}/Contents/Info.plist" << BROWSER_PLIST
     <key>CFBundleExecutable</key><string>MacManagerBrowser</string>
     <key>CFBundleIdentifier</key><string>${BUNDLE_ID}.browser</string>
     <key>CFBundleName</key><string>MacManagerBrowser</string>
-    <key>CFBundleDisplayName</key><string>MacManagerBrowser</string>
+    <key>CFBundleDisplayName</key><string>File Browser</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
@@ -370,17 +322,10 @@ cat > "${BROWSER_APP}/Contents/Info.plist" << BROWSER_PLIST
 </dict>
 </plist>
 BROWSER_PLIST
-for locale in en zh-Hans zh-Hant; do
-    case "$locale" in
-        en) browser_name="File Browser" ;;
-        zh-Hans) browser_name="访达增强" ;;
-        zh-Hant) browser_name="訪達增強" ;;
-    esac
-    printf '"CFBundleName" = "%s";\n"CFBundleDisplayName" = "%s";\n' "$browser_name" "$browser_name" > "${BROWSER_APP}/Contents/Resources/${locale}.lproj/InfoPlist.strings"
-done
 
 FINDER_EXTENSION="${APP_BUNDLE}/Contents/PlugIns/MacManagerFinder.appex"
 bash scripts/build-finder-extension.sh "$FINDER_EXTENSION" "$VERSION" "$BUILD_NUMBER" ${BUILD_ARCHS}
+python3 scripts/package-system-localizations.py "$APP_BUNDLE"
 
 # Step 3: Entitlements (needed for notarization with hardened runtime).
 # Keep this OUTSIDE the DMG staging folder — it is codesign input only and

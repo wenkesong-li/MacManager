@@ -10,6 +10,7 @@ struct LicenseReader: View {
         case application = "Mac Manager"
         case database = "GRDB.swift"
         case updates = "Sparkle"
+        case icons = "Lucide"
         case recognition = "PaddleOCR"
 
         var id: String { rawValue }
@@ -18,6 +19,7 @@ struct LicenseReader: View {
             case .application: "macwindow"
             case .database: "cylinder"
             case .updates: "arrow.triangle.2.circlepath"
+            case .icons: "shapes"
             case .recognition: "text.viewfinder"
             }
         }
@@ -25,7 +27,7 @@ struct LicenseReader: View {
         var documents: [String] {
             switch self {
             case .application: ["LICENSE"]
-            case .database, .updates: ["Licenses/\(rawValue).txt"]
+            case .database, .updates, .icons: ["Licenses/\(rawValue).txt"]
             case .recognition: ["PaddleOCR/NOTICE", "PaddleOCR/LICENSE"]
             }
         }
@@ -33,6 +35,7 @@ struct LicenseReader: View {
         func heading(versions: [String: String]) -> String {
             let tag: String? = switch self {
             case .application: MCConstants.appVersion
+            case .icons: "1.96.0"
             case .recognition: "PP-OCRv5"
             case .database, .updates: versions[rawValue.lowercased()]
             }
@@ -73,8 +76,8 @@ struct LicenseReader: View {
                 .id(selection)
                 .toolSurface()
             } else {
-                ContentUnavailableView(L10n.tr("安装包中缺少此声明", "Notice missing in this build"),
-                                       systemImage: "doc.badge.ellipsis")
+                ToolEmptyState(L10n.tr("安装包中缺少此声明", "Notice missing in this build"),
+                                       symbol: "doc.badge.ellipsis")
             }
             HStack {
                 Link(L10n.tr("项目许可原文", "Project license online"), destination: MCConstants.licenseURL)

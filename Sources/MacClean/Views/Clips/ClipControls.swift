@@ -9,7 +9,7 @@ struct ClipSkipButton: View {
     var body: some View {
         Button { history.toggleSkipNext() } label: {
             Label(history.skippingNext ? L10n.tr("取消跳过", "Cancel skip") : L10n.tr("跳过下次", "Skip next"),
-                  systemImage: history.skippingNext ? "eye.slash.fill" : "forward.end.fill")
+                  managerSymbol: history.skippingNext ? "eye.slash.fill" : "forward.end.fill")
         }
         .buttonStyle(ToolActionStyle(history.skippingNext ? .primary : .secondary, compact: true))
         .accessibilityAddTraits(history.skippingNext ? .isSelected : [])
@@ -34,7 +34,7 @@ struct ClipLabelEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label(L10n.tr("编辑标签", "Edit label"), systemImage: "tag")
+            Label(L10n.tr("编辑标签", "Edit label"), managerSymbol: "tag")
                 .font(.title3.bold())
             Text(L10n.tr("标签可用于搜索，不会更改复制内容。留空可移除标签，退出应用时自动清空。",
                          "Search by label without changing the copied content. Leave blank to remove. Labels are cleared on quit."))
@@ -75,7 +75,7 @@ struct ClipIgnoredApps: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label(L10n.tr("忽略应用", "Ignore apps"), systemImage: "lock.shield")
+            Label(L10n.tr("忽略应用", "Ignore apps"), managerSymbol: "lock.shield")
                 .font(.title2.bold())
             Text(L10n.tr("忽略名单保存在本机，只影响新复制的内容。系统未标明来源时，按检测到的前台应用判断，快速切换应用可能影响准确性。复制敏感信息前请暂停记录。",
                          "This device stores your exclusions for future copies only. Untagged copies are attributed to the foreground app, which can be inaccurate when switching apps. Pause before copying sensitive data."))
@@ -85,7 +85,7 @@ struct ClipIgnoredApps: View {
                 LazyVStack(spacing: 0) {
                     ForEach(history.ignoredApps) { app in
                         HStack(spacing: 12) {
-                            Image(systemName: "eye.slash").foregroundStyle(.indigo)
+                            ManagerSymbol("eye.slash").foregroundStyle(.indigo)
                                 .frame(width: 32, height: 32)
                                 .background(.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
                             VStack(alignment: .leading, spacing: 4) {
@@ -112,11 +112,11 @@ struct ClipIgnoredApps: View {
             }
             .toolSurface()
             if let error {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label(error, managerSymbol: "exclamationmark.triangle").foregroundStyle(.orange)
             }
             HStack {
                 Button(action: chooseApps) {
-                    Label(L10n.tr("添加应用…", "Add apps…"), systemImage: "plus")
+                    Label(L10n.tr("添加应用…", "Add apps…"), managerSymbol: "plus")
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
                 Spacer()
@@ -224,7 +224,7 @@ struct ClipPasteSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Label(L10n.tr("粘贴设置", "Paste settings"), systemImage: "doc.on.clipboard")
+            Label(L10n.tr("粘贴设置", "Paste settings"), managerSymbol: "doc.on.clipboard")
                 .font(.title2.bold())
             VStack(alignment: .leading, spacing: 10) {
                 Toggle(L10n.tr("在快捷面板选中后直接粘贴", "Paste on selection in the quick panel"),
@@ -241,13 +241,13 @@ struct ClipPasteSettings: View {
             }
             .toggleStyle(.switch).padding(15).toolSurface()
             HStack(spacing: 12) {
-                Image(systemName: access ? "checkmark.shield.fill" : "hand.raised.fill")
+                ManagerSymbol(access ? "checkmark.shield.fill" : "hand.raised.fill")
                     .font(.title2).foregroundStyle(access ? Color.green : .indigo)
                 let pane = MenuShelf.permissionName
                 Text(access
-                     ? L10n.tr("已允许发送粘贴快捷键。若某个应用无法粘贴，请在“\(pane)”中检查授权。",
+                     ? L10n.format("已允许发送粘贴快捷键。若某个应用无法粘贴，请在“\(pane)”中检查授权。",
                                "Paste shortcuts are allowed. If an app cannot receive them, check its permissions in \(pane).")
-                     : L10n.tr("请在“\(pane)”中允许 Mac Manager 控制目标应用。未授权时仅复制。",
+                     : L10n.format("请在“\(pane)”中允许 Mac Manager 控制目标应用。未授权时仅复制。",
                                "Allow Mac Manager to control the target app under \(pane). Without access, items are only copied."))
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)

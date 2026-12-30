@@ -57,7 +57,7 @@ struct CaptureInk: View {
                     if let selected, selected != shade { read(selected) }
                 }
             Button(L10n.tr("应用颜色", "Apply color"), action: apply).buttonStyle(.borderedProminent).disabled(selected == nil)
-            Button { document.editingColor = false } label: { Image(systemName: "xmark.circle") }
+            Button { document.editingColor = false } label: { ManagerSymbol("xmark.circle") }
                 .buttonStyle(.plain).accessibilityLabel(L10n.tr("关闭调色板", "Close color picker"))
                 .help(L10n.tr("关闭调色板", "Close color picker"))
         }

@@ -4,7 +4,7 @@ import MacCleanKit
 struct DropMarkerIcon: View {
     var body: some View {
         ZStack {
-            Image(systemName: "drop")
+            ManagerSymbol("drop")
                 .font(.system(size: 18, weight: .medium))
                 .rotationEffect(.degrees(-135))
             Text(verbatim: "1").font(.system(size: 10, weight: .bold, design: .rounded))
@@ -30,7 +30,7 @@ struct ShapeFillControl: View {
                 let active = document.shapeFill == mode
                 Button { document.shapeFill = mode } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: symbol(mode)).font(.system(size: 11, weight: .medium))
+                        ManagerSymbol(symbol(mode)).font(.system(size: 11, weight: .medium))
                         if showTitles { Text(mode.title).font(.system(size: 12, weight: .medium)) }
                     }
                     .foregroundStyle(active ? Color.white : Color.primary)
@@ -94,7 +94,7 @@ struct MarkupSizeControl: View {
     private func adjust(_ step: Double, title: String) -> some View {
         let next = document.textSize + step
         return Button { document.textSize = next } label: {
-            Image(systemName: step < 0 ? "minus" : "plus")
+            ManagerSymbol(step < 0 ? "minus" : "plus")
                 .font(.system(size: 11, weight: .semibold))
                 .frame(width: 23, height: 23)
                 .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 6))

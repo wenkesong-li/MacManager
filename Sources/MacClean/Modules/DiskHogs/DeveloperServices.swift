@@ -24,9 +24,9 @@ enum DeveloperServices {
 
     private struct Failure: LocalizedError {
         let errorDescription: String?
-        init(_ zh: String, _ en: String) { errorDescription = L10n.tr(zh, en) }
+        init(_ text: String) { errorDescription = text }
         static var changed: Self {
-            Self("安装或服务状态已变化，请刷新后重试。", "Installation or service state changed. Refresh and retry.")
+            Self(L10n.tr("安装或服务状态已变化，请刷新后重试。", "Installation or service state changed. Refresh and retry."))
         }
     }
 
@@ -192,8 +192,8 @@ enum DeveloperServices {
         guard let first = targets.first else { return [] }
         let data = try await invoke(first, ["info", "--json"] + targets.map(\.qualifiedName), readOnly: true)
         guard let rows = try? JSONDecoder().decode([Info].self, from: data) else {
-            throw Failure("无法读取 Homebrew 服务状态，请检查 brew services info --json。",
-                          "Could not read Homebrew service information.")
+            throw Failure(L10n.tr("无法读取 Homebrew 服务状态，请检查 brew services info --json。",
+                          "Could not read Homebrew service information."))
         }
         return rows
     }
@@ -217,12 +217,12 @@ enum DeveloperServices {
         switch await BoundedProcess.run("/usr/bin/env", args, timeout: .seconds(readOnly ? 15 : 90)) {
         case .cancelled: throw CancellationError()
         case .timedOut:
-            throw Failure("Homebrew 响应超时，请刷新服务状态。", "Homebrew timed out. Refresh service status.")
+            throw Failure(L10n.tr("Homebrew 响应超时，请刷新服务状态。", "Homebrew timed out. Refresh service status."))
         case .launchFailed:
-            throw Failure("无法启动 Homebrew。", "Could not launch Homebrew.")
+            throw Failure(L10n.tr("无法启动 Homebrew。", "Could not launch Homebrew."))
         case .exited(let code, _, _) where code != 0:
-            throw Failure("Homebrew 服务命令失败（退出码 \(code)），请刷新后在终端核对。",
-                          "Homebrew service command failed (exit \(code)). Refresh and check in Terminal.")
+            throw Failure(L10n.format("Homebrew 服务命令失败（退出码 \(code)），请刷新后在终端核对。",
+                          "Homebrew service command failed (exit \(code)). Refresh and check in Terminal."))
         case .exited(_, let output, _): return output
         }
     }
@@ -237,7 +237,7 @@ enum DeveloperServices {
         private var busy = false
 
         func perform(_ action: Action, service: Service) async throws -> String {
-            guard !busy else { throw Failure("正在处理其他服务，请稍后重试。", "Another service operation is running.") }
+            guard !busy else { throw Failure(L10n.tr("正在处理其他服务，请稍后重试。", "Another service operation is running.")) }
             busy = true
             defer { busy = false }
             let target = service.target
@@ -297,8 +297,8 @@ enum DeveloperServices {
                         (after.autoStart ? L10n.tr("登录自启已开启", "Login enabled") : L10n.tr("登录自启已关闭", "Login disabled"))
                 }
             }
-            throw Failure("未能确认服务已达到目标状态，请刷新或查看服务日志。",
-                          "Could not confirm the requested state. Refresh or inspect the service log.")
+            throw Failure(L10n.tr("未能确认服务已达到目标状态，请刷新或查看服务日志。",
+                          "Could not confirm the requested state. Refresh or inspect the service log."))
         }
     }
 }

@@ -116,7 +116,7 @@ enum DeveloperCleanup {
             }
         }
         let skipped = entries.count - moved - failed
-        let summary = L10n.tr("已移到废纸篓 \(moved) 项，失败 \(failed) 项，跳过 \(skipped) 项。",
+        let summary = L10n.format("已移到废纸篓 \(moved) 项，失败 \(failed) 项，跳过 \(skipped) 项。",
                               "Moved to Trash \(moved), failed \(failed), skipped \(skipped).")
         return ([summary] + reasons).joined(separator: "\n")
     }

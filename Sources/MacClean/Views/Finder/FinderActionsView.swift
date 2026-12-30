@@ -44,7 +44,7 @@ struct FinderActionsView: View {
             Button(L10n.tr("取消", "Cancel"), role: .cancel) {}
             Button(L10n.tr("停用", "Pause")) { store.toggle(entry) }
         } message: { entry in
-            Text(L10n.tr("「\(entry.title)」会暂存到 Mac Manager 的应用支持目录，其他应用也将无法使用此服务。随时可在这里重新开启。",
+            Text(L10n.format("「\(entry.title)」会暂存到 Mac Manager 的应用支持目录，其他应用也将无法使用此服务。随时可在这里重新开启。",
                          "\(entry.title) will move to Mac Manager’s Application Support folder and become unavailable to other apps. Re-enable it here at any time."))
         }
         .alert(L10n.tr("无法变更右键操作", "Could not change Finder actions"), isPresented: Binding(
@@ -57,7 +57,7 @@ struct FinderActionsView: View {
             Button(L10n.tr("取消", "Cancel"), role: .cancel) {}
             Button(L10n.tr("移除", "Remove"), role: .destructive) { store.removeCustomAction(entry) }
         } message: { entry in
-            Text(L10n.tr("把「\(entry.title)」的快捷操作移到废纸篓，已创建的文件和应用保持不变。",
+            Text(L10n.format("把「\(entry.title)」的快捷操作移到废纸篓，已创建的文件和应用保持不变。",
                          "Move the “\(entry.title)” action to Trash. Existing files and apps will stay in place."))
         }
     }
@@ -69,7 +69,7 @@ struct FinderActionsView: View {
 
     private func titleBar(wide: Bool) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "cursorarrow.click.2")
+            ManagerSymbol("cursorarrow.click.2")
                 .font(.system(size: 21, weight: .semibold))
                 .foregroundStyle(.white).frame(width: 42, height: 42)
                 .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 14))
@@ -81,7 +81,7 @@ struct FinderActionsView: View {
                     .lineLimit(2).minimumScaleFactor(0.85)
                     .accessibilityAddTraits(.isHeader)
                 HStack(spacing: 5) {
-                    Image(systemName: extensionEnabled ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    ManagerSymbol(extensionEnabled ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                         .foregroundStyle(extensionEnabled ? Color.green : .orange)
                     Text(extensionEnabled ? L10n.tr("访达扩展已启用", "Finder extension enabled")
                                           : L10n.tr("访达扩展未启用", "Finder extension disabled"))
@@ -91,7 +91,7 @@ struct FinderActionsView: View {
             Spacer(minLength: 0)
             if !wide {
                 Button { showPreview.toggle() } label: {
-                    Image(systemName: showPreview ? "eye.fill" : "eye")
+                    ManagerSymbol(showPreview ? "eye.fill" : "eye")
                 }.buttonStyle(ToolIconStyle())
                 .accessibilityAddTraits(showPreview ? .isSelected : [])
                 .accessibilityLabel(L10n.tr("预览", "Preview"))
@@ -105,13 +105,13 @@ struct FinderActionsView: View {
             iconButtonForHeader("arrow.clockwise", L10n.tr("刷新", "Refresh"), refresh)
             Button { FIFinderSyncController.showExtensionManagementInterface() } label: {
                 Label(extensionEnabled ? L10n.tr("管理扩展", "Manage") : L10n.tr("启用扩展", "Enable"),
-                      systemImage: "arrow.up.forward")
+                      managerSymbol: "arrow.up.forward")
             }.buttonStyle(ToolActionStyle(extensionEnabled ? .secondary : .primary, compact: true))
         }
     }
 
     private func iconButtonForHeader(_ symbol: String, _ title: String, _ perform: @escaping () -> Void) -> some View {
-        Button(action: perform) { Image(systemName: symbol) }
+        Button(action: perform) { ManagerSymbol(symbol) }
             .buttonStyle(ToolIconStyle()).help(title).accessibilityLabel(title)
     }
 
@@ -123,7 +123,7 @@ struct FinderActionsView: View {
                     .init(.templates, L10n.tr("模板", "Templates"), "doc.text"),
                     .init(.applications, L10n.tr("打开方式", "Open with"), "app"),
                     .init(.services, L10n.tr("服务", "Services"), "puzzlepiece.extension")
-                ])
+                ], allowsTwoRows: true)
                 Spacer(minLength: 0)
             }.padding(11)
             Divider()
@@ -132,7 +132,7 @@ struct FinderActionsView: View {
                     if !extensionEnabled {
                         Label(L10n.tr("请在系统设置的「访达扩展」中打开 Mac Manager。启用前可从「服务」使用已安装的操作。",
                                       "Enable Mac Manager in Finder Extensions. Installed actions remain available in Services."),
-                              systemImage: "info.circle")
+                              managerSymbol: "info.circle")
                             .font(.callout).foregroundStyle(Color.managerMuted)
                             .fixedSize(horizontal: false, vertical: true).padding(14)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -177,7 +177,7 @@ struct FinderActionsView: View {
                          "Personal workflows stay in Services, outside the Mac Manager submenu. macOS manages system commands and Shortcuts."))
                 .font(.callout).foregroundStyle(Color.managerMuted).fixedSize(horizontal: false, vertical: true).padding(15)
             if others.isEmpty {
-                Label(L10n.tr("个人资源库中没有其他服务", "No other services in Library/Services"), systemImage: "puzzlepiece.extension")
+                Label(L10n.tr("个人资源库中没有其他服务", "No other services in Library/Services"), managerSymbol: "puzzlepiece.extension")
                     .foregroundStyle(.secondary).padding(16)
             }
             ForEach(others) { entry in
@@ -193,7 +193,7 @@ struct FinderActionsView: View {
     private var preview: some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack {
-                Label(L10n.tr("菜单预览", "Menu preview"), systemImage: "eye")
+                Label(L10n.tr("菜单预览", "Menu preview"), managerSymbol: "eye")
                     .font(.headline)
                 Spacer()
                 Text(extensionEnabled ? L10n.tr("已启用", "Enabled") : L10n.tr("待启用", "Inactive"))
@@ -206,10 +206,10 @@ struct FinderActionsView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
-                        Image(systemName: "rectangle.split.2x1")
+                        ManagerSymbol("rectangle.split.2x1")
                         Text("Mac Manager").fontWeight(.semibold)
                         Spacer()
-                        Image(systemName: "chevron.down").font(.caption)
+                        ManagerSymbol("chevron.down").font(.caption)
                     }
                     .padding(.horizontal, 11).frame(height: 33)
                     .foregroundStyle(.white)
@@ -246,7 +246,7 @@ struct FinderActionsView: View {
 
     private func previewItem(_ text: String, icon: String) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: icon).foregroundStyle(Color.managerMuted).frame(width: 17)
+            ManagerSymbol(icon).foregroundStyle(Color.managerMuted).frame(width: 17)
             Text(text).lineLimit(2).truncationMode(.middle).help(text)
             Spacer(minLength: 0)
         }.padding(.horizontal, 9).frame(minHeight: 27).font(.callout)
@@ -276,7 +276,7 @@ struct FinderActionsView: View {
                 }
                 Spacer()
                 if !entries.isEmpty {
-                    Button(action: add) { Label(button, systemImage: "plus") }
+                    Button(action: add) { Label(button, managerSymbol: "plus") }
                         .buttonStyle(ToolActionStyle(.primary, compact: true)).fixedSize()
                 }
             }.padding(16)
@@ -284,7 +284,7 @@ struct FinderActionsView: View {
                 Divider().padding(.horizontal, 16)
                 Button(action: add) {
                     VStack(spacing: 8) {
-                        Image(systemName: tab == .templates ? "doc.badge.plus" : "plus.app")
+                        ManagerSymbol(tab == .templates ? "doc.badge.plus" : "plus.app")
                             .font(.system(size: 26, weight: .light))
                         Text(button).font(.callout.weight(.semibold))
                     }
@@ -303,7 +303,7 @@ struct FinderActionsView: View {
                         detail: entry.applicationID ?? L10n.tr("UTF-8 文本 · 重名自动编号", "UTF-8 text · Conflicts are numbered"),
                         symbol: entry.templateID == nil ? "app.dashed" : "doc.text",
                         enabled: Binding(get: { entry.enabled }, set: { _ in store.toggle(entry) }))
-                    Button { removing = entry } label: { Image(systemName: "trash") }
+                    Button { removing = entry } label: { ManagerSymbol("trash") }
                         .buttonStyle(ToolIconStyle(destructive: true)).padding(.trailing, 12)
                         .accessibilityLabel(L10n.tr("移除", "Remove"))
                         .accessibilityValue(entry.title)
@@ -326,7 +326,7 @@ struct FinderActionsView: View {
         HStack(spacing: 10) {
             Button { enabled.wrappedValue.toggle() } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: symbol).font(.system(size: 16, weight: .medium))
+                    ManagerSymbol(symbol).font(.system(size: 16, weight: .medium))
                         .frame(width: 34, height: 34).foregroundStyle(Color.managerAccent)
                         .background(Color.managerAccent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 4) {
@@ -340,7 +340,7 @@ struct FinderActionsView: View {
             .accessibilityHidden(true)
             if let url {
                 Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
-                    Image(systemName: "folder")
+                    ManagerSymbol("folder")
                 }.buttonStyle(ToolIconStyle()).help(L10n.tr("在访达中显示", "Reveal in Finder"))
                     .accessibilityLabel(L10n.tr("在访达中显示", "Reveal in Finder"))
                     .accessibilityValue(title)
@@ -365,7 +365,7 @@ private struct FinderTemplateSheet: View {
         let template = FinderTextTemplate(stem: stem, suffix: suffix, body: text)
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Image(systemName: "doc.badge.plus")
+                ManagerSymbol("doc.badge.plus")
                     .font(.title2).foregroundStyle(.white).frame(width: 39, height: 39)
                     .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) {
@@ -386,7 +386,7 @@ private struct FinderTemplateSheet: View {
                 Text(L10n.tr("初始内容", "Initial contents")).font(.headline)
                 Spacer()
                 Button { importText() } label: {
-                    Label(L10n.tr("导入文本", "Import text"), systemImage: "doc")
+                    Label(L10n.tr("导入文本", "Import text"), managerSymbol: "doc")
                 }.buttonStyle(ToolActionStyle(.secondary, compact: true))
             }
             TextEditor(text: $text)

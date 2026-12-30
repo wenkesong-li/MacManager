@@ -120,7 +120,7 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
         } else {
             dashboard.appearance = ManagerTheme.trayAppearance
             var content = dashboardContent
-            if let screen = button.window?.screen {
+            if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? button.window?.screen {
                 content.availableHeight = max(340, screen.visibleFrame.height - 36)
             }
             dashboard.contentViewController = NSHostingController(rootView: content)
@@ -294,7 +294,8 @@ private struct StatusPreview: View {
         get { reading.speed }
         nonmutating set { reading.speed = newValue }
     }
-    @AppStorage(MenuQuickTools.key, store: SharedAppState.defaults) private var tools = MenuQuickTools.defaults
+    @State private var shelfHeight: CGFloat = 155
+    @State private var footerHeight: CGFloat = 37
     @State private var editing = false
 
     var body: some View {
@@ -315,7 +316,9 @@ private struct StatusPreview: View {
                         readings
                         Divider()
                         MenuShortcutShelf(edit: { editing = true }, open: { openModule($0) })
+                            .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { shelfHeight = $0 }
                         MenuOpenButton { openModule(nil) }
+                            .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { footerHeight = $0 }
                     }
                 }
             } else {
@@ -332,8 +335,9 @@ private struct StatusPreview: View {
     @ViewBuilder private var readings: some View {
         // Reserve the pinned actions and main-window button before allowing
         // a short display to scroll the readings independently.
-        let reserved: CGFloat = MenuQuickTools.items(tools).count > 4 ? 268 : 204
-        let room = availableHeight - reserved
+        // Insets, three stack gaps and the divider. The grid can now wrap
+        // even with four shortcuts, so the count does not predict its height.
+        let room = max(50, availableHeight - 32 - 3 * 12 - 1 - shelfHeight - footerHeight)
         if room >= Self.size.height - 32 {
             summary
         } else {
@@ -387,10 +391,10 @@ package struct MenuOpenButton: View {
     package var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: "macwindow").accessibilityHidden(true)
+                ManagerSymbol("macwindow").accessibilityHidden(true)
                 Text(L10n.tr("打开 Mac Manager", "Open Mac Manager", "Открыть Mac Manager"))
                 Spacer()
-                Image(systemName: "arrow.up.forward").font(.system(size: 12, weight: .bold)).accessibilityHidden(true)
+                ManagerSymbol("arrow.up.forward").font(.system(size: 12, weight: .bold)).accessibilityHidden(true)
             }
             .font(.system(size: 13, weight: .semibold))
             .padding(.horizontal, 14)
@@ -464,7 +468,7 @@ package struct MenuOverview: View {
             Button {
                 withAnimation(reduced ? nil : .easeInOut(duration: 0.15)) { choosingTheme.toggle() }
             } label: {
-                Image(systemName: choosingTheme ? "xmark" : "paintpalette")
+                ManagerSymbol(choosingTheme ? "xmark" : "paintpalette")
                     .frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .accessibilityLabel(palette).accessibilityValue(ManagerTheme.current.title)
@@ -472,7 +476,7 @@ package struct MenuOverview: View {
             Button {
                 ManagerTheme.selectFromTray(theme: .current, mode: next)
             } label: {
-                Image(systemName: next == .light ? "sun.max" : "moon.stars")
+                ManagerSymbol(next == .light ? "sun.max" : "moon.stars")
                     .frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .accessibilityLabel(light).accessibilityValue(appearance.label)
@@ -496,7 +500,7 @@ package struct MenuOverview: View {
                             Capsule()
                                 .fill(LinearGradient(colors: item.spectrum, startPoint: .leading, endPoint: .trailing))
                                 .frame(width: 45, height: 8)
-                            Text(item.title).lineLimit(1).minimumScaleFactor(0.78)
+                            Text(item.title).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
                         }
                         .frame(maxWidth: .infinity, minHeight: 55)
                         .background(item.accent.opacity(selected ? 0.15 : 0.035), in: RoundedRectangle(cornerRadius: 11))
@@ -506,7 +510,7 @@ package struct MenuOverview: View {
                         }
                         .overlay(alignment: .topTrailing) {
                             if selected {
-                                Image(systemName: "checkmark.circle.fill").font(.system(size: 11))
+                                ManagerSymbol("checkmark.circle.fill").font(.system(size: 11))
                                     .foregroundStyle(item.accent).padding(5)
                             }
                         }
@@ -523,9 +527,9 @@ package struct MenuOverview: View {
                         ManagerTheme.selectFromTray(theme: .current, mode: mode)
                     } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: mode == .system ? "circle.lefthalf.filled" :
+                            ManagerSymbol(mode == .system ? "circle.lefthalf.filled" :
                                   mode == .dark ? "moon.fill" : "sun.max.fill")
-                            Text(mode.label).lineLimit(1).minimumScaleFactor(0.72)
+                            Text(mode.label).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
                         }
                         .frame(maxWidth: .infinity, minHeight: 30)
                         .contentShape(Rectangle())
@@ -548,7 +552,7 @@ package struct MenuOverview: View {
         let step = Int((fraction * 4).rounded()) * 25
         let label = charging ? L10n.tr("充电中", "Charging") : L10n.tr("电量", "Battery")
         return HStack(spacing: 5) {
-            Image(systemName: charging ? "battery.100.bolt" : "battery.\(step)percent")
+            ManagerSymbol(charging ? "battery.100.bolt" : "battery.\(step)percent")
                 .foregroundStyle(charging ? Color.green : (fraction < 0.2 ? Color.red : MenuInk.accent))
             Text(fraction, format: .percent.precision(.fractionLength(0)))
         }
@@ -580,7 +584,7 @@ package struct MenuOverview: View {
 
     private func reading(_ symbol: String, _ label: String, _ value: String) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: symbol).foregroundStyle(MenuInk.accent)
+            ManagerSymbol(symbol).foregroundStyle(MenuInk.accent)
             Text(value).lineLimit(1).minimumScaleFactor(0.78)
         }
         .frame(maxWidth: .infinity)
@@ -615,7 +619,7 @@ private struct MenuUsageDial: View {
                 scale
                 ring(amount)
                 VStack(spacing: 3) {
-                    Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
+                    ManagerSymbol(symbol).font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(amount > 0.9 ? Color.red : ManagerTheme.current.muted)
                     Text(percentage).font(.system(size: 19, weight: .bold, design: .rounded))
                         .lineLimit(1).minimumScaleFactor(0.72).frame(width: 57)

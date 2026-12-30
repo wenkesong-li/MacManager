@@ -56,7 +56,7 @@ struct CaptureGallery: View {
             CapturePreview(file: file, manager: manager)
         }
         .quickLookPreview($movie)
-        .alert(L10n.tr("将 \(removal.count) 项移到废纸篓？", "Move \(removal.count) items to Trash?"),
+        .alert(L10n.format("将 \(removal.count) 项移到废纸篓？", "Move \(removal.count) items to Trash?"),
                isPresented: Binding(get: { !removal.isEmpty }, set: { if !$0 { removal = [] } }),
                presenting: removal) { files in
             Button(L10n.tr("取消", "Cancel"), role: .cancel) {}
@@ -101,9 +101,9 @@ struct CaptureGallery: View {
     private func toolbar(_ files: [CaptureFile]) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 7) {
-                Image(systemName: recordings ? "film" : "photo.on.rectangle")
+                ManagerSymbol(recordings ? "film" : "photo.on.rectangle")
                     .foregroundStyle(Color.managerAccent).accessibilityHidden(true)
-                Text(selecting ? L10n.tr("已选 \(selected.count) 项", "\(selected.count) selected")
+                Text(selecting ? L10n.format("已选 \(selected.count) 项", "\(selected.count) selected")
                      : recordings ? L10n.tr("录屏文件", "Recordings") : L10n.tr("截图库", "Screenshots"))
                     .font(.headline).lineLimit(1).layoutPriority(1)
                 if !selecting {
@@ -119,7 +119,7 @@ struct CaptureGallery: View {
                 Spacer(minLength: 0)
                 if manager.scanning { ProgressView().controlSize(.small) }
                 if !selecting {
-                    Button { manager.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    Button { manager.refresh() } label: { ManagerSymbol("arrow.clockwise") }
                         .buttonStyle(ToolIconStyle())
                         .accessibilityLabel(L10n.tr("刷新文件列表", "Refresh files"))
                         .disabled(manager.busy || manager.scanning)
@@ -135,7 +135,7 @@ struct CaptureGallery: View {
                         selected = allSelected ? [] : Set(files)
                     }.disabled(files.isEmpty || manager.scanning || manager.busy)
                     Button { removal = files.filter(selected.contains) } label: {
-                        Label(L10n.tr("移到废纸篓…", "Move to Trash…"), systemImage: "trash")
+                        Label(L10n.tr("移到废纸篓…", "Move to Trash…"), managerSymbol: "trash")
                     }
                     .buttonStyle(ToolActionStyle(.destructive, compact: true))
                     .disabled(selected.isEmpty || manager.busy || manager.scanning)
@@ -143,23 +143,25 @@ struct CaptureGallery: View {
                     destination
                 }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
-            HStack(spacing: 8) {
-                ToolSearchField(L10n.tr("搜索文件名", "Search filenames"), text: $query)
-                dateFilter
-                Menu {
-                    Picker(L10n.tr("排序", "Sort"), selection: $ordering) {
-                        Text(L10n.tr("最近修改", "Newest first")).tag(Ordering.recent)
-                        Text(L10n.tr("占用最大", "Largest first")).tag(Ordering.largest)
-                        Text(L10n.tr("文件名", "Filename")).tag(Ordering.name)
-                    }.pickerStyle(.inline)
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down")
-                        .foregroundStyle(ordering == .recent ? Color.secondary : .managerAccent)
-                        .frame(width: 28, height: 28).contentShape(Rectangle())
+            FilterToolbar(filterFirst: false, searchWidth: 280, spacing: 8) {
+                HStack(spacing: 8) {
+                    ToolSearchField(L10n.tr("搜索文件名", "Search filenames"), text: $query)
+                    dateFilter
+                    Menu {
+                        Picker(L10n.tr("排序", "Sort"), selection: $ordering) {
+                            Text(L10n.tr("最近修改", "Newest first")).tag(Ordering.recent)
+                            Text(L10n.tr("占用最大", "Largest first")).tag(Ordering.largest)
+                            Text(L10n.tr("文件名", "Filename")).tag(Ordering.name)
+                        }.pickerStyle(.inline)
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .foregroundStyle(ordering == .recent ? Color.secondary : .managerAccent)
+                            .frame(width: 28, height: 28).contentShape(Rectangle())
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel(L10n.tr("文件排序", "Sort files"))
+                    .help(L10n.tr("按修改时间、占用大小或文件名排序", "Sort by modification time, size or filename"))
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel(L10n.tr("文件排序", "Sort files"))
-                .help(L10n.tr("按修改时间、占用大小或文件名排序", "Sort by modification time, size or filename"))
                 ToolFilter(title: L10n.tr("文件范围", "Files"), selection: $capturesOnly, options: [
                     .init(true, recordings ? L10n.tr("仅录屏", "Recordings") : L10n.tr("仅截图", "Screenshots"),
                           recordings ? "record.circle" : "viewfinder"),
@@ -173,7 +175,7 @@ struct CaptureGallery: View {
 
     @ViewBuilder private var destination: some View {
         Button { NSWorkspace.shared.open(source.directory) } label: {
-            Label(source.directory.path == "/" ? "/" : source.directory.lastPathComponent, systemImage: "folder")
+            Label(source.directory.path == "/" ? "/" : source.directory.lastPathComponent, managerSymbol: "folder")
                 .lineLimit(1).truncationMode(.middle).frame(maxWidth: 145, alignment: .leading)
         }
         .help(source.directory.path)
@@ -204,7 +206,7 @@ struct CaptureGallery: View {
         Group {
             if !manager.failure.isEmpty {
                 ContentUnavailableView {
-                    Label(L10n.tr("无法读取文件夹", "Folder unavailable"), systemImage: "folder.badge.questionmark")
+                    Label(L10n.tr("无法读取文件夹", "Folder unavailable"), managerSymbol: "folder.badge.questionmark")
                 } description: {
                     Text(manager.failure)
                 } actions: {
@@ -218,7 +220,7 @@ struct CaptureGallery: View {
             } else if files.isEmpty {
                 FitOrScroll {
                     VStack(spacing: 9) {
-                        Image(systemName: recordings ? "film" : "photo.on.rectangle")
+                        ManagerSymbol(recordings ? "film" : "photo.on.rectangle")
                             .font(.title2).foregroundStyle(Color.managerAccent)
                         Text(recordings ? L10n.tr("未找到录屏", "No recordings") : L10n.tr("未找到图片", "No images")).font(.headline)
                         if hasFilters {
@@ -286,7 +288,7 @@ struct CaptureGallery: View {
                         }
                     Text(verbatim: file.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
                     HStack {
-                        Text(file.date.formatted(date: .numeric, time: .shortened))
+                        Text(file.date.displayString(date: .numeric, time: .shortened))
                         Spacer(minLength: 4)
                         Text(FileSizeFormatter.format(file.bytes))
                     }.font(.caption).lineLimit(1).foregroundStyle(.secondary)
@@ -301,30 +303,30 @@ struct CaptureGallery: View {
                 HStack(spacing: 6) {
                     Button { open(file) } label: {
                         Label(recordings ? L10n.tr("播放", "Play") : L10n.tr("查看", "View"),
-                              systemImage: recordings ? "play.fill" : "eye")
+                              managerSymbol: recordings ? "play.fill" : "eye")
                     }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                     Spacer(minLength: 0)
                     if recordings {
                         Button { manager.copyRecording(file) } label: {
-                            Image(systemName: "doc.on.doc")
+                            ManagerSymbol("doc.on.doc")
                         }.buttonStyle(ToolIconStyle())
                             .accessibilityLabel(L10n.tr("复制录屏文件", "Copy recording file"))
                             .help(L10n.tr("复制录屏文件", "Copy recording file"))
                             .disabled(manager.busy)
                     } else if #available(macOS 15, *) {
                         Button { manager.recognize(file, translate: true) } label: {
-                            Image(systemName: DesktopShortcut.translate.icon)
+                            ManagerSymbol(DesktopShortcut.translate.icon)
                         }.buttonStyle(ToolIconStyle())
                             .accessibilityLabel(L10n.tr("翻译图片文字", "Translate image text"))
                             .help(L10n.tr("翻译图片文字", "Translate image text"))
                             .disabled(manager.busy)
                     }
                     Button { NSWorkspace.shared.activateFileViewerSelecting([file.url]) } label: {
-                        Image(systemName: "folder")
+                        ManagerSymbol("folder")
                     }.buttonStyle(ToolIconStyle())
                         .accessibilityLabel(L10n.tr("在访达中显示", "Reveal in Finder"))
                         .help(L10n.tr("在访达中显示", "Reveal in Finder"))
-                    Button { removal = [file] } label: { Image(systemName: "trash") }
+                    Button { removal = [file] } label: { ManagerSymbol("trash") }
                         .buttonStyle(ToolIconStyle(destructive: true))
                         .accessibilityLabel(L10n.tr("删除", "Delete"))
                         .help(L10n.tr("移到废纸篓…", "Move to Trash…"))
@@ -372,7 +374,7 @@ private struct CaptureImage: View {
             if let image {
                 Image(decorative: image, scale: 1).resizable().scaledToFit()
             } else if failed {
-                Image(systemName: file.recording ? "film" : "photo.badge.exclamationmark").foregroundStyle(.secondary)
+                ManagerSymbol(file.recording ? "film" : "photo.badge.exclamationmark").foregroundStyle(.secondary)
             } else {
                 ProgressView().controlSize(.small)
             }
@@ -411,24 +413,24 @@ private struct CapturePreview: View {
                 Spacer(minLength: 0)
                 if manager.busy { ProgressView().controlSize(.small) }
                 Button { dismiss(); manager.edit(file) } label: {
-                    Label(L10n.tr("标注", "Annotate"), systemImage: "pencil.tip")
+                    Label(L10n.tr("标注", "Annotate"), managerSymbol: "pencil.tip")
                 }.disabled(manager.busy)
                 Button { manager.recognize(file) } label: {
-                    Label(L10n.tr("识别文字", "Grab text"), systemImage: "text.viewfinder")
+                    Label(L10n.tr("识别文字", "Grab text"), managerSymbol: "text.viewfinder")
                 }.disabled(manager.busy)
                 if #available(macOS 15, *) {
                     Button { manager.recognize(file, translate: true) } label: {
-                        Label(L10n.tr("翻译", "Translate"), systemImage: DesktopShortcut.translate.icon)
+                        Label(L10n.tr("翻译", "Translate"), managerSymbol: DesktopShortcut.translate.icon)
                     }.disabled(manager.busy)
                 }
                 Button { manager.pin(file) } label: {
-                    Label(L10n.tr("贴图", "Pin"), systemImage: "pin.fill")
+                    Label(L10n.tr("贴图", "Pin"), managerSymbol: "pin.fill")
                 }.disabled(manager.busy)
                 Button { NSWorkspace.shared.activateFileViewerSelecting([file.url]) } label: {
-                    Label(L10n.tr("在访达中显示", "Reveal in Finder"), systemImage: "folder")
+                    Label(L10n.tr("在访达中显示", "Reveal in Finder"), managerSymbol: "folder")
                 }.labelStyle(.iconOnly).help(L10n.tr("在访达中显示", "Reveal in Finder"))
                 Button { manager.copyImage(file) } label: {
-                    Label(L10n.tr("复制图片", "Copy image"), systemImage: "doc.on.doc")
+                    Label(L10n.tr("复制图片", "Copy image"), managerSymbol: "doc.on.doc")
                 }.buttonStyle(ToolActionStyle(.primary, compact: true)).disabled(manager.busy)
             }
             .buttonStyle(ToolActionStyle(.secondary, compact: true))

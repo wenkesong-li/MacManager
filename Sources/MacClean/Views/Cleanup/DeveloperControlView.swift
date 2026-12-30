@@ -64,7 +64,7 @@ struct DeveloperControlView: View {
                     headerActions(compact: true)
                 }
                 Button { showingDeployment = true } label: {
-                    Label(L10n.tr("部署软件", "Deploy software"), systemImage: "shippingbox")
+                    Label(L10n.tr("部署软件", "Deploy software"), managerSymbol: "shippingbox")
                 }
                 .buttonStyle(ToolActionStyle(.primary)).fixedSize()
                 .accessibilityIdentifier("developer.control.deploy")
@@ -82,7 +82,7 @@ struct DeveloperControlView: View {
                 HStack {
                     Text(message).font(.callout).lineLimit(3).help(message).textSelection(.enabled)
                     Spacer()
-                    Button { launchers.message = nil; control.message = nil } label: { Image(systemName: "xmark.circle.fill") }
+                    Button { launchers.message = nil; control.message = nil } label: { ManagerSymbol("xmark.circle.fill") }
                         .buttonStyle(ToolIconStyle(compact: true))
                         .help(L10n.tr("关闭提示", "Dismiss")).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
                 }.padding(10).toolSurface()
@@ -176,8 +176,8 @@ struct DeveloperControlView: View {
     private func instrument(_ page: Section, _ label: String, _ symbol: String, _ tint: Color,
                             _ active: Int, _ total: Int) -> some View {
         let caption = page == .tools
-            ? L10n.tr("默认 \(active) / \(total)", "\(active) / \(total) default")
-            : L10n.tr("运行 \(active) / \(total)", "\(active) / \(total) running")
+            ? L10n.format("默认 \(active) / \(total)", "\(active) / \(total) default")
+            : L10n.format("运行 \(active) / \(total)", "\(active) / \(total) running")
         return DeveloperMetric(title: label, icon: symbol, tint: tint,
                                value: searching && total == 0 ? "—" : caption,
                                share: Double(active) / Double(max(1, total)), selected: page == section,
@@ -192,13 +192,13 @@ struct DeveloperControlView: View {
         let scan = L10n.tr("快速扫描", "Quick scan")
         return HStack(spacing: 10) {
             Toggle(isOn: $menu.enabled) {
-                if compact { Image(systemName: "menubar.rectangle") } else { Text(title) }
+                if compact { ManagerSymbol("menubar.rectangle") } else { Text(title) }
             }
             .toggleStyle(.switch).accessibilityLabel(title)
             .help(L10n.tr("在屏幕顶部显示独立的环境控制图标。", "Show a dedicated menu bar icon for developer controls."))
             Button(action: control.refresh) {
-                if compact { Image(systemName: "arrow.clockwise") }
-                else { Label(scan, systemImage: "arrow.clockwise") }
+                if compact { ManagerSymbol("arrow.clockwise") }
+                else { Label(scan, managerSymbol: "arrow.clockwise") }
             }
             .buttonStyle(ToolActionStyle(.secondary)).disabled(busy)
             .accessibilityLabel(scan).help(scan)
@@ -208,7 +208,7 @@ struct DeveloperControlView: View {
     @ViewBuilder private var locations: some View {
         if section == .apps {
             Button(action: addApps) {
-                Label(L10n.tr("添加应用", "Add apps"), systemImage: "plus")
+                Label(L10n.tr("添加应用", "Add apps"), managerSymbol: "plus")
             }.buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(busy)
         } else {
             Menu {
@@ -222,7 +222,10 @@ struct DeveloperControlView: View {
                 }
             } label: {
                 Label(L10n.tr("安装目录", "Locations"), systemImage: "folder.badge.plus")
-            }.fixedSize().disabled(busy)
+            }
+            .menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true))
+            .fixedSize().disabled(busy)
+            .help(L10n.tr("安装目录", "Locations"))
         }
     }
 
@@ -246,7 +249,7 @@ struct DeveloperControlView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ContentUnavailableView {
-                    Label(L10n.tr("没有匹配的项目", "No matching items"), systemImage: "magnifyingglass")
+                    Label(L10n.tr("没有匹配的项目", "No matching items"), managerSymbol: "magnifyingglass")
                 } actions: {
                     if !query.isEmpty || activity != .all {
                         Button(L10n.tr("清除筛选", "Clear filters")) { query = ""; activity = .all }
@@ -289,7 +292,7 @@ struct DeveloperControlView: View {
                 Text(app.id).font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Button { pin(app) } label: {
-                Image(systemName: fixed ? "pin.fill" : "pin").foregroundStyle(fixed ? Color.managerAccent : .secondary)
+                ManagerSymbol(fixed ? "pin.fill" : "pin").foregroundStyle(fixed ? Color.managerAccent : .secondary)
             }.buttonStyle(ToolIconStyle()).help(pinAction)
                 .accessibilityLabel(app.name + " · " + pinAction)
                 .accessibilityAddTraits(fixed ? .isSelected : [])
@@ -358,7 +361,7 @@ private struct DeveloperServiceLine: View {
             Button { details.toggle() } label: {
                 HStack(spacing: 11) {
                     if tool {
-                        Image(systemName: "terminal").foregroundStyle(Color.managerAccent)
+                        ManagerSymbol("terminal").foregroundStyle(Color.managerAccent)
                             .frame(width: 32, height: 32)
                             .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
                     } else {
@@ -406,14 +409,14 @@ private struct DeveloperServiceLine: View {
             }
             if !tool {
                 if control.services[item.id] == nil, LocalDeveloperServices.shared.supportsPorts(for: item) {
-                    Button { editingService = item } label: { Image(systemName: "slider.horizontal.3") }
+                    Button { editingService = item } label: { ManagerSymbol("slider.horizontal.3") }
                         .buttonStyle(ToolIconStyle())
                         .help(L10n.tr("端口与密码", "Ports and password"))
                         .accessibilityLabel(item.name + " · " + L10n.tr("端口与密码", "Ports and password"))
                 }
                 if let console = LocalDeveloperServices.shared.consoleURL(for: item) {
                     Button { NSWorkspace.shared.open(console) } label: {
-                        Image(systemName: "globe")
+                        ManagerSymbol("globe")
                     }.buttonStyle(ToolIconStyle())
                         .help(L10n.tr("打开控制台", "Open console") + " · " + console.absoluteString)
                         .accessibilityLabel(item.name + " · " + L10n.tr("打开控制台", "Open console"))
@@ -423,7 +426,7 @@ private struct DeveloperServiceLine: View {
                         control.request(enabled ? .enableLogin : .disableLogin, for: item)
                     })).toggleStyle(.switch).controlSize(.small).fixedSize().disabled(!state.canToggleLogin)
                     if state.canRestart {
-                        Button { control.request(.restart, for: item) } label: { Image(systemName: "arrow.clockwise") }
+                        Button { control.request(.restart, for: item) } label: { ManagerSymbol("arrow.clockwise") }
                             .buttonStyle(ToolIconStyle()).help(L10n.tr("重启", "Restart"))
                             .accessibilityLabel(item.name + " · " + L10n.tr("重启", "Restart"))
                     }
@@ -441,7 +444,7 @@ private struct DeveloperServiceLine: View {
             }
             RuntimeVersionButton(request: $versions, scope: "developer.control", item: item)
             Button { NSWorkspace.shared.activateFileViewerSelecting([item.root]) } label: {
-                Image(systemName: "folder")
+                ManagerSymbol("folder")
             }.buttonStyle(ToolIconStyle()).help(L10n.tr("在访达中显示", "Reveal in Finder") + " · " + item.root.path)
                 .accessibilityLabel(item.name + " · " + L10n.tr("在访达中显示", "Reveal in Finder"))
         }.padding(.vertical, 10)

@@ -1,6 +1,6 @@
 cask "mac-manager" do
-  version "1.38.22"
-  sha256 "4a678ba4a164b7821b02de711c458a2267dc947912f0bf2299df62469805dfe5"
+  version "3.1.0"
+  sha256 "753fcedf8094aaa0b728e4cfa4fc3b392148e84881e34bdca95e6b1937373254"
 
   # Homebrew dropped the optional URL hostname check (Homebrew/brew#23280);
   # keeping it only produced a brew-update warning (issue #147). url and

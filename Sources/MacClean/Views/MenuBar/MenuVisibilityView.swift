@@ -23,15 +23,15 @@ struct MenuVisibilityView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 9) {
-                Label(L10n.tr("系统显示开关", "Menu bar visibility"), systemImage: "switch.2")
+                Label(L10n.tr("系统显示开关", "Menu bar visibility"), managerSymbol: "switch.2")
                     .font(.headline)
                 Spacer()
                 if controls.busy { ProgressView().controlSize(.small) }
                 Button { controls.openSettings() } label: {
-                    Label(L10n.tr("系统设置", "Settings"), systemImage: "arrow.up.forward.app")
+                    Label(L10n.tr("系统设置", "Settings"), managerSymbol: "arrow.up.forward.app")
                 }.buttonStyle(ToolActionStyle(.secondary, compact: true))
                 Button { controls.sync() } label: {
-                    Label(L10n.tr("同步开关", "Read switches"), systemImage: "arrow.clockwise")
+                    Label(L10n.tr("同步开关", "Read switches"), managerSymbol: "arrow.clockwise")
                 }.buttonStyle(ToolActionStyle(.primary, compact: true))
             }.disabled(controls.busy)
             Text(L10n.tr("同步时会打开系统设置，读取允许出现在菜单栏的应用和系统项目。已允许的应用可能尚未运行。",
@@ -42,7 +42,7 @@ struct MenuVisibilityView: View {
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
             }
             if !controls.message.isEmpty {
-                Label(controls.message, systemImage: controls.verified ? "checkmark.circle.fill" : "exclamationmark.triangle")
+                Label(controls.message, managerSymbol: controls.verified ? "checkmark.circle.fill" : "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(controls.verified ? Color.green : .orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -52,19 +52,19 @@ struct MenuVisibilityView: View {
                 HStack {
                     Text(L10n.tr("允许显示", "Allowed"))
                     if !apps.isEmpty {
-                        Text(L10n.tr("应用 \(apps.filter(\.allowed).count)/\(apps.count)", "Apps \(apps.filter(\.allowed).count)/\(apps.count)"))
+                        Text(L10n.format("应用 \(apps.filter(\.allowed).count)/\(apps.count)", "Apps \(apps.filter(\.allowed).count)/\(apps.count)"))
                     }
-                    Text(L10n.tr("系统 \(system.filter(\.allowed).count)/\(system.count)", "System \(system.filter(\.allowed).count)/\(system.count)"))
+                    Text(L10n.format("系统 \(system.filter(\.allowed).count)/\(system.count)", "System \(system.filter(\.allowed).count)/\(system.count)"))
                     Spacer()
                     Text(L10n.tr("上次同步", "Last sync"))
                     Text(time, style: .time)
                 }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                HStack {
+                FilterToolbar(filterFirst: false) {
                     HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        ManagerSymbol("magnifyingglass").foregroundStyle(.secondary)
                         TextField(L10n.tr("查找开关", "Search switches"), text: $query).textFieldStyle(.plain)
                         if !query.isEmpty {
-                            Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            Button { query = "" } label: { ManagerSymbol("xmark.circle.fill") }
                                 .buttonStyle(ToolIconStyle(compact: true)).accessibilityLabel(L10n.tr("清除", "Clear"))
                         }
                     }.padding(.horizontal, 9).frame(height: 31).background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
@@ -73,7 +73,6 @@ struct MenuVisibilityView: View {
                         .init(.system, L10n.tr("系统", "System"), "gearshape"),
                         .init(.disabled, L10n.tr("已关闭", "Off"), "eye.slash")
                     ])
-                    .layoutPriority(1)
                 }
                 let matches = rows
                 if matches.isEmpty {
@@ -88,11 +87,11 @@ struct MenuVisibilityView: View {
                         ForEach(matches) { row in
                             Toggle(isOn: Binding(get: { row.allowed }, set: { _ in pending = row })) {
                                 HStack(spacing: 6) {
-                                    Image(systemName: row.system ? "gearshape" : "app")
+                                    ManagerSymbol(row.system ? "gearshape" : "app")
                                         .foregroundStyle(row.allowed ? Color.managerAccent : .secondary)
                                     Text(row.name).lineLimit(1).truncationMode(.middle)
                                     Spacer(minLength: 1)
-                                    if !row.editable { Image(systemName: "lock").font(.caption) }
+                                    if !row.editable { ManagerSymbol("lock").font(.caption) }
                                 }
                             }
                             .toggleStyle(.switch).controlSize(.small).disabled(!row.editable || controls.busy)
@@ -111,7 +110,7 @@ struct MenuVisibilityView: View {
                 Spacer()
                 if tools.enabled && tools.revealOnHover {
                     Picker(L10n.tr("延迟", "Delay"), selection: $tools.hoverDelay) {
-                        ForEach([150, 350, 600, 1000], id: \.self) { t in Text("\(t) ms").tag(t) }
+                        ForEach([150, 350, 600, 1000], id: \.self) { t in Text(L10n.format("\(t) 毫秒", "\(t) ms")).tag(t) }
                     }.fixedSize()
                 }
                 Toggle(L10n.tr("悬停打开", "Open on hover"), isOn: $tools.revealOnHover).disabled(!tools.enabled)
@@ -141,9 +140,9 @@ struct MenuSwitchConfirmation: ViewModifier {
             }.disabled(controls.busy)
         } message: { row in
             Text(row.allowed
-                 ? L10n.tr("将在系统设置中关闭「\(row.name)」的菜单栏显示。此设置会保留，之后可在“已关闭”中恢复。",
+                 ? L10n.format("将在系统设置中关闭「\(row.name)」的菜单栏显示。此设置会保留，之后可在“已关闭”中恢复。",
                            "Turn off \(row.name) in System Settings. This persists until you restore it under Off.")
-                 : L10n.tr("将在系统设置中允许「\(row.name)」显示。正在运行的应用可能需要重启。",
+                 : L10n.format("将在系统设置中允许「\(row.name)」显示。正在运行的应用可能需要重启。",
                            "Allow \(row.name) in System Settings. An open app might need to restart."))
         }
     }

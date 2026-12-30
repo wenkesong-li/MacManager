@@ -55,7 +55,7 @@ struct DuplicateGroupsList: View {
 
     private var banner: some View {
         HStack(spacing: 10) {
-            Image(systemName: "checkmark.shield.fill")
+            ManagerSymbol("checkmark.shield.fill")
                 .foregroundStyle(.green)
                 .font(.title2)
             VStack(alignment: .leading, spacing: 2) {
@@ -122,22 +122,22 @@ private struct DuplicateGroupHeaderRow: View {
             // header (including the whitespace) expands the group.
             Button(action: onToggleExpand) {
                 HStack(spacing: 8) {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                    ManagerSymbol(isExpanded ? "chevron.down" : "chevron.forward")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 18)
-                    Image(systemName: "plus.square.on.square")
+                    ManagerSymbol("plus.square.on.square")
                         .foregroundStyle(.secondary)
                     Text(group.original.name)
                         .font(.headline)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 0)
-                    Text(L10n.tr("\(group.copyCount) 个副本", "\(group.copyCount) copies", "\(group.copyCount) \(L10n.russianPlural(group.copyCount, one: "копия", few: "копии", many: "копий"))"))
+                    Text(L10n.format("\(group.copyCount) 个副本", "\(group.copyCount) copies", "\(group.copyCount) \(L10n.russianPlural(group.copyCount, one: "копия", few: "копии", many: "копий"))"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    Text(L10n.tr("可节省 \(group.formattedWastedSpace)", "saves \(group.formattedWastedSpace)", "можно освободить \(group.formattedWastedSpace)"))
+                    Text(L10n.format("可节省 \(group.formattedWastedSpace)", "saves \(group.formattedWastedSpace)", "можно освободить \(group.formattedWastedSpace)"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fontWeight(.medium)
@@ -159,11 +159,11 @@ private struct DuplicateOriginalRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "lock.fill")
+            ManagerSymbol("lock.fill")
                 .foregroundStyle(.green)
                 .frame(width: 20)
 
-            Image(systemName: item.isDirectory ? "folder.fill" : "doc")
+            ManagerSymbol(item.isDirectory ? "folder.fill" : "doc")
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
 
@@ -212,7 +212,7 @@ private struct DuplicateCopyRow: View {
     var body: some View {
         Toggle(isOn: Binding(get: { isSelected }, set: { _ in onToggle() })) {
             HStack(spacing: 10) {
-                Image(systemName: item.isDirectory ? "folder.fill" : "doc.on.doc")
+                ManagerSymbol(item.isDirectory ? "folder.fill" : "doc.on.doc")
                     .foregroundStyle(.secondary)
                     .frame(width: 20)
 

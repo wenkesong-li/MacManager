@@ -44,13 +44,13 @@ struct AppleScriptPrivilegedRunner: PrivilegedShellRunning {
 
     private static func execute(_ source: String) -> PrivilegedShellResult {
         guard let script = NSAppleScript(source: source) else {
-            return .failed("Failed to create AppleScript")
+            return .failed(L10n.tr("无法创建 AppleScript 脚本。", "Failed to create AppleScript."))
         }
         var error: NSDictionary?
         let descriptor = script.executeAndReturnError(&error)
         if let error {
             let message = (error[NSAppleScript.errorMessage] as? String)
-                ?? "AppleScript failed"
+                ?? L10n.tr("AppleScript 执行失败。", "AppleScript failed.")
             let number = (error[NSAppleScript.errorNumber] as? NSNumber)?.intValue
                 ?? error[NSAppleScript.errorNumber] as? Int
             return .failed(message, errorNumber: number)

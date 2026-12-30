@@ -41,7 +41,7 @@ struct MaintenanceView: View {
             }
         }
         .alert(
-            L10n.tr("运行 \(taskAwaitingConfirmation?.title ?? "")？", "Run \(taskAwaitingConfirmation?.title ?? "")?", "Запустить \(taskAwaitingConfirmation?.title ?? "")?"),
+            L10n.format("运行 \(taskAwaitingConfirmation?.title ?? "")？", "Run \(taskAwaitingConfirmation?.title ?? "")?", "Запустить \(taskAwaitingConfirmation?.title ?? "")?"),
             isPresented: Binding(
                 get: { taskAwaitingConfirmation != nil },
                 set: { if !$0 { taskAwaitingConfirmation = nil } }
@@ -64,7 +64,7 @@ struct MaintenanceView: View {
     private func taskGroup(_ severity: MaintenanceTask.Severity, title: String) -> some View {
         let tasks = MaintenanceTask.allCases.filter { $0.severity == severity }
         return VStack(alignment: .leading, spacing: 9) {
-            Label(title, systemImage: severity == .safe ? "checkmark.shield" : "exclamationmark.triangle")
+            Label(title, managerSymbol: severity == .safe ? "checkmark.shield" : "exclamationmark.triangle")
                 .font(.headline)
                 .foregroundStyle(severity == .safe ? Color.managerAccent : Color.orange)
             VStack(spacing: 0) {
@@ -80,7 +80,7 @@ struct MaintenanceView: View {
 
     private func taskRow(_ task: MaintenanceTask) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: task.icon)
+            ManagerSymbol(task.icon)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(task.severity == .safe ? Color.managerAccent : Color.orange)
                 .frame(width: 36, height: 36)
@@ -109,7 +109,7 @@ struct MaintenanceView: View {
             Button {
                 didTapRun(task)
             } label: {
-                Image(systemName: task.severity == .advanced
+                ManagerSymbol(task.severity == .advanced
                       ? "exclamationmark.triangle.fill"
                       : "play.fill")
                     .font(.system(size: 14))
@@ -119,7 +119,7 @@ struct MaintenanceView: View {
             }
             .buttonStyle(ToolIconStyle())
             .disabled(batchProgress != nil || isRunning(task))
-            .accessibilityLabel(L10n.tr("运行 \(task.title)", "Run \(task.title)", "Запустить \(task.title)"))
+            .accessibilityLabel(L10n.format("运行 \(task.title)", "Run \(task.title)", "Запустить \(task.title)"))
             .help(task.severity == .advanced
                   ? L10n.tr("可能带来持续数小时的影响——将打开确认窗口", "Has multi-hour side effects — opens a confirmation", "Может влиять на систему несколько часов — откроется окно подтверждения")
                   : L10n.tr("运行此任务", "Run this task", "Запустить эту задачу"))
@@ -138,12 +138,12 @@ struct MaintenanceView: View {
                 .tint(.primary)
                 .accessibilityLabel(L10n.tr("运行中", "Running", "Выполнение"))
         case .completed(let output):
-            Image(systemName: "checkmark.circle.fill")
+            ManagerSymbol("checkmark.circle.fill")
                 .foregroundStyle(.green)
                 .accessibilityLabel(L10n.tr("已完成", "Completed", "Готово"))
                 .help(output.isEmpty ? L10n.tr("已完成", "Completed", "Готово") : output)
         case .failed(let message):
-            Image(systemName: "exclamationmark.triangle.fill")
+            ManagerSymbol("exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
                 .help(message)
         case .idle, .none:

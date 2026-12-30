@@ -33,7 +33,7 @@ struct WiFiNetworksView: View {
                 Button {
                     Task { await reload() }
                 } label: {
-                    Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
+                    Label(L10n.tr("刷新", "Refresh", "Обновить"), managerSymbol: "arrow.clockwise")
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading || isForgetting)
@@ -115,7 +115,7 @@ struct WiFiNetworksView: View {
                 Task { await forget(captured) }
             }
         } message: { nets in
-            Text(L10n.tr(
+            Text(L10n.format(
                 "将从这台 Mac 移除 \(nets.count) 个已保存的 Wi-Fi 网络。macOS 会要求管理员权限。正在使用的网络被移除后可能断开连接。",
                 "\(nets.count) saved Wi-Fi \(nets.count == 1 ? "network" : "networks") will be removed from this Mac. macOS will ask for administrator access. Forgetting the network you are on may disconnect you.",
                 "С этого Mac будет удалено \(nets.count) \(L10n.russianPlural(nets.count, one: "сохранённая сеть Wi-Fi", few: "сохранённые сети Wi-Fi", many: "сохранённых сетей Wi-Fi")). macOS запросит права администратора. Если забыть текущую сеть, соединение может оборваться."
@@ -143,7 +143,7 @@ struct WiFiNetworksView: View {
 
     private var passwordAccess: some View {
         HStack(spacing: 12) {
-            Image(systemName: "key.fill")
+            ManagerSymbol("key.fill")
                 .foregroundStyle(Color.managerAccent)
                 .accessibilityHidden(true)
             Text(passwordGuide)
@@ -153,7 +153,7 @@ struct WiFiNetworksView: View {
             Button {
                 Task { await openPasswords() }
             } label: {
-                Label(L10n.tr("查看密码", "View passwords", "Открыть пароли"), systemImage: "arrow.up.forward")
+                Label(L10n.tr("查看密码", "View passwords", "Открыть пароли"), managerSymbol: "arrow.up.forward")
             }
             .buttonStyle(ToolActionStyle(.primary, compact: true))
             .fixedSize()
@@ -201,7 +201,7 @@ struct WiFiNetworksView: View {
             }
         )) {
             HStack(spacing: 12) {
-                Image(systemName: "wifi")
+                ManagerSymbol("wifi")
                     .foregroundStyle(checked ? Color.red : Color.accentColor)
                     .frame(width: 32, height: 32)
                     .background((checked ? Color.red : Color.accentColor).opacity(0.12), in: Circle())

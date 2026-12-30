@@ -187,7 +187,26 @@ final class ShortcutCenter {
     static let shared = ShortcutCenter()
     private static let preferenceKey = "desktop.shortcuts.v2"
     private var preferences: [String: ShortcutPreference] = [:]
-    private(set) var problems: [DesktopShortcut: String] = [:]
+    // Shortcut registrations outlive language changes. Keep causes, not rendered text.
+    private enum ShortcutIssue: Equatable {
+        case unavailable, globalOnly, reserved, conflict(DesktopShortcut)
+
+        var message: String {
+            switch self {
+            case .unavailable:
+                L10n.tr("快捷键已被占用，请尝试其他组合。", "Shortcut unavailable. Try another combination.")
+            case .globalOnly:
+                L10n.tr("此键位只支持全局快捷键。", "This key requires a global shortcut.")
+            case .conflict(let other):
+                L10n.format("与「\(other.title)」冲突，已保留原设置。", "Already used by \(other.title). Previous binding kept.")
+            case .reserved:
+                L10n.tr("此组合用于系统或常用编辑操作，请换一组按键。", "This shortcut is reserved by macOS or a standard editing command.")
+            }
+        }
+    }
+
+    private var issues: [DesktopShortcut: ShortcutIssue] = [:]
+    func problem(for action: DesktopShortcut) -> String? { issues[action]?.message }
     private(set) var registered: Set<DesktopShortcut> = []
     @ObservationIgnored private var keys: [DesktopShortcut: EventHotKeyRef] = [:]
     @ObservationIgnored private var handler: EventHandlerRef?
@@ -197,7 +216,6 @@ final class ShortcutCenter {
     @ObservationIgnored private var inspectingMenuEvent = false
     private var recording: DesktopShortcut?
     private var stopNeeded = false
-    private let unavailable = L10n.tr("快捷键已被占用，请尝试其他组合。", "Shortcut unavailable. Try another combination.")
 
     private init() {
         if let data = UserDefaults.standard.data(forKey: Self.preferenceKey),
@@ -303,7 +321,7 @@ final class ShortcutCenter {
         for action in Self.menuActions where registered.contains(action) && keys[action] == nil {
             guard let binding = active(action), install(action, binding: binding) else {
                 registered.remove(action)
-                problems[action] = unavailable
+                issues[action] = .unavailable
                 continue
             }
         }
@@ -326,7 +344,7 @@ final class ShortcutCenter {
         if active {
             if recording == nil { for key in registered { unregister(key) } }
             recording = action
-            problems[action] = nil
+            issues[action] = nil
         } else if recording == action {
             recording = nil
             resume()
@@ -341,19 +359,19 @@ final class ShortcutCenter {
     }
 
     func update(_ action: DesktopShortcut, _ value: ShortcutPreference) {
-        problems[action] = nil
+        issues[action] = nil
         if value.enabled {
             guard let binding = value.binding, binding.isValid, !(action.localOnly && value.global) else { return }
             if !value.global && binding.keyboardShortcut == nil {
-                problems[action] = L10n.tr("此键位只支持全局快捷键。", "This key requires a global shortcut.")
+                issues[action] = .globalOnly
                 return
             }
             if let other = DesktopShortcut.all.first(where: { $0 != action && preference($0).enabled && preference($0).binding == binding }) {
-                problems[action] = L10n.tr("与「\(other.title)」冲突，已保留原设置。", "Already used by \(other.title). Previous binding kept.")
+                issues[action] = .conflict(other)
                 return
             }
             guard !Self.reserved(binding) else {
-                problems[action] = L10n.tr("此组合用于系统或常用编辑操作，请换一组按键。", "This shortcut is reserved by macOS or a standard editing command.")
+                issues[action] = .reserved
                 return
             }
         }
@@ -361,7 +379,7 @@ final class ShortcutCenter {
         // must not disable the working combination or change its saved state.
         if value.global, value.enabled, let binding = value.binding, recording == nil {
             if !(registered.contains(action) && preference(action).binding == binding) {
-                guard install(action, binding: binding) else { problems[action] = unavailable; return }
+                guard install(action, binding: binding) else { issues[action] = .unavailable; return }
             }
         } else {
             unregister(action)
@@ -394,18 +412,18 @@ final class ShortcutCenter {
         let value = preference(.stopRecord)
         guard recording == nil, value.enabled, value.global, let binding = value.binding else { return }
         guard binding.isValid, !Self.reserved(binding), install(.stopRecord, binding: binding) else {
-            problems[.stopRecord] = unavailable
+            issues[.stopRecord] = .unavailable
             return
         }
-        problems[.stopRecord] = nil
+        issues[.stopRecord] = nil
     }
 
     private func resume() {
         for action in DesktopShortcut.all where action != .stopRecord {
             let value = preference(action)
             guard value.global, value.enabled, let binding = value.binding, binding.isValid else { continue }
-            if !install(action, binding: binding) { problems[action] = unavailable }
-            else if problems[action] == unavailable { problems[action] = nil }
+            if !install(action, binding: binding) { issues[action] = .unavailable }
+            else if issues[action] == .unavailable { issues[action] = nil }
         }
         if stopNeeded { enableRecordingStop(true) }
     }

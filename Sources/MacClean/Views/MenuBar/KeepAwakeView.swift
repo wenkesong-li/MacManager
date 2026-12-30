@@ -42,7 +42,7 @@ struct KeepAwakeView: View {
             ToolHeader(item: .awake, subtitle: "")
             let source = awake.connected ? L10n.tr("已接入电源", "On AC") : L10n.tr("使用电池", "On battery")
             HStack(spacing: 5) {
-                Image(systemName: awake.connected ? "powerplug.fill" : "battery.50percent")
+                ManagerSymbol(awake.connected ? "powerplug.fill" : "battery.50percent")
                     .accessibilityLabel(source)
                 if !compact { Text(source).accessibilityHidden(true) }
                 if let percent = awake.battery { Text("\(percent)%").monospacedDigit() }
@@ -53,7 +53,7 @@ struct KeepAwakeView: View {
             .accessibilityElement(children: .combine).help(source)
             ShortcutSettingsLink()
             Button { awake.showPopover() } label: {
-                Label(L10n.tr("快捷面板", "Quick panel"), systemImage: "menubar.rectangle")
+                Label(L10n.tr("快捷面板", "Quick panel"), managerSymbol: "menubar.rectangle")
             }.buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
         }
     }
@@ -77,7 +77,7 @@ struct KeepAwakeView: View {
                         }
                         Button { awake.toggle() } label: {
                             Label(awake.active ? L10n.tr("停止", "Stop") : L10n.tr("开始唤醒", "Keep awake"),
-                                  systemImage: awake.active ? "stop.fill" : "power")
+                                  managerSymbol: awake.active ? "stop.fill" : "power")
                         }
                         .buttonStyle(ToolActionStyle(awake.active ? .destructive : .primary))
                         .fixedSize().accessibilityLabel(awake.toggleLabel)
@@ -86,7 +86,7 @@ struct KeepAwakeView: View {
                 }.frame(maxWidth: .infinity)
             }
             if !awake.reason.isEmpty {
-                Label(awake.reason, systemImage: "info.circle")
+                Label(awake.reason, managerSymbol: "info.circle")
                     .font(.callout).foregroundStyle(Color.managerMuted).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -101,7 +101,7 @@ struct KeepAwakeView: View {
                 .init(.power, L10n.tr("屏幕与电源", "Display & power"), "display"),
                 .init(.automation, L10n.tr("自动激活", "Automation"), "bolt"),
                 .init(.menu, L10n.tr("菜单栏与通知", "Menu bar & alerts"), "menubar.rectangle")
-            ])
+            ], allowsTwoRows: true)
             Divider()
             Group {
                 switch rules {
@@ -124,10 +124,10 @@ struct KeepAwakeView: View {
                          value: Binding(get: { !awake.display }, set: { awake.display = !$0 }))
             AwakeSetting(icon: "powerplug", title: L10n.tr("仅连接电源时保持唤醒", "Only keep awake on AC power"), value: $awake.plugOnly)
             HStack(spacing: 9) {
-                Image(systemName: "battery.25percent").frame(width: 26).foregroundStyle(Color.managerMuted)
+                ManagerSymbol("battery.25percent").frame(width: 26).foregroundStyle(Color.managerMuted)
                 Text(L10n.tr("低电量时停止", "Stop on low battery"))
                 if let percent = awake.battery {
-                    Text(L10n.tr("当前 \(percent)%", "Now \(percent)%"))
+                    Text(L10n.format("当前 \(percent)%", "Now \(percent)%"))
                         .font(.caption).foregroundStyle(Color.managerMuted).monospacedDigit()
                 }
                 Spacer(minLength: 0)

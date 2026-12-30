@@ -31,6 +31,9 @@ Package.resolved
 .AppleDouble
 .LSOverride
 Icon?
+# Preserve bundled SVGs on case-insensitive macOS volumes.
+!/Resources/Lucide/icons/
+!/Resources/Lucide/icons/*.svg
 
 # IDE
 .idea/

@@ -56,7 +56,7 @@ struct OnboardingView: View {
 
     private func feature(_ symbol: String, _ title: String, _ explanation: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: symbol).font(.title2).foregroundStyle(Color.managerAccent)
+            ManagerSymbol(symbol).font(.title2).foregroundStyle(Color.managerAccent)
                 .frame(width: 28, height: 23).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)

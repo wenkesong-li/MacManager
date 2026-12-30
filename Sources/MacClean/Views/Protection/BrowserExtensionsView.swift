@@ -34,7 +34,7 @@ struct BrowserExtensionsView: View {
                 Button {
                     Task { await reload() }
                 } label: {
-                    Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
+                    Label(L10n.tr("刷新", "Refresh", "Обновить"), managerSymbol: "arrow.clockwise")
                 }
                 .buttonStyle(ToolActionStyle(.secondary))
                 .disabled(isLoading || isWorking)
@@ -43,7 +43,7 @@ struct BrowserExtensionsView: View {
             .padding(.vertical, 16)
 
             if !isLoading && !scan.safariListed {
-                Label(BrowserExtensionsStrings.safariUnavailable, systemImage: "exclamationmark.triangle")
+                Label(BrowserExtensionsStrings.safariUnavailable, managerSymbol: "exclamationmark.triangle")
                     .font(.system(size: 12))
                     .foregroundStyle(.orange)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -126,7 +126,7 @@ struct BrowserExtensionsView: View {
 
     private func row(_ ext: BrowserExtensionRecord) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: ext.isSuspicious ? "exclamationmark.shield.fill" : "puzzlepiece.extension.fill")
+            ManagerSymbol(ext.isSuspicious ? "exclamationmark.shield.fill" : "puzzlepiece.extension.fill")
                 .font(.title3)
                 .foregroundStyle(ext.isSuspicious ? Color.orange : Color.managerAccent)
                 .frame(width: 34, height: 34)
@@ -163,7 +163,7 @@ struct BrowserExtensionsView: View {
             if let host = ext.safariExtension?.hostAppPath {
                 let hint = L10n.tr("显示宿主应用", "Show Host App", "Показать приложение")
                 Button { NSWorkspace.shared.activateFileViewerSelecting([host]) } label: {
-                    Image(systemName: "folder")
+                    ManagerSymbol("folder")
                 }
                 .buttonStyle(ToolIconStyle())
                 .help(hint + " · " + host.lastPathComponent)
@@ -192,7 +192,7 @@ struct BrowserExtensionsView: View {
     }
 
     private func detail(for ext: BrowserExtensionRecord) -> String {
-        let date = ext.updatedAt?.formatted(date: .abbreviated, time: .omitted)
+        let date = ext.updatedAt?.displayString(date: .abbreviated, time: .omitted)
             ?? BrowserExtensionsStrings.unknownDate
         var parts = [ext.browser.label]
         if !ext.profile.isEmpty { parts.append(ext.profile) }

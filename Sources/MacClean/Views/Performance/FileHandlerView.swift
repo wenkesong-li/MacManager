@@ -15,14 +15,14 @@ struct FileHandlerView: View {
                     viewModel.loadBackups()
                     viewModel.showRestoreSheet = true
                 }) {
-                    Image(systemName: "clock.arrow.circlepath")
+                    ManagerSymbol("clock.arrow.circlepath")
                         .font(.system(size: 12))
                 }
                 .buttonStyle(ToolIconStyle())
                 .accessibilityLabel(L10n.tr("版本历史", "Version history", "История версий"))
                 .help(L10n.tr("版本历史", "Version history", "История версий"))
                 Button(action: { viewModel.loadHandlers() }) {
-                    Image(systemName: "arrow.clockwise")
+                    ManagerSymbol("arrow.clockwise")
                         .font(.system(size: 12))
                 }
                 .buttonStyle(ToolIconStyle())
@@ -44,7 +44,7 @@ struct FileHandlerView: View {
             } else if viewModel.handlers.isEmpty {
                 Spacer()
                 VStack(spacing: 12) {
-                    Image(systemName: "doc.badge.gearshape")
+                    ManagerSymbol("doc.badge.gearshape")
                         .font(.system(size: 40, weight: .light))
                         .foregroundStyle(.secondary)
                     Text(L10n.tr("没有自定义的文件打开方式", "No custom file associations", "Нет пользовательских связей типов файлов"))
@@ -55,7 +55,7 @@ struct FileHandlerView: View {
             } else if viewModel.filteredHandlers.isEmpty {
                 Spacer()
                 VStack(spacing: 12) {
-                    Image(systemName: "magnifyingglass")
+                    ManagerSymbol("magnifyingglass")
                         .font(.system(size: 40, weight: .light))
                         .foregroundStyle(.secondary)
                     Text(L10n.tr("没有找到匹配的结果", "No matching results", "Совпадений не найдено"))
@@ -83,7 +83,7 @@ struct FileHandlerView: View {
             restoreSheet
         }
         .alert(L10n.tr("错误", "Error", "Ошибка"), isPresented: $viewModel.showError) {
-            Button("OK") { viewModel.showError = false }
+            Button(L10n.tr("好", "OK", "ОК")) { viewModel.showError = false }
         } message: {
             Text(viewModel.errorMessage ?? L10n.tr("发生未知错误", "An unknown error occurred", "Произошла неизвестная ошибка"))
         }
@@ -95,7 +95,7 @@ struct FileHandlerView: View {
     private var restoreSheet: some View {
         VStack(spacing: 0) {
             HStack {
-                Label(L10n.tr("还原版本", "Restore Version", "Восстановить версию"), systemImage: "clock.arrow.circlepath")
+                Label(L10n.tr("还原版本", "Restore Version", "Восстановить версию"), managerSymbol: "clock.arrow.circlepath")
                     .font(.title3.weight(.semibold))
                 Spacer()
                 if viewModel.isRestoring {
@@ -103,7 +103,7 @@ struct FileHandlerView: View {
                     Text(L10n.tr("正在还原…", "Restoring…", "Восстановление…")).font(.callout)
                 }
                 Button(action: { viewModel.showRestoreSheet = false }) {
-                    Image(systemName: "xmark.circle.fill")
+                    ManagerSymbol("xmark.circle.fill")
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(ToolIconStyle())
@@ -118,7 +118,7 @@ struct FileHandlerView: View {
             if viewModel.backups.isEmpty {
                 VStack(spacing: 12) {
                     Spacer()
-                    Image(systemName: "clock.badge.questionmark")
+                    ManagerSymbol("clock.badge.questionmark")
                         .font(.system(size: 40, weight: .light))
                         .foregroundStyle(.secondary)
                     Text(L10n.tr("没有可用的备份", "No backups available", "Нет доступных резервных копий"))
@@ -155,7 +155,7 @@ private struct BackupRowView: View {
 
     var body: some View {
         HStack {
-            Image(systemName: "doc.badge.clock")
+            ManagerSymbol("doc.badge.clock")
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(formattedDate)
@@ -187,6 +187,7 @@ private struct BackupRowView: View {
         isoFmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let date = isoFmt.date(from: isoStr) {
             let display = DateFormatter()
+            display.locale = Locale(identifier: AppLanguage.current.localeIdentifier)
             display.dateStyle = .medium
             display.timeStyle = .medium
             return display.string(from: date)
@@ -210,7 +211,7 @@ private struct HandlerRowView: View {
                     .resizable()
                     .frame(width: 34, height: 34)
             } else {
-                Image(systemName: "app.dashed")
+                ManagerSymbol("app.dashed")
                     .font(.system(size: 20))
                     .foregroundStyle(.tertiary)
                     .frame(width: 34, height: 34)
@@ -255,12 +256,12 @@ private struct HandlerRowView: View {
 
             // Delete button
             Button(action: onDelete) {
-                Image(systemName: "trash")
+                ManagerSymbol("trash")
                     .font(.system(size: 11))
                     .foregroundStyle(.red)
             }
             .buttonStyle(ToolIconStyle(destructive: true))
-            .accessibilityLabel(L10n.tr("删除关联 \(handler.fileTypeDescription)", "Remove association for \(handler.fileTypeDescription)"))
+            .accessibilityLabel(L10n.format("删除关联 \(handler.fileTypeDescription)", "Remove association for \(handler.fileTypeDescription)"))
             .help(L10n.tr("删除此关联（自动备份当前版本）", "Remove (auto-backup created)", "Удалить связь (резервная копия создастся автоматически)"))
         }
         .padding(.vertical, 6)

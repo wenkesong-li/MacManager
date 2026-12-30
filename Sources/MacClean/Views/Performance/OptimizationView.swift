@@ -28,7 +28,7 @@ struct OptimizationView: View {
                     Button {
                         refresh()
                     } label: {
-                        Label(L10n.tr("刷新", "Refresh", "Обновить"), systemImage: "arrow.clockwise")
+                        Label(L10n.tr("刷新", "Refresh", "Обновить"), managerSymbol: "arrow.clockwise")
                     }
                     .buttonStyle(ToolActionStyle(.secondary))
                     .help(L10n.tr("重新扫描启动项", "Rescan startup items", "Повторно проверить объекты автозапуска"))
@@ -74,7 +74,7 @@ struct OptimizationView: View {
             .padding(.bottom, 24)
         }
         .alert(alertMessage, isPresented: $showAlert) {
-            Button("OK") { showAlert = false }
+            Button(L10n.tr("好", "OK", "ОК")) { showAlert = false }
         }
         .task { refresh() }
         .onChange(of: state.requestedResourceSort, initial: true) { _, requested in
@@ -93,7 +93,7 @@ struct OptimizationView: View {
             .init(2, L10n.tr("启动代理", "Launch Agents", "Агенты запуска"), "play.rectangle"),
             .init(3, L10n.tr("启动守护进程", "Launch Daemons", "Демоны запуска"), "server.rack"),
             .init(4, L10n.tr("文件打开方式", "File Associations", "Связи файлов"), "doc.badge.gearshape")
-        ])
+        ], allowsTwoRows: true)
     }
 
     // MARK: - Item List
@@ -103,7 +103,7 @@ struct OptimizationView: View {
         if items.isEmpty {
             VStack(spacing: 8) {
                 Spacer()
-                Image(systemName: "tray")
+                ManagerSymbol("tray")
                     .font(.system(size: 32))
                     .foregroundStyle(.tertiary)
                 Text(L10n.tr("没有找到项目", "No items found", "Объекты не найдены"))
@@ -127,7 +127,7 @@ struct OptimizationView: View {
                 Divider()
                 if filtered.isEmpty {
                     VStack(spacing: 12) {
-                        Label(L10n.tr("没有匹配的启动项", "No matching startup items", "Нет совпадений"), systemImage: "magnifyingglass")
+                        Label(L10n.tr("没有匹配的启动项", "No matching startup items", "Нет совпадений"), managerSymbol: "magnifyingglass")
                             .foregroundStyle(Color.managerMuted)
                         Button(L10n.tr("清空搜索", "Clear search", "Очистить поиск")) { search = "" }
                             .buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -187,7 +187,7 @@ private struct ItemRow: View {
                     .resizable()
                     .frame(width: 34, height: 34)
             } else {
-                Image(systemName: "app.dashed")
+                ManagerSymbol("app.dashed")
                     .font(.system(size: 20))
                     .foregroundStyle(.tertiary)
                     .frame(width: 34, height: 34)
@@ -212,7 +212,7 @@ private struct ItemRow: View {
 
             // Toggle (or lock for read-only system items)
             if item.sourceType != .loginItem && item.isSystem {
-                Image(systemName: "lock.fill")
+                ManagerSymbol("lock.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(Color.managerMuted)
                     .help(L10n.tr("系统只读项目", "Read-only system item", "Системный объект только для чтения"))
@@ -228,7 +228,7 @@ private struct ItemRow: View {
             // Folder button (right of toggle)
             if item.hasConfigFile {
                 Button(action: onOpenConfig) {
-                    Image(systemName: "folder")
+                    ManagerSymbol("folder")
                         .font(.system(size: 11))
                 }
                 .buttonStyle(ToolIconStyle())

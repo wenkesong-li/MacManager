@@ -92,7 +92,7 @@ struct SkillCheck: Identifiable, Sendable {
                 info = L10n.tr("仅换行符不同", "Line endings only")
             } else {
                 let removed = changes.filter { !$0.new }.count
-                info = L10n.tr("\(changes.count) 项差异，含 \(removed) 项移除", "\(changes.count) changes, \(removed) removals")
+                info = L10n.format("\(changes.count) 项差异，含 \(removed) 项移除", "\(changes.count) changes, \(removed) removals")
             }
             let version = skill.manifest.version
             let incoming = change.manifest.version

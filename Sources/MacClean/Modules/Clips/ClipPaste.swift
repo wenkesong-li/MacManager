@@ -28,7 +28,7 @@ struct ClipPaste {
         guard let name = target?.localizedName else {
             return L10n.tr("当前无外部应用，将仅复制", "No external app. Copy only.")
         }
-        return L10n.tr("粘贴到 \(name)", "Paste into \(name)")
+        return L10n.format("粘贴到 \(name)", "Paste into \(name)")
     }
 
     // A fixed ANSI-V key can invoke a different command on Dvorak and
@@ -60,7 +60,7 @@ struct ClipPaste {
         if pasteKey == nil { return L10n.tr("未找到粘贴键", "Paste key unavailable") }
         if !CGPreflightPostEventAccess() {
             let pane = MenuShelf.permissionName
-            return L10n.tr("请在“\(pane)”中授权 Mac Manager", "Allow Mac Manager in \(pane)")
+            return L10n.format("请在“\(pane)”中授权 Mac Manager", "Allow Mac Manager in \(pane)")
         }
         return nil
     }

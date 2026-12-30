@@ -90,7 +90,7 @@ struct CaptureTranslationPane<Original: View>: View {
         if let problem {
             ScrollView {
                 VStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.circle").font(.title2).foregroundStyle(.orange)
+                    ManagerSymbol("exclamationmark.circle").font(.title2).foregroundStyle(.orange)
                     Text(problem).multilineTextAlignment(.center).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(L10n.tr("重试", "Retry")) { attempt += 1 }

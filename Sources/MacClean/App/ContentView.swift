@@ -41,7 +41,7 @@ struct ContentView: View {
                         HStack {
                             Text(L10n.tr("全部工具", "All tools")).font(.headline)
                             Spacer()
-                            Button { state.toolDrawerPresented = false } label: { Image(systemName: "xmark") }
+                            Button { state.toolDrawerPresented = false } label: { ManagerSymbol("xmark") }
                                 .buttonStyle(ToolIconStyle(compact: true))
                                 .keyboardShortcut(.cancelAction)
                                 .accessibilityLabel(L10n.tr("关闭", "Close"))
@@ -118,7 +118,7 @@ struct ContentView: View {
             }
             if entry != .smartScan && entry != .settings {
                 Button { ManagerStatus.shared.openTool(entry) } label: {
-                    Image(systemName: "arrow.up.right.square")
+                    ManagerSymbol("arrow.up.right.square")
                 }
                 .buttonStyle(ToolIconStyle(compact: true))
                 .accessibilityLabel(L10n.tr("在独立窗口打开", "Open in separate window"))
@@ -142,7 +142,7 @@ struct ContentView: View {
     private func finderButton(compact: Bool) -> some View {
         Button { state.findingTool = true } label: {
             HStack(spacing: 9) {
-                Image(systemName: "magnifyingglass").fontWeight(.medium)
+                ManagerSymbol("magnifyingglass").fontWeight(.medium)
                 if !compact {
                     Text(L10n.tr("搜索工具与功能", "Find tools and actions")).lineLimit(1)
                     Spacer(minLength: 4)
@@ -170,7 +170,7 @@ struct ContentView: View {
         let name = back ? L10n.tr("后退", "Back") : L10n.tr("前进", "Forward")
         let destination = back ? state.workspace.previous : state.workspace.next
         return Button { state.workspace.step(step) } label: {
-            Label(name, systemImage: back ? "chevron.backward" : "chevron.forward")
+            Label(name, managerSymbol: back ? "chevron.backward" : "chevron.forward")
         }
         .help(destination?.title ?? name)
         .disabled(destination == nil)
@@ -267,7 +267,7 @@ private struct UpgradePresentation: ViewModifier {
 
     private func message(_ update: UpdateCoordinator.PendingUpdate) -> String {
         let version = update.version
-        let title = L10n.tr("Mac Manager \(version) 已发布。", "Mac Manager \(version) is available.",
+        let title = L10n.format("Mac Manager \(version) 已发布。", "Mac Manager \(version) is available.",
                             "Доступна версия Mac Manager \(version).")
         guard case let .brewCommand(command) = update.action else { return title }
         return [title, L10n.tr("使用 Homebrew 升级", "Upgrade with Homebrew", "Обновить через Homebrew"), command]

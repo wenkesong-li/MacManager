@@ -29,9 +29,9 @@ final class ManagedUpgradeCenter {
                 defer { activity.end(ticket) }
                 switch try await item.run() {
                 case .updated(let version):
-                    feedback = L10n.tr("\(item.token) 已更新至 \(version)", "Updated \(item.token) to \(version)")
+                    feedback = L10n.format("\(item.token) 已更新至 \(version)", "Updated \(item.token) to \(version)")
                 case .unchanged(let version):
-                    feedback = L10n.tr("\(item.token) 版本未变，仍为 \(version)。", "\(item.token) is unchanged at \(version).")
+                    feedback = L10n.format("\(item.token) 版本未变，仍为 \(version)。", "\(item.token) is unchanged at \(version).")
                 }
                 failed = false
             } catch {
@@ -49,16 +49,16 @@ struct ManagedUpgradeStatus: View {
         if let token = center.current {
             HStack(spacing: 10) {
                 ProgressView().controlSize(.small)
-                Text(L10n.tr("正在通过 Homebrew 升级 \(token)，请勿退出应用。", "Upgrading \(token) with Homebrew. Keep the app open."))
+                Text(L10n.format("正在通过 Homebrew 升级 \(token)，请勿退出应用。", "Upgrading \(token) with Homebrew. Keep the app open."))
                 Spacer()
             }.padding(10).toolSurface()
         } else if let message = center.feedback {
             HStack(spacing: 9) {
-                Image(systemName: center.failed ? "exclamationmark.circle" : "checkmark.circle.fill")
+                ManagerSymbol(center.failed ? "exclamationmark.circle" : "checkmark.circle.fill")
                     .foregroundStyle(center.failed ? Color.orange : Color.green)
                 Text(message).lineLimit(3).help(message).textSelection(.enabled)
                 Spacer()
-                Button { center.feedback = nil } label: { Image(systemName: "xmark.circle.fill") }
+                Button { center.feedback = nil } label: { ManagerSymbol("xmark.circle.fill") }
                     .buttonStyle(ToolIconStyle(compact: true))
                     .help(L10n.tr("关闭提示", "Dismiss")).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
             }.font(.callout).padding(10).toolSurface()
@@ -79,7 +79,7 @@ struct ManagedUpgradeButton: View {
             .buttonStyle(ToolActionStyle(.primary, compact: true))
             .fixedSize().disabled(center.busy)
             .help(item.command)
-            .alert(L10n.tr("通过 Homebrew 升级 \(name)？", "Upgrade \(name) with Homebrew?"), isPresented: $confirming) {
+            .alert(L10n.format("通过 Homebrew 升级 \(name)？", "Upgrade \(name) with Homebrew?"), isPresented: $confirming) {
                 Button(L10n.tr("取消", "Cancel"), role: .cancel) {}
                 Button(L10n.tr("确认升级", "Upgrade")) { center.start(item) }
             } message: {

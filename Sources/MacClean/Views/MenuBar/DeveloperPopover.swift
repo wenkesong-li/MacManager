@@ -6,6 +6,9 @@ struct DeveloperPopover: View {
     @ObservedObject private var language = InterfaceLanguage.shared
     static let width: CGFloat = 356
     let maxHeight: CGFloat
+    @State private var headerHeight: CGFloat = 68
+    @State private var footerHeight: CGFloat = 48
+    @State private var servicesHeight: CGFloat = 88
     private let control = DeveloperControl.shared
     private let menu = DeveloperStatusItem.shared
     private let launchers = DeveloperLaunchers.shared
@@ -28,18 +31,20 @@ struct DeveloperPopover: View {
 
     @ViewBuilder private var panelContent: some View {
         let rows = control.runtimes.map { ($0, control.control(for: $0)) }
-        let available = max(80, maxHeight - 128)
+        let available = max(50, maxHeight - headerHeight - footerHeight - 2)
         VStack(spacing: 0) {
             header(running: rows.filter { $0.1.running }.count)
+                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { headerHeight = $0 }
             Divider()
-            ViewThatFits(in: .vertical) {
-                services(rows).fixedSize(horizontal: false, vertical: true)
-                ScrollView { services(rows) }.frame(height: available)
+            ScrollView {
+                services(rows)
+                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { servicesHeight = $0 }
             }
-            .frame(maxHeight: available)
-            .fixedSize(horizontal: false, vertical: true)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(available, servicesHeight))
             Divider()
             footer
+                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { footerHeight = $0 }
         }
         .foregroundStyle(ink)
         .frame(width: Self.width)
@@ -51,13 +56,13 @@ struct DeveloperPopover: View {
 
     private func header(running: Int) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: "terminal.fill").accessibilityHidden(true)
+            ManagerSymbol("terminal.fill").accessibilityHidden(true)
                 .font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
                 .frame(width: 37, height: 37)
                 .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.tr("环境控制", "Services")).font(.system(size: 16, weight: .semibold))
-                    .lineLimit(1).minimumScaleFactor(0.77)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 4) {
                     Circle().fill(running > 0 ? DeveloperPalette.aqua : Color.secondary).frame(width: 6, height: 6)
                     Text(L10n.tr("运行中", "Running") + " · " + String(running))
@@ -67,14 +72,14 @@ struct DeveloperPopover: View {
             Spacer(minLength: 0)
             Button(action: control.refresh) {
                 if scanning || control.busy { ProgressView().controlSize(.small).frame(width: 29, height: 29) }
-                else { Image(systemName: "arrow.clockwise").frame(width: 29, height: 29).contentShape(Rectangle()) }
+                else { ManagerSymbol("arrow.clockwise").frame(width: 29, height: 29).contentShape(Rectangle()) }
             }
             .accessibilityLabel(L10n.tr("刷新应用和服务", "Refresh apps and services"))
             .help(L10n.tr("刷新应用和服务", "Refresh apps and services"))
             .modifier(ToolFeedback(radius: 8, tint: ink))
             .disabled(locked || launchers.scanning)
             Button { menu.showOptions() } label: {
-                Image(systemName: "power").font(.system(size: 17, weight: .medium))
+                ManagerSymbol("power").font(.system(size: 17, weight: .medium))
                     .frame(width: 29, height: 29).contentShape(Rectangle())
             }
             .modifier(ToolFeedback(radius: 8, tint: ink))
@@ -82,17 +87,18 @@ struct DeveloperPopover: View {
             .help(L10n.tr("服务控制与退出", "Service controls and quit"))
         }
         .font(.system(size: 15, weight: .medium)).buttonStyle(.plain)
-        .padding(.leading, 19).padding(.trailing, 13).frame(height: 68)
+        .padding(.leading, 19).padding(.trailing, 13).padding(.vertical, 8).frame(minHeight: 68)
     }
 
     private func services(_ rows: [(DeveloperRuntime, DeveloperControl.State)]) -> some View {
         VStack(spacing: 5) {
             if let message = launchers.message ?? control.message, !message.isEmpty {
                 HStack {
-                    Text(message).lineLimit(2).help(message).font(.callout).foregroundStyle(.secondary)
+                    Text(message).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     Spacer(minLength: 0)
                     Button { control.message = nil; launchers.message = nil } label: {
-                        Image(systemName: "xmark.circle.fill")
+                        ManagerSymbol("xmark.circle.fill")
                     }
                     .buttonStyle(ToolIconStyle(compact: true)).accessibilityLabel(L10n.tr("关闭提示", "Dismiss"))
                     .help(L10n.tr("关闭提示", "Dismiss"))
@@ -100,7 +106,7 @@ struct DeveloperPopover: View {
             }
             if rows.isEmpty {
                 Text(scanning ? L10n.tr("正在扫描服务…", "Scanning services…") : L10n.tr("未发现开发服务", "No services found"))
-                    .foregroundStyle(.secondary).frame(height: 72)
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).frame(minHeight: 72)
             }
             ForEach(rows, id: \.0.id) { item, state in
                 service(item, state: state)
@@ -137,18 +143,20 @@ struct DeveloperPopover: View {
                         .frame(width: 34, height: 34)
                         .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: item.name).font(.system(size: 14, weight: .semibold)).layoutPriority(1)
+                        Text(verbatim: item.name).font(.system(size: 14, weight: .semibold))
                         Text([item.version.map { $0.hasPrefix("RELEASE.") ? String($0.dropFirst(8).prefix(10)) : $0 }, state.status]
                             .compactMap { $0 }.joined(separator: "  ·  "))
-                            .font(.caption.monospacedDigit()).minimumScaleFactor(0.8)
+                            .font(.caption.monospacedDigit()).allowsTightening(true)
                             .foregroundStyle(state.running ? DeveloperPalette.aqua : Color.managerMuted)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    Image(systemName: state.reason != nil ? "info.circle" : "ellipsis")
+                    ManagerSymbol(state.reason != nil ? "info.circle" : "ellipsis")
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                         .frame(width: 22)
                 }
-                .lineLimit(1).frame(height: 52).contentShape(Rectangle())
+                .padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .modifier(ToolFeedback(radius: 9, tint: .managerAccent))
@@ -171,18 +179,18 @@ struct DeveloperPopover: View {
     private var footer: some View {
         HStack {
             Button { menu.perform(.show) } label: {
-                Label(L10n.tr("环境与部署", "Environments"), systemImage: "macwindow")
-                    .padding(.horizontal, 7).frame(height: 32).contentShape(Rectangle())
+                Label(L10n.tr("环境与部署", "Environments"), managerSymbol: "macwindow")
+                    .padding(.horizontal, 7).frame(minHeight: 32).contentShape(Rectangle())
             }.modifier(ToolFeedback(radius: 8, tint: ink))
             Spacer()
             Button(action: menu.showLaunchers) {
-                Label(L10n.tr("启动应用", "Launch app"), systemImage: "square.grid.2x2")
-                    .padding(.horizontal, 7).frame(height: 32).contentShape(Rectangle())
+                Label(L10n.tr("启动应用", "Launch app"), managerSymbol: "square.grid.2x2")
+                    .padding(.horizontal, 7).frame(minHeight: 32).contentShape(Rectangle())
             }.modifier(ToolFeedback(radius: 8, tint: ink))
         }
         .font(.system(size: 13, weight: .medium)).buttonStyle(.plain)
-        .lineLimit(2).minimumScaleFactor(0.82).multilineTextAlignment(.leading)
-        .padding(.horizontal, 12).frame(height: 48)
+        .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+        .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 48)
     }
 }
 

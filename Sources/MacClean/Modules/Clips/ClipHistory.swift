@@ -22,7 +22,7 @@ struct ClipOrigin: Identifiable {
     }
 
     var description: String {
-        estimated ? L10n.tr("可能来自 \(name)", "Likely from \(name)") : name
+        estimated ? L10n.format("可能来自 \(name)", "Likely from \(name)") : name
     }
 }
 
@@ -101,10 +101,10 @@ struct ClipEntry: Identifiable {
             return String(value.prefix(120)).components(separatedBy: .whitespacesAndNewlines)
                 .filter { !$0.isEmpty }.joined(separator: " ")
         case .image(let data, _, _):
-            return L10n.tr("图片", "Image") + " · " + ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
+            return L10n.tr("图片", "Image") + " · " + FileSizeFormatter.format(Int64(data.count))
         case .files(let paths):
             let name = paths.first?.lastPathComponent ?? ""
-            return paths.count == 1 ? name : L10n.tr("\(name) 等 \(paths.count) 项", "\(name) and \(paths.count - 1) more")
+            return paths.count == 1 ? name : L10n.format("\(name) 等 \(paths.count) 项", "\(name) · \(paths.count) items")
         }
     }
 
@@ -265,7 +265,7 @@ final class ClipHistory {
         // clipboard and the option to copy its original path as text.
         if !plain, case .files(let paths) = entry.payload,
            let missing = paths.first(where: { !FileManager.default.fileExists(atPath: $0.path) }) {
-            copyFailure = L10n.tr("无法访问“\(missing.lastPathComponent)”，可改为复制路径。",
+            copyFailure = L10n.format("无法访问“\(missing.lastPathComponent)”，可改为复制路径。",
                                   "“\(missing.lastPathComponent)” is unavailable. You can still copy its path.")
             return false
         }

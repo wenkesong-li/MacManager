@@ -146,15 +146,15 @@ struct HomebrewUpgrade: Sendable, Identifiable, Equatable {
 
     private struct Failure: LocalizedError {
         let errorDescription: String?
-        init(_ zh: String, _ en: String) { errorDescription = L10n.tr(zh, en) }
+        init(_ text: String) { errorDescription = text }
     }
 
     enum Outcome: Sendable { case updated(String), unchanged(String) }
 
     func run() async throws -> Outcome {
         guard geteuid() != 0, Self.inspect(prefix, token, kind) == self else {
-            throw Failure("Homebrew 安装信息已变化或无法验证，请刷新后重试。",
-                          "The Homebrew installation changed or cannot be verified. Refresh and try again.")
+            throw Failure(L10n.tr("Homebrew 安装信息已变化或无法验证，请刷新后重试。",
+                          "The Homebrew installation changed or cannot be verified. Refresh and try again."))
         }
         if case .cask(let app, let id) = kind {
             let running = await MainActor.run {
@@ -164,8 +164,8 @@ struct HomebrewUpgrade: Sendable, Identifiable, Equatable {
                 }
             }
             guard !running else {
-                throw Failure("请先退出 \(app.deletingPathExtension().lastPathComponent) 再更新。",
-                              "Quit \(app.deletingPathExtension().lastPathComponent) before updating.")
+                throw Failure(L10n.format("请先退出 \(app.deletingPathExtension().lastPathComponent) 再更新。",
+                              "Quit \(app.deletingPathExtension().lastPathComponent) before updating."))
             }
         }
         // env execs brew with a clean environment. No user shell, inherited
@@ -183,12 +183,12 @@ struct HomebrewUpgrade: Sendable, Identifiable, Equatable {
         switch result {
         case .cancelled: throw CancellationError()
         case .timedOut:
-            throw Failure("更新超时，请刷新并核对已安装版本。", "Update timed out. Refresh to verify the installed version.")
+            throw Failure(L10n.tr("更新超时，请刷新并核对已安装版本。", "Update timed out. Refresh to verify the installed version."))
         case .launchFailed:
-            throw Failure("无法启动 Homebrew。", "Could not launch Homebrew.")
+            throw Failure(L10n.tr("无法启动 Homebrew。", "Could not launch Homebrew."))
         case .exited(let status, _, _) where status != 0:
-            throw Failure("Homebrew 更新失败（退出码 \(status)），请在终端检查。",
-                          "Homebrew failed (exit code \(status)). Check in Terminal.")
+            throw Failure(L10n.format("Homebrew 更新失败（退出码 \(status)），请在终端检查。",
+                          "Homebrew failed (exit code \(status)). Check in Terminal."))
         case .exited: break
         }
         if let after = Self.inspect(prefix, token, kind),
@@ -198,8 +198,8 @@ struct HomebrewUpgrade: Sendable, Identifiable, Equatable {
         guard let after = Self.inspect(prefix, token, kind),
               after.packageVersion.compare(packageVersion, options: .numeric) == .orderedDescending,
               after.version.compare(version, options: .numeric) == .orderedDescending else {
-            throw Failure("未能确认已安装更高版本，请刷新并检查 Homebrew。",
-                          "A newer installed version could not be verified. Refresh and check Homebrew.")
+            throw Failure(L10n.tr("未能确认已安装更高版本，请刷新并检查 Homebrew。",
+                          "A newer installed version could not be verified. Refresh and check Homebrew."))
         }
         return .updated(after.version)
     }

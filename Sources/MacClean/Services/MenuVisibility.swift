@@ -256,8 +256,8 @@ final class MenuVisibility {
             updated = .now
             verified = result.confirmed
             if let change {
-                message = verified ? (change.allowed ? L10n.tr("已隐藏「\(change.name)」菜单栏图标", "Hid the \(change.name) menu bar icon") :
-                    L10n.tr("已允许「\(change.name)」在菜单栏显示", "Allowed \(change.name) in the menu bar"))
+                message = verified ? (change.allowed ? L10n.format("已隐藏「\(change.name)」菜单栏图标", "Hid the \(change.name) menu bar icon") :
+                    L10n.format("已允许「\(change.name)」在菜单栏显示", "Allowed \(change.name) in the menu bar"))
                     : L10n.tr("状态已变化或系统未确认操作。已重新读取开关。", "The setting changed or macOS did not confirm the action. Refreshed.")
             }
             if !result.complete {

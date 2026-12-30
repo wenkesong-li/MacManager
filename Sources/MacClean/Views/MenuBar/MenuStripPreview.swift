@@ -74,7 +74,7 @@ struct MenuStripPreview: View {
                 Label(shelf.overflow == nil
                       ? L10n.tr("在预览中拖动图标，或将下方卡片拖到预览中的目标位置。", "Drag in the preview, or drop a tile onto the strip.")
                       : L10n.tr("展开双箭头，将普通图标拖到右侧。直接在屏幕顶部拖动时请按住 ⌘。", "Expand the double arrow and drag an app icon to the right. Hold ⌘ when dragging on the actual menu bar."),
-                      systemImage: "arrow.left.and.right")
+                      managerSymbol: "arrow.left.and.right")
                     .font(.caption).foregroundStyle(Color.managerMuted).fixedSize(horizontal: false, vertical: true)
             }
         }

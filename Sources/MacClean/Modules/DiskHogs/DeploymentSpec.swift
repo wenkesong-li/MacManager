@@ -125,7 +125,7 @@ struct DeploymentSpec: Sendable {
     var issue: String? {
         if method == .brew {
             guard tool.matches(formula: formula) else {
-                return L10n.tr("请选择 \(tool.defaultFormula) 或对应的数字版本。",
+                return L10n.format("请选择 \(tool.defaultFormula) 或对应的数字版本。",
                                "Select \(tool.defaultFormula) or its numbered version.")
             }
             return nil

@@ -98,7 +98,7 @@ struct ToolchainPicker: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: "terminal").font(.system(size: 16, weight: .semibold))
+            ManagerSymbol("terminal").font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white).frame(width: 34, height: 34)
                 .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityHidden(true)
@@ -112,11 +112,11 @@ struct ToolchainPicker: View {
                 warning = nil
                 center.refresh()
             } label: {
-                Label(L10n.tr("重新扫描", "Rescan"), systemImage: "arrow.clockwise")
+                Label(L10n.tr("重新扫描", "Rescan"), managerSymbol: "arrow.clockwise")
             }
             .buttonStyle(ToolActionStyle(.secondary, compact: true))
             .disabled(busy || review != nil)
-            Button { dismiss() } label: { Image(systemName: "xmark") }
+            Button { dismiss() } label: { ManagerSymbol("xmark") }
                 .buttonStyle(ToolIconStyle())
                 .accessibilityLabel(L10n.tr("关闭", "Close"))
                 .help(L10n.tr("关闭", "Close"))
@@ -127,7 +127,7 @@ struct ToolchainPicker: View {
 
     private func feedback(_ text: String, error: Bool) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: error ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+            ManagerSymbol(error ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .foregroundStyle(error ? Color.orange : .managerAccent)
             Text(text).font(.callout).textSelection(.enabled).lineLimit(2).help(text)
             Spacer(minLength: 0)
@@ -172,7 +172,7 @@ struct ToolchainPicker: View {
                 Text(item.title).lineLimit(1).font(.system(size: 13, weight: active ? .semibold : .medium))
                 Spacer(minLength: 0)
                 if center.overrides[item] != nil {
-                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.managerAccent)
+                    ManagerSymbol("pin.fill").font(.caption).foregroundStyle(Color.managerAccent)
                 }
                 Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(Color.managerMuted)
             }
@@ -183,7 +183,7 @@ struct ToolchainPicker: View {
         }
         .buttonStyle(.plain).modifier(ToolFeedback(radius: 8, tint: .managerAccent))
         .accessibilityLabel(item.title)
-        .accessibilityValue(L10n.tr("\(count) 个版本", "\(count) versions"))
+        .accessibilityValue(L10n.format("\(count) 个版本", "\(count) versions"))
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -228,7 +228,7 @@ struct ToolchainPicker: View {
                         if rows.isEmpty {
                             if !matches(tool) { emptySearch }
                             else {
-                                Label(L10n.tr("未检测到可用版本", "No versions detected"), systemImage: "folder.badge.questionmark")
+                                Label(L10n.tr("未检测到可用版本", "No versions detected"), managerSymbol: "folder.badge.questionmark")
                                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 36)
                             }
                         }
@@ -250,7 +250,7 @@ struct ToolchainPicker: View {
 
     private var emptySearch: some View {
         VStack(spacing: 12) {
-            Label(L10n.tr("没有匹配的版本", "No matching versions"), systemImage: "magnifyingglass")
+            Label(L10n.tr("没有匹配的版本", "No matching versions"), managerSymbol: "magnifyingglass")
             Button(L10n.tr("清除搜索", "Clear search")) { search = "" }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
         }.frame(maxWidth: .infinity).padding(.vertical, 24)
@@ -263,7 +263,7 @@ struct ToolchainPicker: View {
         return HStack(spacing: 6) {
             Button { prepare(entry.tool, entry) } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: managed ? "checkmark.circle.fill" : "circle")
+                    ManagerSymbol(managed ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(managed ? Color.managerAccent : .managerMuted)
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 7) {
@@ -286,7 +286,7 @@ struct ToolchainPicker: View {
             .help(path).accessibilityLabel(label).accessibilityValue([entry.source, badge, path].joined(separator: " "))
             .accessibilityAddTraits(managed ? .isSelected : [])
             Button { NSWorkspace.shared.activateFileViewerSelecting([entry.executable]) } label: {
-                Image(systemName: "folder")
+                ManagerSymbol("folder")
             }
             .buttonStyle(ToolIconStyle(compact: true))
             .help(L10n.tr("在访达中显示", "Reveal in Finder"))
@@ -338,7 +338,7 @@ struct ToolchainConfirmation: View {
                     HStack(spacing: 8) {
                         Text(draft.tool.title).fontWeight(.semibold)
                         Text(draft.previous?.version ?? L10n.tr("跟随终端", "Shell default"))
-                        Image(systemName: "arrow.right").foregroundStyle(Color.managerMuted)
+                        ManagerSymbol("arrow.right").foregroundStyle(Color.managerMuted)
                         Text(draft.selection?.version ?? L10n.tr("跟随终端", "Shell default"))
                             .foregroundStyle(Color.managerAccent).fontWeight(.semibold)
                     }
@@ -350,7 +350,7 @@ struct ToolchainConfirmation: View {
                     }
                     Text(ToolchainPicker.note(draft.tool)).font(.callout).foregroundStyle(Color.managerMuted)
                     Divider()
-                    Label(L10n.tr("配置文件", "Configuration file"), systemImage: "doc.text")
+                    Label(L10n.tr("配置文件", "Configuration file"), managerSymbol: "doc.text")
                         .font(.callout.weight(.medium))
                     Text(draft.profile.path).font(.callout).textSelection(.enabled)
                     Text(removing ? L10n.tr("将移除以下配置", "Settings to remove")

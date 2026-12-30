@@ -4,7 +4,7 @@ import SwiftUI
 
 private struct CaptureGrip: View {
     var body: some View {
-        Image(systemName: "line.3.horizontal")
+        ManagerSymbol("line.3.horizontal")
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(.secondary)
             .frame(width: 20, height: 30)
@@ -50,8 +50,8 @@ struct CaptureModeBar: View {
             document.recording = video
         } label: {
             ViewThatFits(in: .horizontal) {
-                Label(title, systemImage: locked ? "lock.fill" : symbol).fixedSize()
-                Image(systemName: locked ? "lock.fill" : symbol)
+                Label(title, managerSymbol: locked ? "lock.fill" : symbol).fixedSize()
+                ManagerSymbol(locked ? "lock.fill" : symbol)
             }
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(active ? Color.white : Color.primary)
@@ -157,7 +157,7 @@ struct SelectionToolbar: View {
             if icon == MarkupTool.drop.icon {
                 DropMarkerIcon()
             } else {
-                Image(systemName: icon).font(.system(size: 16, weight: prominent ? .bold : .medium))
+                ManagerSymbol(icon).font(.system(size: 16, weight: prominent ? .bold : .medium))
             }
         }
         .buttonStyle(SelectionItemStyle(selected: selected, prominent: prominent))
@@ -173,7 +173,7 @@ struct SelectionToolbar: View {
                 if document.tool == .picker {
                     swatch(document.color, selected: false)
                     Button(action: copyHex) {
-                        Label(document.color.hex, systemImage: "doc.on.doc")
+                        Label(document.color.hex, managerSymbol: "doc.on.doc")
                             .font(.system(.callout, design: .monospaced))
                     }
                     .help(L10n.tr("复制 HEX 色值", "Copy HEX"))
@@ -191,7 +191,7 @@ struct SelectionToolbar: View {
                     }
                     Button { document.editingColor.toggle() } label: {
                         Circle().fill(AngularGradient(colors: [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .red], center: .center))
-                            .overlay(Image(systemName: "plus").font(.system(size: 11, weight: .black)).foregroundStyle(.white).shadow(radius: 2))
+                            .overlay(ManagerSymbol("plus").font(.system(size: 11, weight: .black)).foregroundStyle(.white).shadow(radius: 2))
                             .frame(width: 21, height: 21).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel(L10n.tr("自定义颜色", "Custom color"))
                         .accessibilityAddTraits(document.editingColor ? .isSelected : [])
@@ -214,7 +214,7 @@ struct SelectionToolbar: View {
             .overlay(Circle().strokeBorder(.primary.opacity(0.16)))
             .overlay {
                 if selected {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
+                    ManagerSymbol("checkmark").font(.system(size: 11, weight: .bold))
                         .foregroundStyle(shade.darkInk ? Color.black : .white)
                 }
             }
