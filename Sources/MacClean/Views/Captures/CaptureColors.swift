@@ -66,6 +66,7 @@ final class CaptureColors: NSObject, NSWindowDelegate {
 
 private struct ColorDesk: View {
     let colors: CaptureColors
+    @ObservedObject private var language = InterfaceLanguage.shared
     @State private var copied = ""
 
     var body: some View {
@@ -87,7 +88,7 @@ private struct ColorDesk: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 9))
-            HStack {
+            HStack(spacing: 5) {
                 Text(L10n.tr("最近颜色", "Recent")).font(.callout).foregroundStyle(.secondary)
                 ForEach(colors.history) { shade in
                     chip(shade).frame(width: 23, height: 23).clipShape(Circle())
@@ -96,21 +97,31 @@ private struct ColorDesk: View {
             }
             Divider()
             HStack {
-                Button { colors.pick() } label: {
-                    Label(L10n.tr("继续取色", "Pick again"), managerSymbol: "eyedropper")
-                }.disabled(colors.sampling)
-                Spacer()
-                Button { copy(colors.palette.map(\.hex).joined(separator: ", ")) } label: {
-                    Label(L10n.tr("复制色板", "Copy palette"), managerSymbol: "square.on.square")
+                paletteButton(L10n.tr("继续取色", "Pick again"), symbol: "eyedropper", action: colors.pick)
+                    .disabled(colors.sampling)
+                Spacer(minLength: 0)
+                paletteButton(L10n.tr("复制色板", "Copy palette"), symbol: "square.on.square") {
+                    copy(colors.palette.map(\.hex).joined(separator: ", "))
                 }
                 Button(copied == c.hex ? L10n.tr("已复制", "Copied") : L10n.tr("复制 HEX", "Copy HEX")) { copy(c.hex) }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(ToolActionStyle(.primary, compact: true)).fixedSize()
             }
         }
         .padding(18)
         .frame(width: 410, height: 315)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(GradientBackgroundView(theme: .files).ignoresSafeArea())
+        .environment(\.locale, Locale(identifier: language.resolved.localeIdentifier))
+        .environment(\.layoutDirection, language.resolved.isRightToLeft ? .rightToLeft : .leftToRight)
+    }
+
+    private func paletteButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Button(action: action) { Label(title, managerSymbol: symbol) }
+                .buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
+            Button(action: action) { ManagerSymbol(symbol) }.buttonStyle(ToolIconStyle())
+        }
+        .accessibilityLabel(title).help(title)
     }
 
     private func chip(_ shade: CaptureSwatch) -> some View {
@@ -124,6 +135,7 @@ private struct ColorDesk: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(shade.hex).accessibilityLabel(shade.hex)
+        .accessibilityAddTraits(colors.selected == shade ? .isSelected : [])
     }
 
     private func copyRow(_ name: String, _ value: String) -> some View {
@@ -138,6 +150,10 @@ private struct ColorDesk: View {
                 .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 7, tint: .managerAccent))
+        .help(L10n.tr("复制", "Copy") + " " + name)
+        .accessibilityLabel(L10n.tr("复制", "Copy") + " " + name)
+        .accessibilityValue(value)
     }
 
     private func copy(_ value: String) {

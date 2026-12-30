@@ -53,7 +53,7 @@ enum DirectoryLayout {
     static let leading: CGFloat = 12
     static let inset: CGFloat = 7
     static let padding: CGFloat = 9
-    static let icon: CGFloat = 22
+    static let icon: CGFloat = 24
     static let gap: CGFloat = 8
     static let arrow: CGFloat = 11
     static let fontSize: CGFloat = 13
@@ -73,7 +73,7 @@ enum DirectoryLayout {
         // Keep room for the two-pane tools. A narrow window keeps the
         // breadcrumb and the same, scrollable directory in its popover.
         guard directory.available, available >= 865 else { return 0 }
-        let preferred = max(170, min(250, leading + preferredWidth(directory)))
+        let preferred = max(186, min(264, leading + preferredWidth(directory)))
         return min(available - 700, preferred)
     }
 }
@@ -84,6 +84,7 @@ struct ToolDirectory: View {
     @Environment(AppState.self) private var state
     @Environment(\.reduceWorkspaceMotion) private var reduced
     @Namespace private var selection
+    @FocusState private var focused: SidebarItem?
     @AppStorage(ManagerTheme.key) private var theme: ManagerTheme = .polar
 
     var body: some View {
@@ -92,10 +93,10 @@ struct ToolDirectory: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(directory.entries) { item in
                         if let label = directory.heading(item) {
-                            Text(label).font(.system(size: 11, weight: .semibold))
+                            Text(label).font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(Color.managerMuted)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .padding(.leading, DirectoryLayout.padding).padding(.top, item == directory.entries.first ? 5 : 15)
+                                .padding(.leading, DirectoryLayout.padding).padding(.top, item == directory.entries.first ? 7 : 13)
                                 .padding(.bottom, 3).accessibilityAddTraits(.isHeader)
                         }
                         row(item).id(item)
@@ -104,19 +105,32 @@ struct ToolDirectory: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .onChange(of: directory.page, initial: true) { _, page in proxy.scrollTo(page) }
+            .onChange(of: focused) { _, page in
+                if let page { proxy.scrollTo(page) }
+            }
         }
         .animation(reduced ? nil : .smooth(duration: 0.23), value: directory.page)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(directory.title)
     }
 
+    private func open(_ item: SidebarItem) {
+        didSelect()
+        if item.opensInOwnWindow { ManagerStatus.shared.open(item) }
+        else { state.workspace.show(item) }
+    }
+
+    private func step(_ offset: Int, from page: SidebarItem) -> KeyPress.Result {
+        guard let index = directory.entries.firstIndex(of: page) else { return .ignored }
+        if directory.entries.indices.contains(index + offset) {
+            focused = directory.entries[index + offset]
+        }
+        return .handled
+    }
+
     private func row(_ item: SidebarItem) -> some View {
         let current = item == directory.page
-        return Button {
-            didSelect()
-            if item.opensInOwnWindow { ManagerStatus.shared.open(item) }
-            else { state.workspace.show(item) }
-        } label: {
+        return Button { open(item) } label: {
             HStack(spacing: DirectoryLayout.gap) {
                 ToolGlyph(item: item, size: DirectoryLayout.icon)
                 let title = item.title
@@ -137,21 +151,33 @@ struct ToolDirectory: View {
                 }
             }
             .foregroundStyle(current ? theme.accent : Color.primary)
-            .padding(.horizontal, DirectoryLayout.padding).padding(.vertical, 7)
-            .frame(maxWidth: .infinity, minHeight: 37, alignment: .leading)
+            .padding(.horizontal, DirectoryLayout.padding).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
             .background {
                 if current {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    let marker = shape
                         .fill(theme.accent.opacity(0.13))
+                        .overlay(shape.strokeBorder(theme.accent.opacity(0.18)))
                         .overlay(alignment: .leading) {
-                            Capsule().fill(theme.accent).frame(width: 3, height: 16)
+                            Capsule().fill(theme.accent).frame(width: 3, height: 17)
                         }
-                        .matchedGeometryEffect(id: "page", in: selection)
+                    if reduced { marker }
+                    else { marker.matchedGeometryEffect(id: "page", in: selection) }
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(NavigationButtonStyle(tint: theme.accent, radius: 11))
+        .focusable()
+        .focused($focused, equals: item)
+        .onKeyPress(.upArrow) { step(-1, from: item) }
+        .onKeyPress(.downArrow) { step(1, from: item) }
+        .onKeyPress(keys: [.return, .space], phases: .down) { key in
+            guard key.modifiers.isEmpty else { return .ignored }
+            open(item)
+            return .handled
+        }
         .help(item.launchHelp)
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(current ? .isSelected : [])
@@ -170,15 +196,16 @@ struct ChapterButton: View {
                 ManagerSymbol("sidebar.leading").foregroundStyle(Color.managerAccent)
                 ViewThatFits(in: .horizontal) {
                     Text(directory.title).fontWeight(.semibold).fixedSize()
-                    EmptyView()
+                    Text(directory.title).font(.callout.weight(.semibold)).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
                 }
-                ManagerSymbol("chevron.down").font(.caption2).foregroundStyle(.secondary)
+                ManagerSymbol(showing ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(.secondary)
             }
             .lineLimit(1).frame(minHeight: 31).padding(.horizontal, 8)
+            .background(Color.managerAccent.opacity(showing ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .modifier(ToolFeedback(radius: 9, tint: .managerAccent))
+        .buttonStyle(NavigationButtonStyle(tint: .managerAccent, radius: 9))
         .help(directory.title)
         .accessibilityLabel(directory.title + " · " + L10n.tr("切换工具", "Switch tool"))
         .popover(isPresented: $showing, arrowEdge: .bottom) {

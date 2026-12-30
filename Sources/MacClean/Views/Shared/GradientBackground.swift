@@ -61,9 +61,11 @@ public struct GradientBackgroundView: View {
                                 center: center, startRadius: 0, endRadius: size.width * radius)
                             context.fill(bounds, with: paint)
                         }
-                        wash(colors[0], 0.1, warm ? 0.18 : 0.91, night ? 0.55 : 0.44, 0.72)
-                        wash(colors[1], warm ? 0.64 : 0.93, 0.06, night ? 0.56 : 0.42, 0.65)
-                        wash(colors[2], 0.92, 0.93, night ? 0.44 : 0.41, 0.64)
+                        // Keep the reading area quieter than the corners and
+                        // the navigation rail, including on ultrawide screens.
+                        wash(colors[0], 0.03, warm ? 0.04 : 0.96, night ? 0.51 : 0.37, 0.74)
+                        wash(colors[1], warm ? 0.62 : 0.94, -0.04, night ? 0.46 : 0.34, 0.68)
+                        wash(colors[2], 1.02, 1.07, night ? 0.35 : 0.29, 0.61)
                     }
                     .allowsHitTesting(false)
                 }

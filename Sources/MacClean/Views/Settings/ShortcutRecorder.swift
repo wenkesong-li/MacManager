@@ -142,6 +142,7 @@ struct ShortcutRecorder: View {
                 .frame(maxWidth: .infinity, minHeight: 30)
                 .contentShape(Rectangle())
             }
+            .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
             .accessibilityLabel(label)
             .help(recording ? L10n.tr("Esc 取消，删除键清空", "Esc cancels, Delete clears")
                             : L10n.tr("点击并按下新的组合键", "Click and press a new shortcut"))
@@ -156,16 +157,18 @@ struct ShortcutRecorder: View {
                         .frame(width: 28, height: 30)
                         .contentShape(Rectangle())
                 }
+                .modifier(ToolFeedback(radius: 7, tint: .managerAccent))
                 .accessibilityLabel(hint)
                 .help(hint)
             }
         }
         .buttonStyle(.plain)
         .frame(width: 160)
-        .background((recording ? Color.accentColor : Color.primary).opacity(recording ? 0.1 : 0.045),
+        .background((recording ? Color.managerAccent : Color.primary).opacity(recording ? 0.1 : 0.045),
                     in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8)
-            .strokeBorder(recording ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: recording ? 1.5 : 1))
+            .strokeBorder(recording ? Color.managerAccent : Color.primary.opacity(0.12), lineWidth: recording ? 1.5 : 1)
+            .allowsHitTesting(false))
         .background {
             if recording { RecorderInput(receive: receive, cancel: stop) }
         }

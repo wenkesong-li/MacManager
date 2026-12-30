@@ -24,7 +24,8 @@ struct SkillBatchView: View {
     }
 
     private var title: String {
-        switch phase {
+        if stopping && running { return L10n.tr("正在停止…", "Stopping…") }
+        return switch phase {
         case .checking: L10n.tr("检查全部 Skill", "Checking all skills")
         case .applying: L10n.tr("正在备份并更新", "Backing up and updating")
         case .finished: L10n.tr("批量处理结果", "Batch results")
@@ -34,31 +35,49 @@ struct SkillBatchView: View {
         }
     }
 
+    @ViewBuilder private var marker: some View {
+        if running {
+            ToolGlyph(item: .skills, size: 40)
+        } else if phase == .cancelled {
+            TaskResultMark(systemName: "pause.fill", tint: .managerMuted, size: 40)
+        } else if phase == .scanFailed || results.contains(where: { $0.status == .failed }) {
+            TaskResultMark(systemName: "exclamationmark.triangle", tint: .toolWarning, size: 40)
+        } else {
+            TaskResultMark(systemName: "checkmark", tint: .managerAccent, size: 40)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                ToolGlyph(item: .skills, size: 40)
+                marker
                 VStack(alignment: .leading, spacing: 4) {
+                    let note = running || phase == .scanFailed ? active
+                        : L10n.tr("文件不同也可能是本地修改，请先核对来源和差异。", "Differences may be local edits. Review the source and changes.")
                     Text(title).font(.title2.bold())
-                    Text(running || phase == .scanFailed ? active : L10n.tr("文件不同也可能是本地修改，请先核对来源和差异。", "Differences may be local edits. Review the source and changes."))
-                        .lineLimit(2).foregroundStyle(.secondary)
+                    Text(note).lineLimit(2).foregroundStyle(Color.managerMuted).help(note)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text("\(progress) / \(total)").monospacedDigit()
-                    if !running {
+                    if total > 0 {
+                        Text("\(progress) / \(total)").font(.headline.monospacedDigit())
+                            .foregroundStyle(Color.managerAccent)
+                    }
+                    if !running && !results.isEmpty {
                         let missing = results.filter { $0.status == .missing }.count
                         let managed = results.filter { $0.status == .managed }.count
                         Text(L10n.format("未配置来源 \(missing) · 只读 \(managed)", "No source \(missing) · Read only \(managed)"))
                             .font(.callout)
                     }
                 }
-                .foregroundStyle(.secondary).fixedSize()
+                .foregroundStyle(Color.managerMuted).fixedSize()
             }
+            .taskStage(phase)
             if running {
-                ProgressView(value: Double(progress), total: Double(max(1, total))).tint(.indigo)
+                TaskTrack(progress: total > 0 ? Double(progress) / Double(total) : nil)
+                    .accessibilityLabel(title)
             }
-            HStack {
+            ToolHeadingLayout(spacing: 8, minimumTitleWidth: 155) {
                 Picker(L10n.tr("更新状态", "Update status"), selection: $filter) {
                     Text(L10n.tr("全部", "All") + " \(results.count)").tag(nil as SkillCheck.Status?)
                     ForEach(SkillCheck.Status.allCases, id: \.self) { status in
@@ -67,8 +86,7 @@ struct SkillBatchView: View {
                             Text(status.label + " \(count)").tag(Optional(status))
                         }
                     }
-                }.pickerStyle(.menu).labelsHidden().frame(width: 162)
-                Spacer()
+                }.pickerStyle(.menu).labelsHidden().frame(minWidth: 162, maxWidth: 270)
                 if !running && !candidates.isEmpty {
                     Button(L10n.tr("全选差异项", "Select all changes")) {
                         filter = .different
@@ -81,8 +99,15 @@ struct SkillBatchView: View {
             List(visible) { item in row(item) }
                 .overlay {
                     if visible.isEmpty {
-                        if running { ProgressView().controlSize(.small) }
-                        else { Text(L10n.tr("没有匹配的记录", "No matching records")).foregroundStyle(.secondary) }
+                        if running {
+                            TaskSpinner().accessibilityLabel(title)
+                        } else if phase == .scanFailed {
+                            Text(active).textSelection(.enabled).foregroundStyle(Color.toolWarning).padding()
+                        } else if phase == .cancelled && results.isEmpty {
+                            Text(L10n.tr("已取消", "Cancelled", "Отменено")).foregroundStyle(Color.managerMuted)
+                        } else {
+                            Text(L10n.tr("没有匹配的记录", "No matching records")).foregroundStyle(Color.managerMuted)
+                        }
                     }
                 }
                 .scrollContentBackground(.hidden).listStyle(.inset).toolSurface()
@@ -152,13 +177,12 @@ struct SkillBatchView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 10) {
+        ToolHeadingLayout(spacing: 8, minimumTitleWidth: 205) {
             if running {
                 Text(phase == .checking
                      ? L10n.tr("只比较已配置或建议的公开来源，不写入本机 Skill。", "Checking public sources without modifying installed skills.")
                      : L10n.tr("停止后，当前项会先完成。", "Stopping finishes the current item."))
                     .font(.callout).foregroundStyle(.secondary)
-                Spacer()
                 Button(stopping ? L10n.tr("正在停止", "Stopping") : L10n.tr("停止", "Stop")) {
                     stopping = true
                     work?.cancel()
@@ -169,7 +193,6 @@ struct SkillBatchView: View {
                 Text(L10n.format("有差异 \(candidates.count) · 失败 \(failures) · 已更新 \(done)",
                              "\(candidates.count) different · \(failures) failed · \(done) updated"))
                     .font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                Spacer()
                 Button(L10n.tr("重新检查", "Recheck")) { start() }.buttonStyle(ToolActionStyle(.secondary))
                 Button(L10n.tr("关闭", "Close")) { dismiss() }
                     .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
@@ -219,6 +242,7 @@ struct SkillBatchView: View {
         filter = nil
         phase = .applying
         stopping = false
+        active = pending[0].skill.name
         progress = 0
         total = pending.count
         work = Task {

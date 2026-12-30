@@ -14,7 +14,7 @@ struct ProjectJunkView: View {
     @State private var results: [ScanResult] = []
     @State private var selectedItems: Set<URL> = []
     @State private var isScanning = false
-    @State private var scanProgress: Double = 0
+    @State private var scanProgress: Double?
     @State private var scanPhase = ""
     @State private var scanComplete = false
     @State private var completion: CleanSummary?
@@ -113,15 +113,19 @@ struct ProjectJunkView: View {
         scanGeneration += 1
         let generation = scanGeneration
         isScanning = true
-        scanProgress = 0.05
+        scanProgress = nil
         scanPhase = Self.findingPhase
         let scanner = scanner
         scanTask = Task {
             let worker = Task.detached(priority: .userInitiated) {
                 scanner.scan(root: root) { fraction in
                     Task { @MainActor in
-                        guard generation == scanGeneration else { return }
-                        scanProgress = max(scanProgress, fraction)
+                        guard generation == scanGeneration, isScanning else { return }
+                        // Discovery has no known total. Once it finishes, show
+                        // the measured fraction of the folders in this phase.
+                        let walk = ProjectJunkScanner.walkShare
+                        let measured = (fraction - walk) / (1 - walk)
+                        scanProgress = max(scanProgress ?? 0, measured)
                         scanPhase = Self.measuringPhase
                     }
                 }
@@ -191,7 +195,7 @@ struct ProjectJunkView: View {
         rootURL = nil
         rootRefused = false
         results = []; selectedItems = []; completion = nil; cleaning = nil; cleanTask = nil
-        scanProgress = 0
+        scanProgress = nil
         scanComplete = false
     }
 }

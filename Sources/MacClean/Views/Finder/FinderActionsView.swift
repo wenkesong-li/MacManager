@@ -68,27 +68,10 @@ struct FinderActionsView: View {
     }
 
     private func titleBar(wide: Bool) -> some View {
-        HStack(spacing: 10) {
-            ManagerSymbol("cursorarrow.click.2")
-                .font(.system(size: 21, weight: .semibold))
-                .foregroundStyle(.white).frame(width: 42, height: 42)
-                .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.27)))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(SidebarItem.finderActions.title)
-                    .font(.system(size: 20, weight: .semibold, design: .rounded))
-                    .lineLimit(2).minimumScaleFactor(0.85)
-                    .accessibilityAddTraits(.isHeader)
-                HStack(spacing: 5) {
-                    ManagerSymbol(extensionEnabled ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .foregroundStyle(extensionEnabled ? Color.green : .orange)
-                    Text(extensionEnabled ? L10n.tr("访达扩展已启用", "Finder extension enabled")
-                                          : L10n.tr("访达扩展未启用", "Finder extension disabled"))
-                        .foregroundStyle(Color.managerMuted)
-                }.font(.callout)
-            }
-            Spacer(minLength: 0)
+        ToolHeadingLayout(spacing: 9) {
+            let state = extensionEnabled ? L10n.tr("访达扩展已启用", "Finder extension enabled")
+                                         : L10n.tr("访达扩展未启用", "Finder extension disabled")
+            ToolHeader(item: .finderActions, subtitle: state)
             if !wide {
                 Button { showPreview.toggle() } label: {
                     ManagerSymbol(showPreview ? "eye.fill" : "eye")
@@ -105,7 +88,7 @@ struct FinderActionsView: View {
             iconButtonForHeader("arrow.clockwise", L10n.tr("刷新", "Refresh"), refresh)
             Button { FIFinderSyncController.showExtensionManagementInterface() } label: {
                 Label(extensionEnabled ? L10n.tr("管理扩展", "Manage") : L10n.tr("启用扩展", "Enable"),
-                      managerSymbol: "arrow.up.forward")
+                      managerSymbol: extensionEnabled ? "checkmark.circle" : "arrow.up.forward")
             }.buttonStyle(ToolActionStyle(extensionEnabled ? .secondary : .primary, compact: true))
         }
     }

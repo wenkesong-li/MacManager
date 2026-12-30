@@ -66,6 +66,9 @@ struct MenuStripPreview: View {
                         .allowsHitTesting(shelf.accessible && !shelf.moving)
                     }
                 }
+                // This is a physical screenshot. Its drag offsets and hit
+                // tests use the display's left edge even in an RTL window.
+                .environment(\.layoutDirection, .leftToRight)
                 .frame(maxWidth: .infinity, maxHeight: 46, alignment: .trailing)
                 .padding(4)
                 .background(Color.managerMuted.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))

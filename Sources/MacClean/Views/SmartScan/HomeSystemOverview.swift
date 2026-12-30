@@ -43,7 +43,7 @@ struct HomeSystemOverview: View {
             }
         }
         .id(theme)
-        .transition(.opacity.combined(with: .scale(scale: 0.976, anchor: .top)))
+        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.976, anchor: .top)))
         .animation(reduceMotion || !selected || scene != .active ? nil : .smooth(duration: 0.4), value: theme)
         .onChange(of: reading?.updated, initial: true) { _, timestamp in
             guard let timestamp, let stats else { return }
@@ -62,7 +62,7 @@ struct HomeSystemOverview: View {
     }
 
     private var dayDisplay: some View {
-        let wide = width >= 825
+        let wide = width >= 865
         let height = short ? 164.0 : compact ? 183.0 : theme == .dawn ? 251.0 : 230.0
         return HStack(spacing: compact ? 6 : 14) {
             VStack(alignment: .leading, spacing: compact ? 9 : 14) {
@@ -76,20 +76,27 @@ struct HomeSystemOverview: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1).minimumScaleFactor(0.78)
                 }.font(.callout)
-                HStack(spacing: 13) {
+                HStack(spacing: 10) {
                     scanButton
                     if wide {
                         Button { state.selectedSidebarItem = .spaceLens } label: {
                             HStack(spacing: 4) {
-                                Text(L10n.tr("分析空间", "Analyze storage"))
+                                ViewThatFits(in: .horizontal) {
+                                    Text(L10n.tr("分析空间", "Analyze storage")).fixedSize()
+                                    Color.clear.frame(width: 0, height: 0)
+                                }
                                 ManagerSymbol("arrow.up.right").font(.caption.weight(.semibold))
                             }.font(.callout.weight(.semibold)).foregroundStyle(theme.accent)
-                        }.buttonStyle(.plain)
+                                .frame(minWidth: 26, minHeight: 32).contentShape(Rectangle())
+                        }
+                        .buttonStyle(HomeLinkStyle(tint: theme.accent, radius: 8))
+                        .help(L10n.tr("分析空间", "Analyze storage"))
+                        .accessibilityLabel(L10n.tr("分析空间", "Analyze storage"))
                     }
                 }
                 .padding(.top, compact ? 3 : 10)
             }
-            .frame(width: wide ? 236 : compact ? 137 : 170, alignment: .leading)
+            .frame(width: wide ? 252 : compact ? 157 : 176, alignment: .leading)
             diskArtwork
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, theme == .glacier ? 11 : 0)
@@ -102,8 +109,24 @@ struct HomeSystemOverview: View {
 
     private var polarDisplay: some View {
         let height = sideMetrics ? 3 * metricHeight + 2 * spacing : 290
-        let diameter = height - (compact ? 78 : 92)
+        let diameter = height - (compact ? 92 : 108)
         return VStack(spacing: 0) {
+            HStack(spacing: 7) {
+                WorkspaceNameButton(font: .system(size: compact ? 14 : 15, weight: .semibold))
+                refreshButton
+                Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        statusIndicator
+                        Text(uptime).font(.callout)
+                            .foregroundStyle(Color.managerMuted)
+                    }
+                    .font(.callout).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }.layoutPriority(-1)
+                battery.fixedSize()
+            }
+            .padding(.horizontal, compact ? 14 : 20).padding(.top, compact ? 7 : 10)
             ZStack {
                 diskArtwork.frame(width: diameter, height: diameter)
                 VStack(spacing: 3) {
@@ -118,9 +141,10 @@ struct HomeSystemOverview: View {
                         Text("—").font(.title)
                     }
                     Text(L10n.tr("磁盘已用", "Disk used", "Диск занят"))
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(Color.managerMuted)
+                        .lineLimit(2).minimumScaleFactor(0.82).multilineTextAlignment(.center)
                 }
-                .frame(width: diameter * 0.44)
+                .frame(width: diameter * 0.48)
                 .accessibilityElement(children: .combine)
                 .allowsHitTesting(false)
             }
@@ -139,20 +163,10 @@ struct HomeSystemOverview: View {
                 }
                 Spacer(minLength: 0)
                 scanButton
-            }.padding(.horizontal, compact ? 14 : 24).padding(.bottom, compact ? 12 : 21)
+            }.padding(.horizontal, compact ? 14 : 20).padding(.bottom, compact ? 10 : 16)
         }
         .frame(maxWidth: .infinity)
         .frame(height: height)
-        .overlay(alignment: .topLeading) {
-            HStack(spacing: 5) {
-                WorkspaceNameButton(font: .system(size: compact ? 13 : 15, weight: .semibold))
-                    .layoutPriority(1)
-                refreshButton
-            }
-            .padding(.leading, compact ? 14 : 22).padding(.top, 10)
-            .frame(maxWidth: compact ? 172 : 233, alignment: .leading)
-        }
-        .overlay(alignment: .topTrailing) { battery.padding(14) }
         .background { if !plain { PolarSky() } }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .toolSurface()
@@ -160,7 +174,7 @@ struct HomeSystemOverview: View {
 
     private var refreshButton: some View {
         Button(action: onRefresh) {
-            if refreshing { ProgressView().controlSize(.small) }
+            if refreshing { TaskSpinner(size: 14) }
             else { ManagerSymbol("arrow.clockwise") }
         }
         .buttonStyle(ToolIconStyle(compact: true))
@@ -183,15 +197,22 @@ struct HomeSystemOverview: View {
                 .background((live ? Color.green : Color.orange).opacity(0.14), in: Circle().inset(by: -4))
             if !compact { Text(live ? L10n.tr("运行中", "Live") : updated) }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(live ? L10n.tr("运行中", "Live") : updated)
         .help(updated)
     }
 
     private var scanButton: some View {
-        Button(action: startScan) {
-            Label(L10n.tr("智能扫描", "Smart Scan", "Умная проверка"), managerSymbol: "viewfinder")
-                .font(.system(size: compact ? 13 : 14, weight: .semibold))
-                .padding(.horizontal, compact ? 0 : 5)
-                .frame(minHeight: compact ? 28 : 35)
+        let title = L10n.tr("智能扫描", "Smart Scan", "Умная проверка")
+        return Button(action: startScan) {
+            ViewThatFits(in: .horizontal) {
+                Label(title, managerSymbol: "viewfinder").fixedSize()
+                Text(title).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.system(size: compact ? 13 : 14, weight: .semibold))
+            .padding(.horizontal, compact ? 0 : 5)
+            .frame(minHeight: compact ? 28 : 35)
         }
         .buttonStyle(ToolActionStyle(.primary))
         .help(L10n.tr("扫描后选择要清理的文件", "Review files before cleaning"))
@@ -240,13 +261,20 @@ struct HomeSystemOverview: View {
             }.lineLimit(1).minimumScaleFactor(0.7).accessibilityElement(children: .combine)
             if let disk {
                 CapacityTrack(fraction: disk.usedFraction, plain: plain, theme: theme)
-                HStack(spacing: 3) {
-                    Text(L10n.tr("已用", "Used", "Занято") + " " + disk.usedFraction.formatted(.percent.precision(.fractionLength(1))))
-                    Spacer(minLength: 2)
-                    Text(L10n.tr("共", "Total") + " " + FileSizeFormatter.format(disk.total))
+                let used = L10n.tr("已用", "Used", "Занято") + " " + disk.usedFraction.formatted(.percent.precision(.fractionLength(1)))
+                let total = L10n.tr("共", "Total") + " " + FileSizeFormatter.format(disk.total)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 5) {
+                        Text(used).fixedSize()
+                        Spacer(minLength: 2)
+                        Text(total).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(used)
+                        Text(total)
+                    }.fixedSize(horizontal: false, vertical: true)
                 }
-                .lineLimit(1).minimumScaleFactor(0.72)
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(Color.managerMuted)
                 .help(FileSizeFormatter.format(disk.used))
             }
         }
@@ -286,8 +314,10 @@ struct HomeSystemOverview: View {
 
     private var metrics: some View {
         let dark = scheme == .dark
-        let cpuColor: Color = theme == .dawn ? .pink : dark ? .cyan : .blue
-        let networkColor: Color = theme == .dawn ? .orange : dark ? .mint : .teal
+        let cpuColor: Color = theme == .dawn ? theme.accent : dark ? .cyan : Color(red: 0.02, green: 0.32, blue: 0.72)
+        let networkColor: Color = theme == .dawn
+            ? (dark ? .orange : Color(red: 0.64, green: 0.27, blue: 0.03))
+            : (dark ? .mint : Color(red: 0.0, green: 0.40, blue: 0.4))
         let gpu = stats?.gpuUsage.map { "GPU " + $0.formatted(.percent.precision(.fractionLength(0))) }
         let cores = ProcessInfo.processInfo.activeProcessorCount
         let coreLabel = L10n.format("\(cores) 个逻辑核心", "\(cores) logical cores")
@@ -304,7 +334,7 @@ struct HomeSystemOverview: View {
             }
             HomeMetric(icon: "memorychip", name: L10n.tr("内存", "Memory"), value: percent(stats?.memoryPressure),
                        caption: memory ?? "—", detail: swap ?? "—",
-                       color: dark ? Color(red: 0.74, green: 0.53, blue: 1) : .purple,
+                       color: dark ? Color(red: 0.78, green: 0.62, blue: 1) : Color(red: 0.48, green: 0.19, blue: 0.67),
                        points: samples.map { ($0.time, $0.memory) }, network: false,
                        destination: L10n.tr("按内存占用查看进程", "View processes by memory usage")) {
                 state.requestedResourceSort = .memory
@@ -390,62 +420,74 @@ private struct HomeMetric: View {
     @State private var hovering = false
     @Environment(\.reduceWorkspaceMotion) private var reduceMotion
 
+    @Environment(\.layoutDirection) private var direction
+
     var body: some View {
-        Button(action: open) {
-            GeometryReader { bounds in
-                let tight = bounds.size.width < 215 || bounds.size.height < 92
-                let inset: CGFloat = tight ? 10 : 18
-                VStack(alignment: .leading, spacing: tight ? 4 : 6) {
-                    HStack(spacing: 5) {
-                        Label(name, managerSymbol: icon)
-                            .font(.system(size: tight ? 12 : 14, weight: .semibold))
+        GeometryReader { bounds in
+            let tight = bounds.size.width < 215 || bounds.size.height < 96
+            let inset: CGFloat = tight ? 11 : 16
+            let wide = bounds.size.width > 255
+            let graphWidth = max(0, min(135, (bounds.size.width - 2 * inset) * (network ? 0.36 : 0.45)))
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: tight ? 3 : 5) {
+                    HStack(spacing: 6) {
+                        ManagerSymbol(icon)
+                            .font(.system(size: tight ? 13 : 15, weight: .semibold))
+                            .foregroundStyle(color)
+                        Text(name)
+                            .font(.system(size: tight ? 12.5 : 14, weight: .semibold))
+                            .lineLimit(1).minimumScaleFactor(0.8)
                         ManagerSymbol("chevron.forward")
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(hovering ? color : .secondary)
-                            .offset(x: hovering && !reduceMotion ? 3 : 0)
+                            .foregroundStyle(hovering ? color : Color.managerMuted)
+                            .offset(x: hovering && !reduceMotion ? (direction == .leftToRight ? 3 : -3) : 0)
                     }
-                    HStack(spacing: 4) {
-                        let parts = value.split(separator: " ", maxSplits: 1)
-                        Text(network ? String(parts.first ?? "—") : value.replacingOccurrences(of: "%", with: ""))
-                            .font(.system(size: tight ? 20 : 26, weight: .semibold)).monospacedDigit()
-                        if network && parts.count == 2 {
-                            Text(String(parts[1])).font(.callout.weight(.semibold))
-                        } else if !network && value.contains("%") {
-                            Text("%").font(.callout.weight(.semibold))
+                    .padding(.trailing, 25)
+                    HStack(alignment: .center, spacing: 7) {
+                        Text(verbatim: value)
+                            .font(.system(size: tight ? 21 : 26, weight: .semibold, design: .rounded))
+                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.74)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentTransition(reduceMotion ? .identity : .numericText())
+                            .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: value)
+                        if graphWidth >= 53 && points.count > 1 {
+                            graph.frame(width: graphWidth, height: tight ? 25 : wide ? 35 : 31)
+                        } else if graphWidth >= 53, !network, let sample = points.last?.1 {
+                            // Show the measured level until there are at least
+                            // two observations. Never synthesize a trend.
+                            Capsule().fill(color.opacity(0.14))
+                                .frame(width: graphWidth, height: 5)
+                                .overlay(alignment: .leading) {
+                                    Capsule().fill(color)
+                                        .frame(width: graphWidth * min(1, max(0, sample)))
+                                }
+                                .accessibilityHidden(true)
                         }
                     }
-                    .lineLimit(1).minimumScaleFactor(0.66)
-                    .frame(maxWidth: (bounds.size.width - inset * 2) * (network ? 0.63 : 0.50), alignment: .leading)
-                    Text(caption).font(.system(size: tight ? 11 : 12.5))
-                        .lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
+                    Text(caption).font(.system(size: tight ? 11.5 : 12.5))
+                        .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Color.managerMuted)
                 }
                 .padding(.horizontal, inset)
                 .frame(width: bounds.size.width, height: bounds.size.height, alignment: .leading)
-                .overlay(alignment: .trailing) {
-                    graph.frame(width: bounds.size.width * (network ? 0.32 : 0.41), height: bounds.size.height * 0.4)
-                        .padding(.trailing, inset)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(HomeLinkStyle(tint: color, radius: 16))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovering)
+            .onHover { hovering = $0 }
+            .help([destination, value, caption, detail].joined(separator: " · "))
+            .accessibilityHint(destination)
+            .accessibilityLabel(name)
+            .accessibilityValue(value + " · " + caption)
+            .overlay(alignment: .topTrailing) {
+                Button { showing.toggle() } label: {
+                    ManagerSymbol("chart.xyaxis.line").foregroundStyle(color)
                 }
+                .buttonStyle(ToolIconStyle(compact: true))
+                .accessibilityLabel(name + " · " + L10n.tr("查看趋势", "View trend"))
+                .help(L10n.tr("查看趋势", "View trend"))
+                .padding(.top, tight ? 3 : 6).padding(.trailing, tight ? 5 : 9)
+                .popover(isPresented: $showing) { trend }
             }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(HomeLinkStyle(tint: color, radius: 16))
-        .offset(y: hovering && !reduceMotion ? -2 : 0)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: hovering)
-        .onHover { hovering = $0 }
-        .help(destination + " · " + detail)
-        .accessibilityHint(destination)
-        .accessibilityLabel(name)
-        .accessibilityValue(value + " · " + caption)
-        .overlay(alignment: .topTrailing) {
-            Button { showing.toggle() } label: {
-                ManagerSymbol("chart.xyaxis.line")
-                    .foregroundStyle(color)
-            }
-            .buttonStyle(ToolIconStyle(compact: true))
-            .accessibilityLabel(name + " · " + L10n.tr("查看趋势", "View trend"))
-            .help(L10n.tr("查看趋势", "View trend"))
-            .padding(.top, 3).padding(.trailing, 6)
-            .popover(isPresented: $showing) { trend }
         }
     }
 

@@ -20,10 +20,10 @@ struct SupportCard: View {
             case .asking:
                 askCard
                     .opacity(revealed ? 1 : 0)
-                    .offset(y: revealed ? 0 : 14)
+                    .offset(y: revealed ? 0 : 5)
                     .allowsHitTesting(revealed)
                     .accessibilityHidden(!revealed)
-                    .onAppear(perform: reveal)
+                    .task(id: reduceMotion) { await reveal() }
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
         }
@@ -56,17 +56,9 @@ struct SupportCard: View {
                 }
             }
 
-            // Long translations (Russian) push "Don't ask again" onto its own line.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 14) {
-                    primaryActions
-                    Spacer(minLength: 8)
-                    optOutButton
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 14) { primaryActions }
-                    optOutButton
-                }
+            ToolButtonFlow(spacing: 12) {
+                primaryActions
+                optOutButton
             }
             .padding(.leading, 12)
         }
@@ -96,7 +88,7 @@ struct SupportCard: View {
 
     // MARK: - Actions
 
-    private func reveal() {
+    private func reveal() async {
         // Let the checkmark and the freed size land first; the card follows.
         // Its space is reserved from the start so the Done button never jumps.
         guard !revealed else { return }
@@ -104,12 +96,12 @@ struct SupportCard: View {
             revealed = true
             return
         }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(900))
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) { revealed = true }
-            try? await Task.sleep(for: .milliseconds(450))
+        do {
+            try await Task.sleep(for: .milliseconds(180))
+            withAnimation(.smooth(duration: 0.22)) { revealed = true }
+            try await Task.sleep(for: .milliseconds(230))
             iconBounce += 1
-        }
+        } catch { return }
     }
 
     private func openGuide() {

@@ -21,9 +21,9 @@ public enum DuplicateDetection {
         var collisions: [[FileItem]] { rows.filter { $0.count > 1 } }
     }
 
-    public static func sizeGroups(_ files: [FileItem]) -> [[FileItem]] {
+    public static func sizeGroups(_ files: [FileItem], includeLarge: Bool = false) -> [[FileItem]] {
         var buckets = Buckets<UInt64>()
-        for item in files where item.size <= maxHashableFileSize {
+        for item in files where includeLarge || item.size <= maxHashableFileSize {
             buckets.append(item, for: item.size)
         }
         return buckets.collisions
@@ -85,8 +85,17 @@ public enum DuplicateDetection {
     }
 
     /// Both presentation and bulk selection use the same survivor.
-    private static func split(_ files: [FileItem]) -> DuplicateDisplayGroup? {
+    private static func split(_ files: [FileItem], references: Set<URL>? = nil) -> DuplicateDisplayGroup? {
         guard files.count > 1 else { return nil }
+        if let references {
+            let originals = files.filter { references.contains($0.url) }
+            guard !originals.isEmpty, originals.count < files.count else { return nil }
+            let keeper = chooseOriginal(originals)
+            var seen = Set<URL>()
+            let extras = files.filter { !references.contains($0.url) && seen.insert($0.url).inserted }
+            return DuplicateDisplayGroup(original: keeper, duplicates: extras,
+                                         additionalOriginals: originals.filter { $0.url != keeper.url })
+        }
         let keeper = chooseOriginal(files)
         var seen: Set<URL> = [keeper.url]
         let extras = files.filter { seen.insert($0.url).inserted }
@@ -98,8 +107,8 @@ public enum DuplicateDetection {
         groups.flatMap { split($0)?.duplicates ?? [] }
     }
 
-    public static func displayGroups(_ groups: [[FileItem]]) -> [DuplicateDisplayGroup] {
-        groups.compactMap(split).sorted { a, b in
+    public static func displayGroups(_ groups: [[FileItem]], references: Set<URL>? = nil) -> [DuplicateDisplayGroup] {
+        groups.compactMap { split($0, references: references) }.sorted { a, b in
             if a.wastedSpace != b.wastedSpace { return a.wastedSpace > b.wastedSpace }
             return a.original.url.path(percentEncoded: false) < b.original.url.path(percentEncoded: false)
         }
@@ -110,18 +119,25 @@ public struct DuplicateDisplayGroup: Identifiable, Hashable, Sendable {
     public let id: UUID
     public let original: FileItem
     public let duplicates: [FileItem]
+    /// Additional matches inside the reference folder are also protected.
+    public let additionalOriginals: [FileItem]
+    /// Only the scanner can establish that the original may also be removed.
+    /// Never probe disk permissions from a SwiftUI row or during bulk selection.
+    public let canChangeOriginal: Bool
 
-    public init(id: UUID = UUID(), original: FileItem, duplicates: [FileItem]) {
+    public init(id: UUID = UUID(), original: FileItem, duplicates: [FileItem],
+                canChangeOriginal: Bool = false, additionalOriginals: [FileItem] = []) {
         self.id = id
         self.original = original
         self.duplicates = duplicates
+        self.additionalOriginals = additionalOriginals
+        self.canChangeOriginal = canChangeOriginal && additionalOriginals.isEmpty
     }
 
-    /// original + every removable copy, original first.
-    public var allFiles: [FileItem] { [original] + duplicates }
+    public var allFiles: [FileItem] { [original] + additionalOriginals + duplicates }
 
     /// Total copies in the set, including the kept original.
-    public var copyCount: Int { duplicates.count + 1 }
+    public var copyCount: Int { duplicates.count + additionalOriginals.count + 1 }
 
     /// Bytes reclaimable by removing the extras (every copy is the same size).
     public var wastedSpace: UInt64 {

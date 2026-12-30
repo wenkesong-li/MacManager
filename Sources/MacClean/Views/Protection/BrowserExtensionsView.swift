@@ -28,9 +28,8 @@ struct BrowserExtensionsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 16) {
+            ToolHeadingLayout {
                 ToolHeader(item: .browserExtensions, subtitle: BrowserExtensionsStrings.subtitle)
-                Spacer()
                 Button {
                     Task { await reload() }
                 } label: {
@@ -71,9 +70,9 @@ struct BrowserExtensionsView: View {
                                     Text("\(kind.label)  \(count)").tag(Optional(kind))
                                 }
                             }
-                        }.labelsHidden().frame(width: 135)
+                        }.labelsHidden().frame(minWidth: 120, maxWidth: 270)
                     }
-                    if isWorking { ProgressView().progressViewStyle(.linear) }
+                    if isWorking { TaskTrack(progress: nil) }
                     if records.isEmpty {
                         CatalogNoMatches { query = ""; browser = nil }
                     } else {

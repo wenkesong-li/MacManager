@@ -116,26 +116,29 @@ struct ModuleContainerView: View {
         FileSizeFormatter.format(totalSelected)
     }
 
+    private enum Stage { case idle, scanning, review, empty, permission, cleaning, done }
+    private var stage: Stage {
+        if completion != nil { return .done }
+        if cleaning != nil { return .cleaning }
+        if isScanning { return .scanning }
+        if !results.isEmpty { return .review }
+        if scanComplete { return permissionDenied ? .permission : .empty }
+        return .idle
+    }
+
     var body: some View {
-        Group {
-            if let completion {
-                doneView(summary: completion)
-            } else if let cleaning {
-                cleaningView(progress: cleaning)
-            } else if isScanning {
-                scanningView
-            } else if !results.isEmpty {
-                resultsView
-            } else if scanComplete {
-                if permissionDenied {
-                    permissionDeniedView
-                } else {
-                    emptyResultsView
-                }
-            } else {
-                idleView
+        ZStack {
+            switch stage {
+            case .done: if let completion { doneView(summary: completion) }
+            case .cleaning: if let cleaning { cleaningView(progress: cleaning) }
+            case .scanning: scanningView
+            case .review: resultsView
+            case .permission: permissionDeniedView
+            case .empty: emptyResultsView
+            case .idle: idleView
             }
         }
+        .taskStage(stage)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .respondsToModuleShortcuts(
             onScan: onScan,
@@ -178,12 +181,12 @@ struct ModuleContainerView: View {
                     let shownTotal = summary.topErrorGroups.reduce(0) { $0 + $1.count }
                     Text(L10n.format("…以及另外 \((summary.errorCount - shownTotal).formatted()) 项", "…and \((summary.errorCount - shownTotal).formatted()) more", "…и ещё \((summary.errorCount - shownTotal).formatted()) \(L10n.russianPlural(summary.errorCount - shownTotal, one: "ошибка", few: "ошибки", many: "ошибок"))"))
                         .font(.system(size: 11))
-                        .foregroundStyle(.primary.opacity(0.5))
+                        .foregroundStyle(Color.managerMuted)
                         .padding(.top, 2)
                 }
                 Text(L10n.tr("完整日志：~/Library/Logs/MacManager/operations.log", "Full log: ~/Library/Logs/MacManager/operations.log", "Полный журнал: ~/Library/Logs/MacManager/operations.log"))
                     .font(.system(size: 11, design: .monospacedUnlessRightToLeft))
-                    .foregroundStyle(.primary.opacity(0.45))
+                    .foregroundStyle(Color.managerMuted)
                     .padding(.top, 4)
                     .textSelection(.enabled)
             }
@@ -205,11 +208,12 @@ struct ModuleContainerView: View {
         let detail = L10n.format("已处理 \(current) / \(total.formatted()) 项",
                              "\(current) of \(total.formatted()) processed",
                              "Обработано \(current) из \(total.formatted())")
-        return progressBody(
-            phase: actionLabel ?? L10n.tr("正在清理", "Cleaning", "Очистка"),
-            fraction: actionLabel == nil && total > 0 ? progress.fraction : nil,
-            detail: total > 0 ? detail : nil,
-            cancel: onCancelClean, cancelTitle: L10n.tr("取消", "Cancel", "Отмена")
+        let bytes = progress.freedBytesSoFar
+        let processed = bytes > 0 ? detail + "  ·  " + FileSizeFormatter.format(bytes) : detail
+        return OperationPanel(
+            item: target, title: title, phase: actionLabel ?? L10n.tr("正在清理", "Cleaning", "Очистка"),
+            detail: total > 0 ? processed : nil,
+            progress: total > 0 ? progress.fraction : nil, cancel: onCancelClean
         )
     }
 
@@ -218,36 +222,8 @@ struct ModuleContainerView: View {
     }
 
     private var scanningView: some View {
-        progressBody(phase: scanPhase, fraction: scanProgress, detail: nil,
-                     cancel: onCancelScan, cancelTitle: L10n.tr("取消扫描", "Cancel scan", "Отменить сканирование"))
-    }
-
-    private func progressBody(
-        phase: String, fraction: Double?, detail: String?, cancel: (() -> Void)?, cancelTitle: String
-    ) -> some View {
-        FitOrScroll {
-            HStack(spacing: 24) {
-                ScanArtwork(item: target).frame(maxWidth: 158, maxHeight: 142)
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                    if let fraction {
-                        ScanProgressRing(progress: fraction, phase: phase, detail: detail, theme: theme)
-                    } else {
-                        HStack(spacing: 10) {
-                            ProgressView().controlSize(.small)
-                            Text(phase).font(.headline).fixedSize(horizontal: false, vertical: true)
-                        }
-                        if let detail { Text(detail).foregroundStyle(Color.managerMuted) }
-                    }
-                    if let cancel {
-                        Button(cancelTitle, action: cancel).buttonStyle(ToolActionStyle(.secondary))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxWidth: 640)
-            .padding(22)
-        }
+        OperationPanel(item: target, title: title, phase: scanPhase, progress: scanProgress,
+                       cancelTitle: L10n.tr("取消扫描", "Cancel scan", "Отменить сканирование"), cancel: onCancelScan)
     }
 
     private var retryTitle: String {
@@ -262,7 +238,7 @@ struct ModuleContainerView: View {
     }
 
     private var permissionDeniedView: some View {
-        statusView(symbol: "lock.shield", color: .orange,
+        statusView(symbol: "lock.shield", color: .toolWarning,
                    heading: L10n.tr("需要完全磁盘访问权限", "Full Disk Access needed", "Требуется полный доступ к диску"),
                    explanation: L10n.format("请在系统设置中为 \(MCConstants.appName) 开启完全磁盘访问权限，然后重新扫描。",
                                         "Allow Full Disk Access for \(MCConstants.appName) in System Settings, then scan again.",
@@ -275,21 +251,16 @@ struct ModuleContainerView: View {
     ) -> some View {
         FitOrScroll {
             HStack(alignment: .top, spacing: 20) {
-                ManagerSymbol(symbol).font(.system(size: 36, weight: .medium)).foregroundStyle(color)
-                    .frame(width: 64, height: 64).background(color.opacity(0.09), in: Circle())
-                    .accessibilityHidden(true)
+                TaskResultMark(systemName: symbol, tint: color, size: 52)
                 VStack(alignment: .leading, spacing: 9) {
                     Text(heading).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     Text(explanation).foregroundStyle(Color.managerMuted).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 9) { statusActions(needsPermission) }.fixedSize()
-                        VStack(alignment: .leading, spacing: 8) { statusActions(needsPermission) }
-                    }
-                    .padding(.top, 11)
+                    ToolButtonFlow(spacing: 9) { statusActions(needsPermission) }
+                        .padding(.top, 11)
                 }
             }
-            .frame(maxWidth: 520).padding(24)
+            .padding(20).toolSurface().frame(maxWidth: 560).padding(16)
         }
     }
 
@@ -327,7 +298,7 @@ struct ModuleContainerView: View {
 
     private var resultsView: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 10) {
+            ToolHeadingLayout {
                 ToolHeader(item: target, subtitle: confirmEmptyTrash
                     ? L10n.tr("删除后无法恢复，请核对所选项目。", "Deletion is permanent. Review the selected items.")
                     : L10n.tr("核对文件和路径后再操作", "Review files and locations before proceeding"))
@@ -335,7 +306,7 @@ struct ModuleContainerView: View {
                     Label(retryTitle, managerSymbol: target == .projectJunk ? "folder" : "arrow.clockwise")
                         .labelStyle(.iconOnly)
                 }
-                .buttonStyle(ToolIconStyle()).help(retryTitle).disabled(confirming)
+                .buttonStyle(ToolIconStyle()).help(retryTitle).accessibilityLabel(retryTitle).disabled(confirming)
                 Button(L10n.tr("返回", "Back", "Назад"), action: onReset)
                     .buttonStyle(ToolActionStyle(.secondary)).disabled(confirming)
             }
@@ -348,7 +319,7 @@ struct ModuleContainerView: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: 13))
+            .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
             .toolSurface()
 
             CleanupActionBar(selectedCount: selectedCount, totalCount: nil, selectedSize: totalSelected,
@@ -390,19 +361,21 @@ struct ModuleContainerView: View {
     private func doneContent(summary: CleanSummary) -> some View {
         let stopped = summary.wasCancelled
         let partial = summary.removedCount < summary.selectedCount || summary.errorCount > 0
-        let color: Color = stopped || partial ? .orange : .managerAccent
+        let failed = !stopped && summary.selectedCount > 0 && summary.removedCount == 0
+        let color: Color = failed ? .toolDanger : stopped || partial || summary.selectedCount == 0 ? .toolWarning : .managerAccent
+        let symbol = stopped ? "pause.fill" : failed ? "xmark" : partial ? "exclamationmark.triangle"
+            : summary.selectedCount == 0 ? "info.circle" : "checkmark"
         return VStack(alignment: .leading, spacing: 18) {
             Label(title, managerSymbol: target.toolSymbol)
                 .font(.callout.weight(.semibold)).foregroundStyle(Color.managerMuted)
             HStack(spacing: 12) {
-                ManagerSymbol(stopped ? "pause.circle" : partial ? "exclamationmark.circle" : "checkmark.circle")
-                    .foregroundStyle(color).font(.system(size: 30, weight: .medium))
+                TaskResultMark(systemName: symbol, tint: color)
                 Text(outcome(summary)).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
             }
 
             Divider()
             if summary.selectedCount > 0 {
-                HStack(alignment: .top, spacing: 20) {
+                ToolButtonFlow(spacing: 24) {
                     metric(L10n.tr("已处理", "Processed"), "\(summary.removedCount) / \(summary.selectedCount)")
                     metric(L10n.tr("处理大小", "Size processed"), FileSizeFormatter.format(summary.freedBytes))
                     if summary.errorCount > 0 {
@@ -430,8 +403,9 @@ struct ModuleContainerView: View {
                 SupportCard()
             }
         }
-        .frame(maxWidth: 560)
-        .padding(24)
+        .padding(22).toolSurface()
+        .frame(maxWidth: 580)
+        .padding(16)
         .sheet(isPresented: $showActivityLog) { LogViewerView() }
     }
 

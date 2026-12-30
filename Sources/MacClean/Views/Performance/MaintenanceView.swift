@@ -4,11 +4,11 @@ import MacCleanKit
 struct MaintenanceView: View {
     @State private var taskStates: [MaintenanceTask: TaskState] = [:]
     @State private var executor = MaintenanceExecutor()
-    @State private var batchProgress: String?
+    @State private var batchProgress: Int?
     /// When non-nil, the confirmation alert is presented for this task.
     @State private var taskAwaitingConfirmation: MaintenanceTask?
 
-    enum TaskState {
+    enum TaskState: Equatable {
         case idle
         case running
         case completed(String)
@@ -17,14 +17,13 @@ struct MaintenanceView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            ToolHeadingLayout {
                 ToolHeader(item: .maintenance, subtitle: L10n.tr("运行系统维护任务，让 Mac 保持健康", "Run system maintenance tasks to keep your Mac healthy", "Выполняйте задачи обслуживания, чтобы поддерживать Mac в хорошем состоянии"))
-                Spacer()
                 // Was "Run All" — but blanket-running every task in this
                 // module hides hours-long Spotlight/Launch-Services
                 // disruption behind a single click. Only fire-and-forget
                 // safe tasks now; advanced ones require per-task consent.
-                Button(batchProgress ?? L10n.tr("运行安全任务", "Run Safe Tasks", "Запустить безопасные задачи")) { runSafeTasks() }
+                Button(L10n.tr("运行安全任务", "Run Safe Tasks", "Запустить безопасные задачи")) { runSafeTasks() }
                     .buttonStyle(ToolActionStyle(.primary))
                     .disabled(!canRunBatch)
             }
@@ -64,10 +63,25 @@ struct MaintenanceView: View {
     private func taskGroup(_ severity: MaintenanceTask.Severity, title: String) -> some View {
         let tasks = MaintenanceTask.allCases.filter { $0.severity == severity }
         return VStack(alignment: .leading, spacing: 9) {
-            Label(title, managerSymbol: severity == .safe ? "checkmark.shield" : "exclamationmark.triangle")
-                .font(.headline)
-                .foregroundStyle(severity == .safe ? Color.managerAccent : Color.orange)
+            HStack {
+                Label(title, managerSymbol: severity == .safe ? "checkmark.shield" : "exclamationmark.triangle")
+                    .font(.headline)
+                    .foregroundStyle(severity == .safe ? Color.managerAccent : Color.orange)
+                Spacer()
+                if severity != .safe || batchProgress == nil {
+                    groupSummary(tasks)
+                }
+            }
             VStack(spacing: 0) {
+                if severity == .safe, let completed = batchProgress, !tasks.isEmpty {
+                    let current = tasks.first(where: isRunning)?.title
+                    let count = L10n.tr("已处理", "Processed") + " \(completed) / \(tasks.count)"
+                    TaskActivity(current ?? L10n.tr("运行中", "Running", "Выполнение"), detail: count,
+                                 progress: Double(completed) / Double(tasks.count))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                    Divider()
+                }
                 ForEach(tasks) { task in
                     if task != tasks.first { Divider().padding(.leading, 64) }
                     taskRow(task)
@@ -75,6 +89,23 @@ struct MaintenanceView: View {
             }
             .padding(.vertical, 4)
             .toolSurface()
+        }
+    }
+
+    @ViewBuilder
+    private func groupSummary(_ tasks: [MaintenanceTask]) -> some View {
+        let results = tasks.compactMap { taskStates[$0] }
+        let completed = results.filter { if case .completed = $0 { return true }; return false }.count
+        // Unsuccessful executions include cancelled authorization prompts.
+        // Show the executor's explanation on the row without guessing why.
+        let other = results.filter { if case .failed = $0 { return true }; return false }.count
+        if completed + other > 0 {
+            let success = L10n.tr("已完成", "Completed", "Готово") + " \(completed)"
+            let processed = L10n.tr("已处理", "Processed") + " \(completed + other)"
+            Text(other > 0 ? success + " · " + processed : success)
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(other > 0 ? Color.toolWarning : Color.managerMuted)
+                .multilineTextAlignment(.trailing)
         }
     }
 
@@ -92,12 +123,12 @@ struct MaintenanceView: View {
                 if case .failed(let message) = taskStates[task] {
                     Text(message)
                         .font(.callout)
-                        .foregroundStyle(Color.managerMuted)
+                        .foregroundStyle(Color.toolWarning)
                         .lineLimit(2).help(message).textSelection(.enabled)
                 } else {
                     Text(task.description)
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.managerMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -105,6 +136,8 @@ struct MaintenanceView: View {
             Spacer()
 
             statusView(for: task)
+                .frame(width: 26, height: 26)
+                .taskStage(taskStates[task])
 
             Button {
                 didTapRun(task)
@@ -113,9 +146,7 @@ struct MaintenanceView: View {
                       ? "exclamationmark.triangle.fill"
                       : "play.fill")
                     .font(.system(size: 14))
-                    .foregroundStyle(task.severity == .advanced
-                                     ? Color.orange.opacity(0.85)
-                                     : Color.primary.opacity(0.6))
+                    .foregroundStyle(task.severity == .advanced ? Color.orange : Color.managerAccent)
             }
             .buttonStyle(ToolIconStyle())
             .disabled(batchProgress != nil || isRunning(task))
@@ -126,6 +157,7 @@ struct MaintenanceView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .background(isRunning(task) ? Color.managerAccent.opacity(0.08) : .clear)
 
     }
 
@@ -133,21 +165,20 @@ struct MaintenanceView: View {
     private func statusView(for task: MaintenanceTask) -> some View {
         switch taskStates[task] {
         case .running:
-            ProgressView()
-                .controlSize(.small)
-                .tint(.primary)
+            TaskSpinner(size: 18)
                 .accessibilityLabel(L10n.tr("运行中", "Running", "Выполнение"))
         case .completed(let output):
-            ManagerSymbol("checkmark.circle.fill")
-                .foregroundStyle(.green)
+            TaskResultMark(systemName: "checkmark", tint: .green, size: 24)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(L10n.tr("已完成", "Completed", "Готово"))
                 .help(output.isEmpty ? L10n.tr("已完成", "Completed", "Готово") : output)
         case .failed(let message):
-            ManagerSymbol("exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+            TaskResultMark(systemName: "exclamationmark.triangle.fill", tint: .toolWarning, size: 24)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(message)
                 .help(message)
         case .idle, .none:
-            EmptyView()
+            Color.clear.accessibilityHidden(true)
         }
     }
 
@@ -196,13 +227,14 @@ struct MaintenanceView: View {
         let safeTasks = MaintenanceTask.allCases.filter { $0.severity == .safe }
         // Reserve the full queue before yielding so a second click can't
         // start another copy of a pending task.
-        batchProgress = "0 / \(safeTasks.count)"
+        for task in safeTasks { taskStates[task] = .idle }
+        batchProgress = 0
         Task {
             defer { batchProgress = nil }
             for (index, task) in safeTasks.enumerated() {
-                batchProgress = L10n.tr("运行中", "Running", "Выполнение") + " \(index + 1) / \(safeTasks.count)"
                 taskStates[task] = .running
                 await executeAndStore(task)
+                batchProgress = index + 1
             }
         }
     }

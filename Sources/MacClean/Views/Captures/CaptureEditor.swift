@@ -261,7 +261,7 @@ struct MarkupEditor: View {
                 document.magnification = min(6, document.magnification + 0.5)
             }.disabled(document.magnification >= 6)
             Spacer(minLength: 1)
-            if document.saving { ProgressView().controlSize(.small) }
+            if document.saving { TaskSpinner(size: 15) }
             editButton("swatchpalette", L10n.tr("提取配色", "Extract palette")) {
                 document.finishText()
                 CaptureColors.shared.show(CaptureSwatch.palette(document.image))

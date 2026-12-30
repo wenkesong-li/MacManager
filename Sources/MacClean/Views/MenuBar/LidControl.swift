@@ -157,7 +157,7 @@ struct LidControl: View {
 
     @ViewBuilder private var action: some View {
         if busy {
-            ProgressView().controlSize(.small)
+            TaskSpinner(size: 15).accessibilityLabel(title)
         } else if session.externalSleepBlock && !session.running && !session.needsRecovery {
             Button(L10n.tr("重新检查", "Check again")) { checkHelper() }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))

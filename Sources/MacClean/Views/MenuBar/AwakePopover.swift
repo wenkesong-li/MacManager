@@ -72,7 +72,7 @@ struct AwakePopover: View {
                     if value != awake.active { awake.toggle() }
                 }))
                 .toggleStyle(.switch).labelsHidden().tint(Color.managerFill)
-                .accessibilityLabel(awake.toggleLabel)
+                .accessibilityLabel(awake.toggleLabel).help(awake.toggleLabel)
                 if awake.active, awake.end != nil {
                     Button(L10n.tr("+15 分钟", "+15 min")) { awake.extend() }
                         .buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -95,7 +95,7 @@ struct AwakePopover: View {
                 Button { showDuration = false } label: {
                     Label(L10n.tr("收起时长", "Hide duration"), managerSymbol: "chevron.up")
                         .font(.caption.weight(.medium)).foregroundStyle(Color.managerMuted)
-                        .frame(maxWidth: .infinity, minHeight: 20).contentShape(Rectangle())
+                        .frame(maxWidth: .infinity, minHeight: 26).contentShape(Rectangle())
                 }.buttonStyle(.plain).modifier(ToolFeedback(radius: 6))
             } else {
                 disclosure(L10n.tr("持续时间", "Duration") + " · " + KeepAwake.label(awake.selectedMinutes),
@@ -104,7 +104,7 @@ struct AwakePopover: View {
             LidControl(compact: true)
                 .padding(11).toolSurface()
             disclosure(L10n.tr("设置", "Settings"), icon: "gearshape", expanded: $showSettings)
-            if showSettings { settings }
+            if showSettings { settings.padding(8).toolSurface() }
         }
     }
 
@@ -179,7 +179,9 @@ struct AwakePopover: View {
                     Text(L10n.tr("键盘快捷键", "Keyboard shortcut"))
                         .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    Text(key ?? L10n.tr("设置", "Set")).foregroundStyle(.secondary)
+                    Text(key ?? L10n.tr("设置", "Set")).foregroundStyle(Color.managerMuted)
+                        .font(.caption.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(Color.managerMuted.opacity(0.09), in: RoundedRectangle(cornerRadius: 6))
                         .fixedSize()
                     ManagerSymbol(editingKey ? "chevron.down" : "chevron.forward").font(.caption).accessibilityHidden(true)
                 }.font(.callout).frame(minHeight: 28).contentShape(Rectangle())

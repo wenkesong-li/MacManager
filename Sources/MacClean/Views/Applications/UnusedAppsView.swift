@@ -26,9 +26,8 @@ struct UnusedAppsView: View {
         let apps = filtered(candidates)
         let unavailable = UnusedApps.usageDataUnavailable(in: records)
         VStack(spacing: 0) {
-            HStack {
+            ToolHeadingLayout {
                 ToolHeader(item: .unusedApps, subtitle: L10n.tr("按占用空间排序，选择应用可查看关联文件", "Sorted by disk space. Review associated files before uninstalling.", "По размеру. Проверьте файлы перед удалением."))
-                Spacer()
                 Button {
                     Task { await reload() }
                 } label: {
@@ -52,7 +51,7 @@ struct UnusedAppsView: View {
                                 Text(h.label).tag(h)
                             }
                         }
-                        .pickerStyle(.menu).labelsHidden().frame(width: 120)
+                        .pickerStyle(.menu).labelsHidden().frame(minWidth: 112, maxWidth: 260)
                         .help(L10n.tr("选择未使用时长", "Choose an inactivity period"))
                     }
                     if !apps.isEmpty {
@@ -73,15 +72,7 @@ struct UnusedAppsView: View {
                     }
                 }
                 if isLoading {
-                    VStack(spacing: 12) {
-                        Spacer()
-                        ProgressView().controlSize(.large)
-                        Text(L10n.tr("正在查找未使用的应用…", "Looking for unused apps…", "Поиск неиспользуемых приложений…"))
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color.managerMuted)
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    CatalogActivity(L10n.tr("正在查找未使用的应用…", "Looking for unused apps…", "Поиск неиспользуемых приложений…"))
                 } else if unavailable {
                     VStack(spacing: 8) {
                         Spacer()

@@ -38,7 +38,9 @@ struct SleepPolicyControl: View {
                 Text(title).font(compact ? .callout.weight(.semibold) : .headline)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 2)
-                if checking { ProgressView().controlSize(.small) }
+                if checking || policy.correcting {
+                    TaskSpinner(size: 15).accessibilityLabel(title)
+                }
                 Toggle(title, isOn: Binding(get: { policy.enabled }, set: { value in
                     guard !busy, value != policy.enabled, !value || canEnable else { return }
                     policy.setEnabled(value)

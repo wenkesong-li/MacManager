@@ -10,6 +10,8 @@ import MacCleanKit
 @MainActor
 @Observable
 final class UpdateCoordinator {
+    static let shared = UpdateCoordinator()
+
     struct PendingUpdate: Identifiable, Equatable {
         let version: String
         let action: UpdateAction
@@ -18,6 +20,7 @@ final class UpdateCoordinator {
 
     private var checking = false
     /// Non-nil when a newer, non-skipped version was found this session.
+    private(set) var availableUpdate: PendingUpdate?
     var pendingUpdate: PendingUpdate?
 
     private let defaults = UserDefaults.standard
@@ -37,19 +40,21 @@ final class UpdateCoordinator {
         return t == 0 ? nil : Date(timeIntervalSinceReferenceDate: t)
     }
 
-    /// Run a check if automatic checks are on and one is due. Safe to call on
-    /// launch and on app-activation; the persisted last-check date throttles it
-    /// to once per `UpdateScheduler.checkInterval`, and one popup per session.
-    func runCheckIfDue() async {
+    /// Homebrew and builds without a signed feed also refresh their badge on
+    /// every open. Keep the daily interval for unsolicited dialogs only.
+    func runCheckIfDue(onOpen: Bool = false) async {
         guard !checking, automaticChecksEnabled, pendingUpdate == nil else { return }
-        guard UpdateScheduler.isCheckDue(now: Date(), lastCheck: lastCheck) else { return }
+        let due = UpdateScheduler.isCheckDue(now: Date(), lastCheck: lastCheck)
+        guard onOpen || due else { return }
 
         checking = true
         defer { checking = false }
         let result = await UpdateChecker.check()
         guard !Task.isCancelled, automaticChecksEnabled else { return }
         // Stamp the time even on failure so a flaky network can't tight-loop.
-        defaults.set(Date().timeIntervalSinceReferenceDate, forKey: Key.lastCheck)
+        if due { defaults.set(Date().timeIntervalSinceReferenceDate, forKey: Key.lastCheck) }
+        if case .failed = result { return }
+        availableUpdate = nil
 
         guard UpdateScheduler.shouldPrompt(
             result: result,
@@ -61,12 +66,14 @@ final class UpdateCoordinator {
             releaseURL: url,
             brewCommand: "brew upgrade --cask mac-manager"
         )
-        pendingUpdate = PendingUpdate(version: version, action: action)
+        availableUpdate = PendingUpdate(version: version, action: action)
+        if due { pendingUpdate = availableUpdate }
     }
 
     /// "Skip this version": never prompt for it again.
     func skip(_ version: String) {
         defaults.set(version, forKey: Key.skipped)
+        availableUpdate = nil
         pendingUpdate = nil
     }
 

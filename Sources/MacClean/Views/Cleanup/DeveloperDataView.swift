@@ -23,7 +23,7 @@ struct DeveloperDeck<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        HStack(spacing: 2) { content() }
+        DeveloperMetricLayout { content() }
             .padding(4)
             .background(LinearGradient(colors: [Color.managerAccent.opacity(0.045),
                                                 DeveloperPalette.violet.opacity(0.025),
@@ -31,6 +31,38 @@ struct DeveloperDeck<Content: View>: View {
                                        startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: RoundedRectangle(cornerRadius: 13))
             .toolSurface()
+    }
+}
+
+/// Keep the three/four metric tabs aligned even when their translated
+/// captions have very different lengths. Avoid a lone fourth tab.
+private struct DeveloperMetricLayout: Layout {
+    private let gap: CGFloat = 3
+
+    private func grid(_ children: Subviews, width: CGFloat?) -> (columns: Int, cell: CGSize, total: CGSize) {
+        let count = max(1, children.count)
+        let available = width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? CGFloat(count) * 175
+        let columns = count == 4 && available < 492 ? 2 : count
+        let rows = (count + columns - 1) / columns
+        let w = max(0, (available + gap) / CGFloat(columns) - gap)
+        let h = children.reduce(CGFloat.zero) { height, child in
+            max(height, child.sizeThatFits(.init(width: w, height: nil)).height)
+        }
+        return (columns, CGSize(width: w, height: h),
+                CGSize(width: available, height: (h + gap) * CGFloat(rows) - gap))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        grid(subviews, width: proposal.width).total
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let placement = grid(subviews, width: bounds.width)
+        for (index, child) in subviews.enumerated() {
+            let x = bounds.minX + CGFloat(index % placement.columns) * (placement.cell.width + gap)
+            let y = bounds.minY + CGFloat(index / placement.columns) * (placement.cell.height + gap)
+            child.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: .init(placement.cell))
+        }
     }
 }
 
@@ -43,42 +75,47 @@ struct DeveloperMetric: View {
     let selected: Bool
     let hint: String
     let action: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.reduceWorkspaceMotion) private var reduced
 
     var body: some View {
         Button(action: action) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    gauge(32)
-                    VStack(alignment: .leading, spacing: 3) {
-                        caption
-                        reading
-                    }
-                }.fixedSize()
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 5) { gauge(18); caption }
-                    reading
-                }
-            }
-            .lineLimit(1).minimumScaleFactor(0.75)
-            .padding(.horizontal, 9)
-            .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-            .background {
-                if selected {
-                    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    shape.fill(LinearGradient(colors: [tint.opacity(0.16), tint.opacity(0.045)],
-                                              startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .overlay(shape.strokeBorder(tint.opacity(0.26)))
-                    Capsule().fill(tint).frame(width: 26, height: 3)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                }
-            }
-            .contentShape(Rectangle())
+            metricLabel
+                .padding(.horizontal, 9).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 58, maxHeight: .infinity, alignment: .leading)
+                .background { if selected { selectionHighlight } }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .modifier(ToolFeedback(radius: 10, tint: tint))
-        .help(hint).accessibilityLabel(title).accessibilityValue(value + " · " + hint)
+        .help("\(title) · \(value)\n\(hint)")
+        .accessibilityLabel(title).accessibilityValue(value + " · " + hint)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var metricLabel: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                gauge(32)
+                VStack(alignment: .leading, spacing: 3) {
+                    caption
+                    reading
+                }
+            }.fixedSize()
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) { gauge(18); caption.lineLimit(2) }
+                reading.lineLimit(2)
+            }
+        }
+        .minimumScaleFactor(0.88).multilineTextAlignment(.leading)
+    }
+
+    private var selectionHighlight: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let colors: [Color] = [self.tint.opacity(0.16), self.tint.opacity(0.045)]
+        let background = LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+        return shape.fill(background)
+            .overlay(shape.strokeBorder(self.tint.opacity(0.26)))
+            .overlay(alignment: .bottom) { Capsule().fill(self.tint).frame(width: 26, height: 3) }
     }
 
     private var caption: some View {
@@ -112,6 +149,7 @@ struct DeveloperDataView: View {
     @State private var query = ""
     @State private var sort = Order.size
     @State private var measured = 0
+    @State private var interrupted = false
     @State private var scanned = false
     @State private var runtimes: [DeveloperRuntime] = []
     @State private var folders = UserDefaults.standard.stringArray(forKey: "developerRuntimeFolders") ?? []
@@ -160,19 +198,20 @@ struct DeveloperDataView: View {
     }
 
     var body: some View {
-        let items = matches
+        let items = task == nil ? matches : []
         let chosen = items.filter { $0.canMove && selected.contains($0.id) }
         VStack(spacing: 13) {
-            HStack {
-                ToolHeader(item: .diskHogs, subtitle: DiskHogsText.subtitle)
-                Spacer(minLength: 4)
+            ToolHeadingLayout {
+                ToolHeader(item: .diskHogs, subtitle: inventorySubtitle)
                 if kind != nil || !containers {
                     RuntimeVersionButton(request: $versions, scope: "developer.data")
                         .disabled(moving || runtimeBusy || upgrades.busy || review != nil)
                     if task != nil {
-                        ProgressView().controlSize(.small)
-                        Button(L10n.tr("停止扫描", "Stop scan")) { stop() }
-                            .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                        Button(L10n.tr("停止扫描", "Stop scan")) {
+                            stop()
+                            interrupted = true
+                        }
+                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
                     } else {
                         Button { scan() } label: {
                             Label(scanned ? L10n.tr("重新扫描", "Rescan") : L10n.tr("扫描", "Scan"),
@@ -209,6 +248,7 @@ struct DeveloperDataView: View {
                     }.padding(10).toolSurface()
                 }
                 inventory(items, chosen: chosen)
+                    .taskStage(task != nil)
             }
         }
         .padding(.horizontal, 22).padding(.vertical, 17)
@@ -255,21 +295,20 @@ struct DeveloperDataView: View {
 
     private func inventory(_ items: [DevEntry], chosen: [DevEntry]) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 9) {
-                ToolSearchField(L10n.tr("搜索名称、版本或路径", "Search name, version or path"), text: $query)
-                Text("\(items.count)").foregroundStyle(.secondary).monospacedDigit()
+            ToolHeadingLayout(spacing: 8, minimumTitleWidth: 214) {
+                HStack {
+                    ToolSearchField(L10n.tr("搜索名称、版本或路径", "Search name, version or path"), text: $query)
+                        .frame(minWidth: 165)
+                    Text("\(items.count)").foregroundStyle(Color.managerMuted).monospacedDigit().fixedSize()
+                }
                 Picker(L10n.tr("排序", "Sort"), selection: $sort) {
                     ForEach(Order.allCases) { Text($0.title).tag($0) }
-                }.labelsHidden().frame(width: 133)
+                }.labelsHidden().frame(minWidth: 112, maxWidth: 245)
             }.padding(.horizontal, 13).padding(.vertical, 10)
             .background(Color.managerAccent.opacity(0.025))
             Divider()
             if task != nil {
-                VStack(spacing: 12) {
-                    ProgressView().controlSize(.regular)
-                    Text(L10n.format("正在扫描，已统计 \(measured) 项", "Scanning · \(measured) measured"))
-                        .foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                CatalogActivity(L10n.format("正在扫描，已统计 \(measured) 项", "Scanning · \(measured) measured"))
             } else if items.isEmpty {
                 ContentUnavailableView {
                     Label(emptyTitle, managerSymbol: query.isEmpty ? "externaldrive" : "magnifyingglass")
@@ -302,6 +341,13 @@ struct DeveloperDataView: View {
         .disabled(moving || upgrades.busy)
     }
 
+    private var inventorySubtitle: String {
+        guard interrupted else { return DiskHogsText.subtitle }
+        return scanned
+            ? L10n.tr("已停止扫描，仍显示上次结果。", "Scan stopped. Showing previous results.")
+            : L10n.tr("扫描已停止", "Scan stopped")
+    }
+
     private var emptyTitle: String {
         if !query.isEmpty { return L10n.tr("没有匹配的项目", "No matches") }
         if !scanned { return L10n.tr("扫描已停止", "Scan stopped") }
@@ -313,9 +359,8 @@ struct DeveloperDataView: View {
         let size = FileSizeFormatter.format(chosen.reduce(0) { $0 + $1.bytes })
         return HStack(spacing: 10) {
             if moving {
-                ProgressView().controlSize(.small)
-                Text(L10n.tr("正在移到废纸篓…", "Moving to Trash…"))
-                Spacer()
+                TaskActivity(L10n.tr("正在移到废纸篓…", "Moving to Trash…"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else if kind == .installed || eligible.isEmpty || task != nil {
                 Text(scopeNote).foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -353,11 +398,12 @@ struct DeveloperDataView: View {
         generation &+= 1
         let token = generation
         measured = 0
+        interrupted = false
         selected.removeAll()
         task = Task {
             let result = await DeveloperInventory.scanWithRuntimes(folders: folders.map { URL(filePath: $0) }) { count in
                 Task { @MainActor in
-                    if generation == token, task != nil { measured = count }
+                    if generation == token, task != nil { measured = max(measured, count) }
                 }
             }
             guard !Task.isCancelled, generation == token else { return }

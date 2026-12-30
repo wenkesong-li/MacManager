@@ -16,7 +16,7 @@ struct ToolFilter<Value: Hashable>: View {
             self.count = count
         }
 
-        var label: String { count.map { title + " \($0)" } ?? title }
+        var label: String { count.map { title + " " + $0.formatted() } ?? title }
     }
 
     let title: String
@@ -25,6 +25,8 @@ struct ToolFilter<Value: Hashable>: View {
     var allowsTwoRows = false
     @Environment(\.reduceWorkspaceMotion) private var reduced
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
     @FocusState private var focus: Value?
 
     var body: some View {
@@ -64,7 +66,7 @@ struct ToolFilter<Value: Hashable>: View {
             .background(Color.managerAccent.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
         .accessibilityLabel(title).accessibilityValue(label)
         .help(title + " · " + label)
     }
@@ -77,27 +79,38 @@ struct ToolFilter<Value: Hashable>: View {
                     if !active { selection = item.value }
                 } label: {
                     HStack(spacing: 5) {
-                        if icons { ManagerSymbol(item.icon).font(.system(size: 12, weight: .medium)) }
+                        if icons {
+                            ManagerSymbol(item.icon).font(.system(size: 13, weight: .medium))
+                                .accessibilityHidden(true)
+                        }
                         Text(item.title).font(.system(size: 13, weight: .medium))
                         if let count = item.count {
-                            Text("\(count)").font(.caption.monospacedDigit().weight(.medium))
-                                .padding(.horizontal, 5).padding(.vertical, 1)
-                                .background(.primary.opacity(0.065), in: Capsule())
+                            Text(count.formatted()).font(.caption.monospacedDigit().weight(.semibold))
+                                .padding(.horizontal, 5).padding(.vertical, 2)
+                                .background(active ? Color.managerAccent.opacity(0.12) : Color.managerMuted.opacity(0.09),
+                                            in: RoundedRectangle(cornerRadius: 6))
                         }
                     }
                     .foregroundStyle(active ? Color.managerAccent : Color.managerMuted)
                     .padding(.horizontal, icons ? 9 : 6)
                     .frame(minHeight: 32)
                     .contentShape(Rectangle())
+                    .background {
+                        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        if active {
+                            shape.fill(Color.managerAccent.opacity(0.115))
+                                .overlay(shape.strokeBorder(Color.managerAccent.opacity(contrast == .increased ? 0.8 : 0.28)))
+                        }
+                    }
                     .overlay(alignment: .bottom) {
-                        Capsule().fill(Color.managerAccent)
-                            .frame(height: 2.5).padding(.horizontal, 6)
-                            .scaleEffect(x: active ? 1 : 0.2).opacity(active ? 1 : 0)
+                        if active && (differentiate || contrast == .increased) {
+                            Capsule().fill(Color.primary).frame(height: 2).padding(.horizontal, 8)
+                        }
                     }
                     .animation(reduced ? nil : .easeOut(duration: 0.16), value: active)
                 }
                 .buttonStyle(.plain)
-                .modifier(ToolFeedback(radius: 7, tint: .managerAccent))
+                .modifier(ToolFeedback(radius: 9, tint: .managerAccent))
                 .focused($focus, equals: item.value)
                 .help(item.label)
                 .accessibilityLabel(item.label)

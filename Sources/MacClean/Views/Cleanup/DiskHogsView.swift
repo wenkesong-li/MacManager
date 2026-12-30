@@ -29,7 +29,7 @@ struct DiskHogsView: View {
             HStack {
                 Text(L10n.tr("Docker 和 Xcode 模拟器", "Docker & Xcode simulators")).font(.headline)
                 Spacer()
-                if isWorking { ProgressView().controlSize(.small) }
+                if isWorking { TaskSpinner() }
                 Button {
                     startWork { await reload() }
                 } label: {
@@ -39,15 +39,16 @@ struct DiskHogsView: View {
                 .disabled(isLoading || isWorking)
             }
             .padding(.bottom, 10)
+            if isWorking {
+                TaskTrack(progress: nil)
+                    .accessibilityLabel(L10n.tr("正在清理", "Cleaning", "Очистка"))
+                    .padding(.bottom, 8)
+            }
 
             Group {
                 if isLoading {
-                    VStack {
-                        Spacer()
-                        ProgressView().controlSize(.large)
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    CatalogActivity(L10n.tr("正在加载项目...", "Loading items...", "Загрузка объектов..."),
+                                    detail: L10n.tr("Docker 和 Xcode 模拟器", "Docker & Xcode simulators"))
                 } else if dockerState == .notInstalled && dockerDiskImageSize == nil
                             && devices.isEmpty && runtimes.isEmpty && statusLines.isEmpty {
                     ToolEmptyState(DiskHogsText.nothingFound, symbol: "internaldrive.fill")
@@ -74,6 +75,7 @@ struct DiskHogsView: View {
                     .padding(.horizontal, 8)
                 }
             }
+            .taskStage(isLoading || isWorking)
             .toolSurface()
 
         }

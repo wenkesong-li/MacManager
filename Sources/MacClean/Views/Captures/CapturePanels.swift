@@ -295,11 +295,13 @@ private struct TranscriptEditor: View {
             .padding(11).toolSurface()
             .overlay {
                 if busy {
-                    ProgressView(L10n.tr("正在本机识别文字…", "Recognizing text on this Mac…"))
+                    TaskActivity(L10n.tr("正在本机识别文字…", "Recognizing text on this Mac…"))
+                        .frame(maxWidth: 320).padding(.horizontal, 14)
                 } else if text.isEmpty {
                     Text(recognitionError ?? L10n.tr("没有识别到文字", "No text detected"))
                         .foregroundStyle(.secondary).padding().allowsHitTesting(false)
                 }
             }
+            .taskStage(busy)
     }
 }

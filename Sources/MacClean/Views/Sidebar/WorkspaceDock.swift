@@ -211,19 +211,19 @@ struct WorkspaceDock: View {
         let wide = theme == .glacier
         return GeometryReader { box in
             let compact = box.size.height < 630
-            let row: CGFloat = wide ? (compact ? 33 : 39) : (compact ? 40 : 46)
-            let gap: CGFloat = wide ? (compact ? 2 : 5) : (compact ? 3 : 7)
+            let row: CGFloat = wide ? (compact ? 34 : 39) : (compact ? 42 : 48)
+            let gap: CGFloat = wide ? (compact ? 2 : 5) : (compact ? 3 : 6)
             VStack(spacing: 0) {
                 wordmark(showTitle: wide)
                     .padding(.top, compact ? 35 : 49)
-                    .padding(.bottom, wide ? (compact ? 10 : 18) : (compact ? 12 : 29))
+                    .padding(.bottom, wide ? (compact ? 10 : 18) : (compact ? 12 : 24))
                 if wide { findButton.padding(.bottom, compact ? 9 : 13) }
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: gap) {
                             ForEach(map.routes) { route in
                                 if wide, let heading = heading(before: route, in: map.routes) {
-                                    Text(heading).font(.system(size: 11, weight: .semibold))
+                                    Text(heading).font(.system(size: 11.5, weight: .semibold))
                                         .foregroundStyle(Color.managerMuted)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .padding(.leading, 12).padding(.top, compact ? 4 : 12)
@@ -300,6 +300,8 @@ struct WorkspaceDock: View {
                             Text(L10n.tr("搜索工具", "Find tools")).fixedSize()
                             Spacer(minLength: 0)
                             Text(key.display).font(.system(size: 11, weight: .medium)).fixedSize()
+                                .padding(.horizontal, 4).padding(.vertical, 2)
+                                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
                         }
                     }
                     Text(L10n.tr("搜索工具", "Find tools"))
@@ -371,13 +373,14 @@ struct WorkspaceDock: View {
         return Button { open(route, in: map) } label: {
             HStack(spacing: 9) {
                 if vertical {
-                    VStack(spacing: 3) {
+                    VStack(spacing: 4) {
                         ManagerSymbol(route.symbol)
-                            .font(.system(size: 17, weight: active ? .semibold : .medium))
+                            .font(.system(size: 18, weight: active ? .semibold : .medium))
                             .symbolVariant(active ? .fill : .none)
                             .frame(height: 19).accessibilityHidden(true)
-                        Text(route.shortLabel).font(.system(size: 10.5, weight: active ? .semibold : .medium))
+                        Text(route.shortLabel).font(.system(size: 11.5, weight: active ? .semibold : .medium))
                             .multilineTextAlignment(.center)
+                            .allowsTightening(true)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else if format == .wide || format == .icon {
@@ -398,7 +401,7 @@ struct WorkspaceDock: View {
             .foregroundStyle(foreground)
             .padding(.horizontal, format == .icon ? 0 : format == .short ? 8 : 11)
             .padding(.vertical, format == .wide || vertical ? 4 : 0)
-            .frame(width: vertical ? 69 : format == .icon ? height : nil)
+            .frame(width: vertical ? 74 : format == .icon ? height : nil)
             .frame(minHeight: height)
             .background {
                 if active {
@@ -446,19 +449,13 @@ struct NavigationButtonStyle: ButtonStyle {
     let radius: CGFloat
     @Environment(\.reduceWorkspaceMotion) private var reduce
     @Environment(\.isEnabled) private var enabled
-    @State private var hover = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let over = enabled && hover
         let down = enabled && configuration.isPressed
-        let amount: CGFloat = down ? 0.965 : over ? 1.018 : 1
         configuration.label
             .modifier(ToolFeedback(radius: radius, pressed: down, tint: tint))
             .opacity(down ? 0.82 : 1)
-            .scaleEffect(reduce ? 1 : amount)
-            .animation(reduce ? nil : .easeOut(duration: 0.13), value: over)
-            .animation(reduce ? nil : .spring(duration: 0.19, bounce: 0.09), value: down)
+            .animation(reduce ? nil : .easeOut(duration: 0.13), value: down)
             .contentShape(Rectangle())
-            .onHover { hover = $0 }
     }
 }

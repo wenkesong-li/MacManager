@@ -74,7 +74,11 @@ struct HomePinnedTools: View {
                 }
                 .buttonStyle(HomeShortcutStyle(radius: 12))
             } else {
-                toolGrid(displayed, pinned: pinned)
+                if !pinned.isEmpty { toolGrid(pinned) }
+                if !automatic.isEmpty {
+                    recommendations(automatic, pinned: pinned)
+                        .padding(.top, short ? 2 : 6)
+                }
             }
         }
         .padding(.horizontal, dock ? 15 : 0)
@@ -96,7 +100,7 @@ struct HomePinnedTools: View {
         Button { editing = true } label: {
             HStack(spacing: 6) {
                 ManagerGlyph("sliders-horizontal", size: 14).accessibilityHidden(true)
-                Text(L10n.tr("全部工具", "All tools"))
+                Text(L10n.tr("编辑", "Edit"))
                     .font(.callout.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -113,12 +117,12 @@ struct HomePinnedTools: View {
 
     private var columns: Int { max(1, min(availableColumns, columnCount)) }
 
-    private func toolGrid(_ items: [SidebarItem], pinned: [SidebarItem]) -> some View {
+    private func toolGrid(_ items: [SidebarItem]) -> some View {
         let column = GridItem(.flexible(minimum: 0), spacing: 8, alignment: .top)
         let minWidth = HomeToolLayout.minimumWidth(for: items)
         return LazyVGrid(columns: Array(repeating: column, count: columns), spacing: short ? 6 : 10) {
             ForEach(items) { item in
-                shortcut(item, pinned, displayed: items)
+                shortcut(item, items)
             }
         }
         // Measure the actual dock, which may be much narrower than its window.
@@ -127,44 +131,66 @@ struct HomePinnedTools: View {
         } action: { availableColumns = $0 }
     }
 
-    private var suggestionBadge: some View {
-        ManagerGlyph("sparkles", size: short ? 10 : 12)
-            .foregroundStyle(Color.white)
-            .frame(width: short ? 16 : 19, height: short ? 16 : 19)
-            .background(theme.fill, in: Circle())
-            .overlay(Circle().strokeBorder(Color.managerPanel, lineWidth: 1.5))
-            .padding(.top, -4).padding(.trailing, -6)
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
+    private func recommendations(_ items: [SidebarItem], pinned: [SidebarItem]) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                ManagerGlyph("sparkles", size: 14)
+                    .foregroundStyle(theme.accent).accessibilityHidden(true)
+                Text(L10n.tr("自动推荐", "Suggested"))
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Color.managerMuted)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 9),
+                                     count: min(3, columns)), spacing: 8) {
+                ForEach(items) { item in
+                    HStack(spacing: 3) {
+                        shortcut(item, pinned)
+                        Button { HomeTools.toggle(item, in: &tools) } label: {
+                            ManagerGlyph("pin", size: 14).foregroundStyle(theme.accent)
+                        }
+                        .buttonStyle(ToolIconStyle(compact: true))
+                        .help(L10n.tr("固定到首页", "Pin to Home"))
+                        .accessibilityLabel(L10n.tr("固定 ", "Pin ") + item.title)
+                        .padding(.trailing, 5)
+                    }
+                    .background(Color.managerPanel.opacity(0.42), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12)
+                            .strokeBorder(theme.accent.opacity(0.14)).allowsHitTesting(false)
+                    }
+                }
+            }
+        }
     }
 
-    private func shortcut(_ item: SidebarItem, _ pinned: [SidebarItem], displayed: [SidebarItem]) -> some View {
+    private func shortcut(_ item: SidebarItem, _ pinned: [SidebarItem]) -> some View {
         let recommended = !pinned.contains(item)
         let over = hovered == item && !reduce
-        let neighboring = !reduce && theme == .dawn && hovered.map { other in
-            guard let a = displayed.firstIndex(of: item), let b = displayed.firstIndex(of: other) else { return false }
+        let neighboring = !recommended && !reduce && theme == .dawn && hovered.map { other in
+            guard let a = pinned.firstIndex(of: item), let b = pinned.firstIndex(of: other) else { return false }
             return a / columns == b / columns && abs(a - b) == 1
         } == true
         let dock = theme == .dawn
         return Button { ManagerStatus.shared.open(item) } label: {
-            VStack(spacing: short ? 6 : 9) {
-                ToolGlyph(item: item, size: short ? 38 : dock ? 50 : 46)
-                    .overlay(alignment: .topTrailing) {
-                        if recommended { suggestionBadge }
-                    }
+            let layout = recommended ? AnyLayout(HStackLayout(spacing: 9)) : AnyLayout(VStackLayout(spacing: short ? 6 : 9))
+            layout {
+                ToolGlyph(item: item, size: recommended ? 26 : short ? 38 : dock ? 50 : 46)
                     .scaleEffect(over ? (dock ? 1.13 : 1.08) : neighboring ? 1.04 : 1)
-                    .offset(y: over ? (dock ? -5 : -3) : neighboring ? -2 : 0)
+                    .offset(y: recommended ? 0 : over ? (dock ? -5 : -3) : neighboring ? -2 : 0)
                     .animation(reduce ? nil : .smooth(duration: 0.21), value: hovered)
-                Text(item.title).font(.system(size: 13, weight: .medium))
-                    .multilineTextAlignment(.center)
+                Text(item.title).font(.system(size: recommended ? 12.5 : 13, weight: .medium))
+                    .multilineTextAlignment(recommended ? .leading : .center)
                     .allowsTightening(true)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, recommended ? 0 : 5)
             }
-            .padding(.vertical, short ? 8 : 12)
-            .frame(maxWidth: .infinity, minHeight: short ? 80 : (theme == .polar ? 104 : 96), alignment: .top)
+            .padding(.leading, recommended ? 10 : 0)
+            .padding(.vertical, recommended ? 6 : short ? 8 : 12)
+            .frame(maxWidth: .infinity, minHeight: recommended ? 44 : short ? 80 : (theme == .polar ? 104 : 96),
+                   alignment: recommended ? .leading : .top)
             .background {
-                if theme == .polar { Color.clear.toolSurface() }
+                if !recommended && theme == .polar { Color.clear.toolSurface() }
             }
             .overlay {
                 if target == item {
@@ -174,7 +200,7 @@ struct HomePinnedTools: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(HomeShortcutStyle())
+        .buttonStyle(HomeShortcutStyle(radius: recommended ? 11 : 16))
         .help(recommended ? item.title + " · " + L10n.tr("自动推荐", "Suggested") : item.launchHelp)
         .accessibilityLabel(recommended ? item.title + " · " + L10n.tr("自动推荐", "Suggested") : item.title)
         .onHover { inside in
@@ -399,7 +425,7 @@ private struct HomeToolEditor: View {
         HStack(spacing: 5) {
             ManagerGlyph("sparkles", size: 14).foregroundStyle(Color.managerAccent).accessibilityHidden(true)
             ToolGlyph(item: item, size: 24)
-            Text(item.title).lineLimit(2).help(item.title)
+            Text(item.title).fixedSize(horizontal: false, vertical: true).help(item.title)
             Spacer(minLength: 2)
             Button { pinned.append(item) } label: { ManagerGlyph("pin", size: 15) }
                 .help(L10n.tr("固定到首页", "Pin to Home"))
@@ -417,7 +443,7 @@ private struct HomeToolEditor: View {
         return HStack(spacing: 5) {
             ManagerGlyph("grip-vertical", size: 14).foregroundStyle(.tertiary).accessibilityHidden(true)
             ToolGlyph(item: item, size: 24)
-            Text(item.title).lineLimit(2).help(item.title)
+            Text(item.title).fixedSize(horizontal: false, vertical: true).help(item.title)
             Spacer(minLength: 2)
             Button { shift(item, by: -1) } label: { ManagerGlyph("chevron-up", size: 15) }
                 .disabled(index == 0)

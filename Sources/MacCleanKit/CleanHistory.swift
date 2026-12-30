@@ -11,12 +11,19 @@ public struct CleanHistoryItem: Equatable, Codable, Sendable, Identifiable {
     /// location. Entries without it are never restored.
     public let trashFileID: UInt64?
 
-    public init(id: UUID, originalPath: String, trashPath: String, bytes: UInt64, trashFileID: UInt64? = nil) {
+    // Optional for older archives. Inodes may be recycled after emptying Trash.
+    public let trashBirthSeconds: Int?
+    public let trashBirthNanoseconds: Int?
+
+    public init(id: UUID, originalPath: String, trashPath: String, bytes: UInt64, trashFileID: UInt64? = nil,
+                trashBirthSeconds: Int? = nil, trashBirthNanoseconds: Int? = nil) {
         self.id = id
         self.originalPath = originalPath
         self.trashPath = trashPath
         self.bytes = bytes
         self.trashFileID = trashFileID
+        self.trashBirthSeconds = trashBirthSeconds
+        self.trashBirthNanoseconds = trashBirthNanoseconds
     }
 }
 
@@ -144,9 +151,11 @@ public enum CleanHistoryStore {
 
     public static func removing(
         itemIDs: Set<UUID>,
-        from sessions: [CleanHistorySession]
+        from sessions: [CleanHistorySession],
+        sessionID: UUID? = nil
     ) -> [CleanHistorySession] {
         sessions.compactMap { session in
+            if let sessionID, sessionID != session.id { return session }
             guard !session.items.isEmpty else { return nil }
             guard session.items.contains(where: { itemIDs.contains($0.id) }) else { return session }
             let kept = session.items.filter { !itemIDs.contains($0.id) }

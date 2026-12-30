@@ -8,11 +8,46 @@ struct LargeOldFilesView: View {
     @State private var isScanning = false
     @State private var scanTask: Task<Void, Never>?
     @State private var scanComplete = false
+    @State private var deniedPaths: [URL] = []
     @State private var completion: CleanSummary?
     @State private var cleaning: CleaningEngine.Progress?
     @State private var cleanTask: Task<Void, Never>?
 
+    @State private var downloads = false
+    @State private var movingDownloads = false
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ToolFilter(title: L10n.tr("文件范围", "File scope"), selection: $downloads, options: [
+                .init(false, L10n.tr("大文件与旧文件", "Large & Old Files"), "doc.text.magnifyingglass"),
+                .init(true, L10n.tr("下载整理", "Organize Downloads"), "arrow.down.circle")
+            ])
+            .padding(.horizontal, 20).padding(.top, 10)
+            .disabled(isScanning || cleaning != nil || movingDownloads)
+            if downloads {
+                DownloadsView(moving: $movingDownloads)
+            } else {
+                if scanComplete, !deniedPaths.isEmpty, !results.isEmpty, cleaning == nil, completion == nil {
+                    HStack {
+                        Label(L10n.tr("部分文件夹无法读取，以下仅显示可访问的文件。",
+                                      "Some folders could not be read. Only accessible files are shown."),
+                              managerSymbol: "exclamationmark.triangle")
+                            .font(.callout)
+                            .help(deniedPaths.prefix(10).map(\.path).joined(separator: "\n"))
+                        Spacer()
+                        Button(L10n.tr("打开设置", "Open Settings")) {
+                            PermissionManager.shared.openFullDiskAccessSettings()
+                        }
+                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                    }
+                    .padding(.horizontal, 20).padding(.top, 8)
+                }
+                largeFiles
+            }
+        }
+    }
+
+    private var largeFiles: some View {
         ModuleContainerView(
             title: L10n.tr("大文件与旧文件", "Large & Old Files", "Большие и старые файлы"),
             subtitle: L10n.tr(
@@ -28,17 +63,23 @@ struct LargeOldFilesView: View {
             scanComplete: scanComplete,
             completion: completion,
             cleaning: cleaning,
+            permissionDenied: !deniedPaths.isEmpty,
             onScan: scan,
             onCancelScan: reset,
             onClean: clean,
             onCancelClean: { cleanTask?.cancel() },
-            onReset: reset
+            onReset: reset,
+            onGrantAccess: { PermissionManager.shared.openFullDiskAccessSettings() }
         )
         .onAppear {
             if let e = appState.scanResultsStore.entry(for: .largeOldFiles) {
                 results = e.results
                 selectedItems = e.selection
                 scanComplete = e.scanComplete
+                deniedPaths = e.permissionDeniedPaths
+            } else if scanComplete && completion == nil && cleaning == nil {
+                // Downloads may have removed files while this tab was hidden.
+                reset()
             }
         }
         .onDisappear {
@@ -51,7 +92,8 @@ struct LargeOldFilesView: View {
                 results: results,
                 selection: selectedItems,
                 scanComplete: scanComplete,
-                for: .largeOldFiles
+                for: .largeOldFiles,
+                permissionDeniedPaths: deniedPaths
             )
         }
     }
@@ -61,9 +103,10 @@ struct LargeOldFilesView: View {
         reset()
         isScanning = true
         scanTask = Task {
-            let found = await LargeOldFilesModule().scan()
+            let found = await LargeOldFilesModule().scanReportingPermissions()
             guard !Task.isCancelled else { return }
-            results = found
+            results = found.results
+            deniedPaths = found.permissionDeniedPaths
             scanTask = nil
             isScanning = false
             scanComplete = true
@@ -71,16 +114,19 @@ struct LargeOldFilesView: View {
     }
 
     private func clean() {
-        let preCleanSelectedCount = selectedItems.count
+        let selection = selectedItems
+        let snapshot = results
+        let preCleanSelectedCount = selection.count
         cleaning = CleaningEngine.Progress(
             totalItems: preCleanSelectedCount,
             processedItems: 0, removedSoFar: 0, freedBytesSoFar: 0
         )
         cleanTask = Task {
             let result = await CleanActions.executeUserClean(
-                results: results,
-                selectedItems: selectedItems,
+                items: snapshot.flatMap(\.items),
+                selectedItems: selection,
                 engine: appState.cleaningEngine,
+                verifyBeforeTrash: LargeOldFilesModule.isCurrent,
                 onProgress: { progress in
                     Task { @MainActor in
                         guard cleaning != nil else { return }
@@ -104,6 +150,7 @@ struct LargeOldFilesView: View {
         scanTask?.cancel()
         scanTask = nil
         isScanning = false
+        deniedPaths = []
         appState.scanResultsStore.clear(.largeOldFiles)
         results = []; selectedItems = []; completion = nil; cleaning = nil; cleanTask = nil; scanComplete = false
     }

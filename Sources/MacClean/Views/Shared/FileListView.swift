@@ -145,37 +145,22 @@ public struct FileListView: View {
     /// Compact sort control above the list. Defaults to largest-first; lets the
     /// user flip to smallest-first or name order.
     private var sortBar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                if showsBulkSelection { selectionControls }
-                Spacer(minLength: 8)
-                sortControl
+        ToolHeadingLayout(spacing: 8) {
+            if showsBulkSelection {
+                ToolButtonFlow(spacing: 6) {
+                    selectAllButton
+                    selectSafeButton
+                    deselectAllButton
+                }
+                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .disabled(results.isEmpty)
+            } else {
+                Color.clear.frame(width: 0, height: 0)
             }
-            VStack(alignment: .leading, spacing: 8) {
-                if showsBulkSelection { selectionControls }
-                HStack { Spacer(); sortControl }
-            }
+            sortControl
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-    }
-
-    private var selectionControls: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                selectAllButton
-                selectSafeButton
-                deselectAllButton
-            }
-            .fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) { selectAllButton; selectSafeButton }
-                deselectAllButton
-            }
-        }
-        .buttonStyle(ToolActionStyle(.secondary, compact: true))
-        .font(.caption)
-        .disabled(results.isEmpty)
     }
 
     private var selectAllButton: some View {
@@ -206,7 +191,7 @@ public struct FileListView: View {
     }
 
     private var sortControl: some View {
-        HStack(spacing: 6) {
+        ToolButtonFlow(spacing: 6, trailing: true) {
             Button {
                 reviewing = true
             } label: {
@@ -279,8 +264,9 @@ private struct SelectionReview: View {
                     }
                 }.buttonStyle(ToolActionStyle(.secondary, compact: true)).padding(.vertical, 4)
             }
+            .disabled(loading)
             .overlay {
-                if loading { ProgressView() }
+                if loading { TaskSpinner() }
                 else if paths.isEmpty {
                     Text(L10n.tr("没有匹配的已选项目", "No matching selected items", "Нет совпадений"))
                 }

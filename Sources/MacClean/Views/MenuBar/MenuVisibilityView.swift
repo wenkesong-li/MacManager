@@ -26,7 +26,6 @@ struct MenuVisibilityView: View {
                 Label(L10n.tr("系统显示开关", "Menu bar visibility"), managerSymbol: "switch.2")
                     .font(.headline)
                 Spacer()
-                if controls.busy { ProgressView().controlSize(.small) }
                 Button { controls.openSettings() } label: {
                     Label(L10n.tr("系统设置", "Settings"), managerSymbol: "arrow.up.forward.app")
                 }.buttonStyle(ToolActionStyle(.secondary, compact: true))
@@ -41,7 +40,9 @@ struct MenuVisibilityView: View {
                 Button(MenuShelf.permissionName) { MenuShelf.shared.permissions() }
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
             }
-            if !controls.message.isEmpty {
+            if controls.busy {
+                TaskActivity(L10n.tr("正在同步系统显示开关…", "Syncing visibility switches…"))
+            } else if !controls.message.isEmpty {
                 Label(controls.message, managerSymbol: controls.verified ? "checkmark.circle.fill" : "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(controls.verified ? Color.green : .orange)
                     .fixedSize(horizontal: false, vertical: true)

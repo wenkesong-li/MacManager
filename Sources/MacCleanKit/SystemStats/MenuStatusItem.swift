@@ -349,7 +349,7 @@ private struct StatusPreview: View {
 
     private var summary: some View {
         VStack(spacing: 12) {
-            MenuOverview(stats: stats, speed: speed)
+            MenuOverview(stats: stats, speed: speed, openModule: openModule)
             LocalTrashRow(onTrashAction: onTrashAction)
         }
     }
@@ -412,7 +412,13 @@ package struct MenuOverview: View {
     private let stats: SystemStatsCollector.SystemStats?
     private let speed: NetworkSpeedMonitor.NetworkSpeed?
 
-    package init(stats: SystemStatsCollector.SystemStats?, speed: NetworkSpeedMonitor.NetworkSpeed?) {
+    // Hover-only previews have no navigation callback. The click panel
+    // uses the same destinations as the shortcut shelf.
+    private let openModule: ((String?) -> Void)?
+
+    package init(stats: SystemStatsCollector.SystemStats?, speed: NetworkSpeedMonitor.NetworkSpeed?,
+                 openModule: ((String?) -> Void)? = nil) {
+        self.openModule = openModule
         self.stats = stats
         self.speed = speed
     }
@@ -423,7 +429,7 @@ package struct MenuOverview: View {
                 ManagerMark(size: 26).accessibilityHidden(true)
                 let title = WorkspaceName.title(nickname, fallback: MCConstants.appName)
                 Text(verbatim: title).font(.system(size: 16, weight: .bold)).minimumScaleFactor(0.83)
-                    .lineLimit(1).truncationMode(.tail).help(title)
+                    .lineLimit(1).truncationMode(.tail).help(title).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 styleButtons
                 if let stats, let level = stats.batteryLevel, level.isFinite {
@@ -569,17 +575,38 @@ package struct MenuOverview: View {
         let colors = ManagerTheme.current.spectrum
         let graphics = stats.gpuUsage.map { "GPU \($0.formatted(.percent.precision(.fractionLength(0))))" }
         return HStack(spacing: 3) {
-            MenuUsageDial(title: "CPU", symbol: "cpu", value: stats.cpuUsage,
+            metric(.optimization, title: "CPU", symbol: "cpu", value: stats.cpuUsage,
                           detail: graphics ?? L10n.tr("处理器", "Processor"), color: colors[0])
-            MenuUsageDial(title: L10n.tr("内存", "Memory", "Память"), symbol: "memorychip",
+            metric(.optimization, title: L10n.tr("内存", "Memory", "Память"), symbol: "memorychip",
                           value: stats.memoryTotal > 0 ? stats.memoryPressure : nil,
                           detail: "\(FileSizeFormatter.format(stats.memoryUsed)) / \(FileSizeFormatter.format(stats.memoryTotal))",
                           color: colors[1])
-            MenuUsageDial(title: L10n.tr("磁盘", "Disk", "Диск"), symbol: "internaldrive",
+            metric(.spaceLens, title: L10n.tr("磁盘", "Disk", "Диск"), symbol: "internaldrive",
                           value: stats.diskTotal > 0 ? disk.usedFraction : nil,
                           detail: free + " " + L10n.tr("可用", "free", "свободно"), color: colors[2])
         }
         .frame(height: 117)
+    }
+
+    @ViewBuilder
+    private func metric(_ destination: SidebarItem, title: String, symbol: String, value: Double?,
+                        detail: String, color: Color) -> some View {
+        let dial = MenuUsageDial(title: title, symbol: symbol, value: value, detail: detail, color: color)
+        if let openModule {
+            Button { openModule(destination.deepLinkID) } label: {
+                dial.foregroundStyle(MenuInk.title)
+                    .overlay(alignment: .topTrailing) {
+                        ManagerSymbol("arrow.up.forward").font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(ManagerTheme.current.muted).padding(5)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+            }
+            .buttonStyle(MenuActionStyle(quiet: true))
+            .accessibilityHint(destination.title)
+            .help(title + " · " + detail + "  →  " + destination.title)
+        } else {
+            dial
+        }
     }
 
     private func reading(_ symbol: String, _ label: String, _ value: String) -> some View {
@@ -589,7 +616,7 @@ package struct MenuOverview: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityValue(value)
-        .help(label)
+        .help(label + " · " + value)
     }
 
     private func uptime(_ seconds: TimeInterval) -> String {
@@ -631,9 +658,11 @@ private struct MenuUsageDial: View {
             }
             .frame(width: 94, height: 94)
             Text(caption).font(.system(size: 11)).foregroundStyle(ManagerTheme.current.muted)
-                .lineLimit(1).minimumScaleFactor(0.76)
+                .lineLimit(1).minimumScaleFactor(0.8).allowsTightening(true)
+                .truncationMode(.middle)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 117)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
         .accessibilityValue(percentage + ", " + caption)
         .help(title + "  " + percentage + " · " + caption)

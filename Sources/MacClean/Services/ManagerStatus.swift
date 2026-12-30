@@ -47,6 +47,7 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
     private var item: MenuStatusItem?
     private weak var mainWindow: NSWindow?
     private var mainPresentationPending = false
+    private var updateOnOpen: Task<Void, Never>?
     private var started = false
 
     var mainWindowIsKey: Bool {
@@ -61,6 +62,8 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
             center.addObserver(self, selector: #selector(helperChanged(_:)), name: name, object: nil)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(willClose(_:)), name: NSWindow.willCloseNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(restoredMainWindow(_:)), name: NSWindow.didDeminiaturizeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(restoredMainWindow(_:)), name: NSApplication.didUnhideNotification, object: NSApp)
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(trayThemeChanged(_:)),
             name: ManagerTheme.changed, object: nil, suspensionBehavior: .deliverImmediately)
         refreshIcon()
@@ -118,9 +121,40 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
     }
 
     func track(_ window: NSWindow) {
+        if mainWindow !== window { scheduleUpdateCheck() }
         mainWindow = window
         window.isRestorable = false
         if mainPresentationPending { scheduleMainFocus() }
+    }
+
+    @objc private func restoredMainWindow(_ notification: Notification) {
+        if notification.name == NSWindow.didDeminiaturizeNotification {
+            guard let window = notification.object as? NSWindow, window === mainWindow else { return }
+        }
+        scheduleUpdateCheck()
+    }
+
+    /// Opening a window can register, restore and navigate to Home together.
+    /// Coalesce those events without checking on ordinary focus or redraws.
+    func scheduleUpdateCheck() {
+        updateOnOpen?.cancel()
+        updateOnOpen = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+                while AppOperationActivity.shared.isBusy {
+                    try await Task.sleep(for: .seconds(1))
+                }
+            } catch { return }
+            guard let self, let window = self.mainWindow, window.isVisible,
+                  !window.isMiniaturized, !NSApp.isHidden, !Task.isCancelled else { return }
+            self.updateOnOpen = nil
+            let installer = SelfUpdateController.shared
+            if installer.usesInAppUpdates {
+                installer.checkOnOpen()
+            } else {
+                await UpdateCoordinator.shared.runCheckIfDue(onOpen: true)
+            }
+        }
     }
 
     /// Only ordinary product windows belong in a capture. Never include a
@@ -143,6 +177,8 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
             tools = tools.filter { $0.value !== tool }
         }
         if window === mainWindow {
+            updateOnOpen?.cancel()
+            updateOnOpen = nil
             mainWindow = nil
             mainPresentationPending = false
         }
@@ -215,6 +251,7 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
             self.foreground()
+            self.scheduleUpdateCheck()
         }
     }
 

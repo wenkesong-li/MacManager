@@ -33,14 +33,13 @@ struct SkillsView: View {
     var body: some View {
         let rows = visible
         let managed = items.filter(\.readOnly).count
-        let preferChinese = [.zhHans, .zhHant].contains(AppLanguage.current.resolved)
         VStack(spacing: 13) {
-            HStack {
+            ToolHeadingLayout {
                 ToolHeader(item: .skills, subtitle: community
                     ? L10n.tr("精选开源 Skill，安装前可预览文件", "Curated public skills with file previews")
                     : L10n.tr("管理本机 Skill 和更新来源", "Manage skills and update sources"))
                 Button { reload() } label: {
-                    if loading { ProgressView().controlSize(.small) }
+                    if loading { TaskSpinner() }
                     else { ManagerSymbol("arrow.clockwise") }
                 }.buttonStyle(ToolIconStyle()).disabled(loading)
                     .help(L10n.tr("重新扫描", "Rescan")).accessibilityLabel(L10n.tr("重新扫描", "Rescan"))
@@ -68,64 +67,37 @@ struct SkillsView: View {
                             ForEach(["开发", "效率", "设计", "研究"], id: \.self) { key in
                                 Text(CommunitySkill.catalog.first { $0.category == key }?.localizedCategory ?? key).tag(key)
                             }
-                        }.labelsHidden().fixedSize()
+                        }.labelsHidden().frame(minWidth: 98, maxWidth: 200)
                     } else {
                         Picker(L10n.tr("Skill 来源", "Skill source"), selection: $scope) {
                             Text(L10n.tr("全部", "All") + " \(items.count)").tag(Scope.all)
                             Text(L10n.tr("可管理", "Editable") + " \(items.count - managed)").tag(Scope.local)
                             Text(L10n.tr("只读", "Read only") + " \(managed)").tag(Scope.managed)
-                        }.labelsHidden().fixedSize()
+                        }.labelsHidden().frame(minWidth: 98, maxWidth: 200)
                     }
                 }
             }
             Group {
                 if loading && items.isEmpty {
-                    ProgressView(L10n.tr("读取本机 Skill…", "Reading local skills…"))
+                    CatalogActivity(L10n.tr("读取本机 Skill…", "Reading local skills…"))
                 } else if community {
                     CommunitySkillsView(items: items, query: query, category: category) { item in
                         showInstalled(item.id)
                     } install: { entry in
                         request = SkillInstallRequest(entry: entry)
                     }
+                } else if rows.isEmpty && !items.isEmpty {
+                    CatalogNoMatches { scope = .all; query = "" }
                 } else if rows.isEmpty {
                     ToolEmptyState(L10n.tr("没有找到 Skill", "No skills found"),
                         symbol: "doc.text.magnifyingglass",
-                        description: Text(items.isEmpty
-                            ? L10n.tr("检查 Agents、Codex、Claude 等用户目录中的 SKILL.md。", "Check your Agents, Codex and Claude skill directories.")
-                            : L10n.tr("请更改关键词或范围。", "Try changing the search or filter.")))
+                        description: Text(L10n.tr("检查 Agents、Codex、Claude 等用户目录中的 SKILL.md。", "Check your Agents, Codex and Claude skill directories.")))
                 } else {
-                    GeometryReader { geometry in
-                        HStack(spacing: 0) {
-                            ScrollViewReader { proxy in
-                                List(rows, selection: $selection) { skill in
-                                    HStack(spacing: 8) {
-                                        ManagerSymbol(skill.readOnly ? "lock.fill" : "doc.text.fill")
-                                            .foregroundStyle(skill.readOnly ? Color.secondary : Color.indigo)
-                                            .frame(width: 17)
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(skill.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                                            Text(skill.provider).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.vertical, 6)
-                                    .contentShape(Rectangle())
-                                    .help(preferChinese ? (skill.chinese ?? skill.id) : skill.id).tag(skill.id)
-                                }
-                                .listStyle(.inset).scrollContentBackground(.hidden)
-                                .onAppear { if let selection { proxy.scrollTo(selection) } }
-                            }
-                            .frame(width: min(288, max(184, geometry.size.width * 0.32)))
-                            .padding(6)
-                            Divider()
-                            if let item = rows.first(where: { $0.id == selection }) ?? rows.first {
-                                SkillDetail(skill: item, reload: reload).id(item.id + (displayedScan?.uuidString ?? ""))
-                            }
-                        }
-                    }
+                    installedSkills(rows)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .taskStage(loading)
             .clipShape(RoundedRectangle(cornerRadius: 17)).toolSurface()
         }
         .padding(.horizontal, 22).padding(.vertical, 17)
@@ -163,6 +135,60 @@ struct SkillsView: View {
             SkillInstallView(entry: request.entry) { installedURL = $0 }
         }
         .respondsToModuleShortcuts(onScan: reload, canScan: !loading && !batch && request == nil)
+    }
+
+    private func installedSkills(_ rows: [InstalledSkill]) -> some View {
+        GeometryReader { geometry in
+            let compact = geometry.size.width < 560
+            // Keep a single detail editor alive while the list moves from
+            // the side to a dropdown, including drafts and review sheets.
+            let split = compact ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+            split {
+                if compact {
+                    HStack(spacing: 10) {
+                        Picker(SidebarItem.skills.title, selection: $selection) {
+                            ForEach(rows) { skill in
+                                Text(verbatim: skill.name + " · " + skill.provider).tag(Optional(skill.id))
+                            }
+                        }
+                        .pickerStyle(.menu).labelsHidden()
+                        Text("\(rows.count)").monospacedDigit().foregroundStyle(Color.managerMuted)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                } else {
+                    installedList(rows)
+                        .frame(width: min(288, max(184, geometry.size.width * 0.32)))
+                        .padding(6)
+                }
+                Divider()
+                if let item = rows.first(where: { $0.id == selection }) ?? rows.first {
+                    SkillDetail(skill: item, reload: reload).id(item.id + (displayedScan?.uuidString ?? ""))
+                }
+            }
+        }
+    }
+
+    private func installedList(_ rows: [InstalledSkill]) -> some View {
+        let preferChinese = [.zhHans, .zhHant].contains(AppLanguage.current.resolved)
+        return ScrollViewReader { proxy in
+            List(rows, selection: $selection) { skill in
+                HStack(spacing: 8) {
+                    ManagerSymbol(skill.readOnly ? "lock.fill" : "doc.text.fill")
+                        .foregroundStyle(skill.readOnly ? Color.managerMuted : Color.managerAccent)
+                        .frame(width: 17)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(skill.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                        Text(skill.provider).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+                .help(preferChinese ? (skill.chinese ?? skill.id) : skill.id).tag(skill.id)
+            }
+            .listStyle(.inset).scrollContentBackground(.hidden)
+            .onAppear { if let selection { proxy.scrollTo(selection) } }
+        }
     }
 
     private func showInstalled(_ id: String) {
@@ -230,7 +256,7 @@ private struct SkillDetail: View {
                 }
                 Text(verbatim: (skill.id as NSString).abbreviatingWithTildeInPath)
                     .font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-                HStack {
+                ToolButtonFlow {
                     Button { preview = true } label: { Label("SKILL.md", managerSymbol: "doc.text") }
                     Button { reveal(skill.directory) } label: {
                         Label(L10n.tr("在访达中显示", "Reveal in Finder"), managerSymbol: "folder")
@@ -270,17 +296,16 @@ private struct SkillDetail: View {
     @ViewBuilder private var sourceEditor: some View {
         if let backup {
             Label(message, managerSymbol: "checkmark.circle.fill").foregroundStyle(.green)
-            HStack {
+            ToolButtonFlow {
                 Button(L10n.tr("查看备份", "Show backup")) { reveal(backup) }
                 Button(L10n.tr("刷新详情", "Refresh details"), action: reload)
             }.buttonStyle(ToolActionStyle(.secondary))
         } else {
-            HStack {
+            ToolHeadingLayout(spacing: 8, minimumTitleWidth: 138) {
                 let configured = saved ?? (skill.recordedSource ? skill.source : nil)
                 Text(configured == source ? L10n.tr("已保存的更新来源", "Saved source") :
                     (source == skill.source && !source.repository.isEmpty ? L10n.tr("建议来源 · 请先核实", "Suggested source · verify first") : L10n.tr("更新来源", "Update source")))
                     .font(.headline)
-                Spacer()
                 Button(L10n.tr("保存来源", "Save source")) {
                     do {
                         let normalized = try updateSource()
@@ -313,14 +338,11 @@ private struct SkillDetail: View {
                 Text(L10n.tr("仅在检查时读取公开仓库，未指定分支时使用默认分支。确认后才会替换文件。", "Checks use the public repository's default branch unless specified. Review before replacing files."))
                     .font(.callout).foregroundStyle(.secondary)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack { checkButton; localButton }.fixedSize()
-                VStack(alignment: .leading) { checkButton; localButton }
-            }
+            ToolButtonFlow { checkButton; localButton }
             .disabled(checking)
             if checking {
                 HStack {
-                    ProgressView().controlSize(.small)
+                    TaskSpinner()
                     Text(L10n.tr("正在比较文件…", "Comparing files…"))
                     Button(L10n.tr("取消", "Cancel")) { inspection?.cancel() }
                         .buttonStyle(ToolActionStyle(.secondary, compact: true))

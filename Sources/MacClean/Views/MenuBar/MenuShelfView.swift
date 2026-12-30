@@ -46,7 +46,10 @@ struct MenuShelfView: View {
                 Label(L10n.tr("实时菜单栏", "Live menu bar"), managerSymbol: floating ? "line.3.horizontal" : "menubar.rectangle")
                     .font(.headline)
                     .overlay { if floating { PanelDragHandle().help(L10n.tr("拖动浮窗", "Drag panel")) } }
-                if shelf.loading { ProgressView().controlSize(.small) }
+                if shelf.loading || shelf.moving {
+                    TaskSpinner(size: 15)
+                        .accessibilityLabel(shelf.moving ? L10n.tr("处理中…", "Processing…") : L10n.tr("正在读取…", "Loading…"))
+                }
                 Spacer(minLength: 3)
                 if let expanded = shelf.overflow?.overflowExpanded {
                     let title = expanded ? L10n.tr("收起图标", "Collapse") : L10n.tr("展开隐藏图标", "Reveal icons")
@@ -187,10 +190,7 @@ struct MenuShelfView: View {
             .foregroundStyle(Color.managerMuted)
         }
         if controls.busy {
-            HStack {
-                ProgressView().controlSize(.small)
-                Text(L10n.tr("正在同步系统显示开关…", "Syncing visibility switches…"))
-            }.font(.callout)
+            TaskActivity(L10n.tr("正在同步系统显示开关…", "Syncing visibility switches…"))
         } else if !controls.message.isEmpty {
             Label(controls.message, managerSymbol: controls.verified ? "checkmark.circle" : "exclamationmark.triangle")
                 .font(.callout).foregroundStyle(controls.verified ? Color.managerAccent : .orange)

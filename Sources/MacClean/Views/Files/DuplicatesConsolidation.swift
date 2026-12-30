@@ -31,10 +31,10 @@ enum DuplicatesConsolidation {
     /// from the actual run on the done screen.
     static func estimatedReclaim(from displayGroups: [DuplicateDisplayGroup],
                                  selection: Set<URL>) -> UInt64 {
-        displayGroups.reduce(0) { total, group in
-            total + group.duplicates
-                .filter { selection.contains($0.url) }
-                .reduce(0) { $0 + $1.allocatedSize }
+        displayGroups.reduce(into: UInt64.zero) { total, group in
+            for copy in group.duplicates where copy.deviceID == group.original.deviceID && selection.contains(copy.url) {
+                total.addFileBytes(copy.allocatedSize)
+            }
         }
     }
 }

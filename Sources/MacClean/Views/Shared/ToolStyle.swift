@@ -7,6 +7,14 @@ extension Color {
     static var managerPanel: Color { ManagerTheme.current.panel }
     static var managerCanvas: Color { ManagerTheme.current.canvas }
     static var managerMuted: Color { ManagerTheme.current.muted }
+    static var toolWarning: Color {
+        Color(light: Color(red: 0.58, green: 0.26, blue: 0.04),
+              dark: Color(red: 1, green: 0.76, blue: 0.43))
+    }
+    static var toolDanger: Color {
+        Color(light: Color(red: 0.69, green: 0.085, blue: 0.16),
+              dark: Color(red: 1, green: 0.57, blue: 0.62))
+    }
 }
 
 extension SidebarItem {
@@ -22,9 +30,9 @@ struct ToolHeader: View {
     let subtitle: String
 
     var body: some View {
-        HStack(spacing: 11) {
+        HStack(spacing: 12) {
             ViewThatFits(in: .horizontal) {
-                ToolGlyph(item: item, size: 38)
+                ToolGlyph(item: item, size: 40)
                 EmptyView()
             }.layoutPriority(-1)
             heading
@@ -32,15 +40,19 @@ struct ToolHeader: View {
     }
 
     private var heading: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(item.title)
-                .font(.system(size: 22, weight: .semibold, design: .rounded))
+                .font(.system(size: 21, weight: .bold, design: .rounded))
+                .lineLimit(2).minimumScaleFactor(0.88)
+                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+                .help(item.title)
             if !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.system(size: 12.5))
                     .foregroundStyle(Color.managerMuted)
+                    .lineSpacing(1.5)
                     .fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
             }
@@ -61,16 +73,24 @@ private struct ToolSurface: ViewModifier {
         let strength = solid ? 1 : min(max(opacity, 0.25), 1)
         let dark = scheme == .dark
         let color = neutral ? Color(nsColor: .controlBackgroundColor) : Color.managerPanel
+        let edge = solid
+            ? [Color.primary.opacity(contrast == .increased ? 0.50 : 0.15)]
+            : [Color.white.opacity(dark ? 0.21 : 0.94), Color.white.opacity(dark ? 0.09 : 0.64),
+               dark ? Color.white.opacity(0.12) : Color.managerMuted.opacity(0.15)]
         content
             .background {
                 if !solid && strength < 1 {
-                    shape.fill(.ultraThinMaterial).opacity(0.28)
+                    shape.fill(.ultraThinMaterial).opacity(0.24)
                 }
                 shape.fill(color.opacity(strength))
+                if !solid && strength < 1 {
+                    shape.fill(LinearGradient(colors: [.white.opacity(dark ? 0.043 : 0.23), .clear],
+                                              startPoint: .top, endPoint: .bottom))
+                }
             }
             .overlay {
-                shape.strokeBorder(solid ? Color.primary.opacity(contrast == .increased ? 0.48 : 0.13)
-                                   : Color.white.opacity(dark ? 0.13 : 0.73), lineWidth: 1)
+                shape.strokeBorder(LinearGradient(colors: edge, startPoint: .topLeading,
+                                                   endPoint: .bottomTrailing), lineWidth: 1)
                     .allowsHitTesting(false)
             }
     }
@@ -99,9 +119,15 @@ struct ToolFeedback: ViewModifier {
         let edge = ring ? Color.managerAccent : tint.opacity(border)
         content
             .overlay {
-                shape.fill(tint.opacity(enabled && pressed ? 0.14 : highlight ? 0.075 : 0))
+                shape.fill(tint.opacity(enabled && pressed ? 0.13 : highlight ? 0.08 : 0))
                     .overlay(shape.strokeBorder(edge, lineWidth: ring ? 2 : 1))
                     .allowsHitTesting(false)
+            }
+            .overlay {
+                if ring {
+                    shape.stroke(Color.managerPanel, lineWidth: 1).padding(-1)
+                        .allowsHitTesting(false)
+                }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: highlight)
             .animation(reduceMotion ? nil : .spring(duration: 0.20, bounce: 0.18)) { layer in
@@ -127,18 +153,18 @@ struct ToolActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let danger = kind == .destructive || configuration.role == .destructive
         let secondary = kind == .secondary && !danger
-        let radius: CGFloat = compact ? 10 : 13
+        let radius: CGFloat = compact ? 8 : 10
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let fill = danger ? Color(red: 0.765, green: 0.145, blue: 0.18) : .managerFill
-        let neutral = scheme == .light ? Color.managerMuted.opacity(0.068) : Color.white.opacity(0.073)
+        let neutral = scheme == .light ? Color.managerPanel.opacity(0.64) : Color.white.opacity(0.085)
         configuration.label
             .font(.system(size: compact ? 12 : 13, weight: secondary ? .medium : .semibold))
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(enabled ? (secondary ? Color.primary : .white) : Color.secondary)
+            .foregroundStyle(enabled ? (secondary ? Color.primary : .white) : Color.managerMuted.opacity(0.76))
             .padding(.horizontal, compact ? 10 : 14)
             .padding(.vertical, 4)
-            .frame(minHeight: compact ? 28 : 34)
+            .frame(minHeight: compact ? 29 : 35)
             .background {
                 if enabled && kind == .primary && !danger {
                     shape.fill(ManagerTheme.current.actionGradient)
@@ -148,7 +174,7 @@ struct ToolActionStyle: ButtonStyle {
                 }
             }
             .overlay {
-                shape.strokeBorder(Color.primary.opacity(secondary && enabled ? 0.065 : 0.035))
+                shape.strokeBorder(Color.primary.opacity(secondary && enabled ? 0.115 : 0.045))
                     .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
@@ -164,13 +190,13 @@ struct ToolIconStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let danger = destructive || configuration.role == .destructive
-        let ink = danger ? Color.red : Color.primary
+        let ink = danger ? Color.toolDanger : Color.primary
         let side: CGFloat = compact ? 26 : 32
         configuration.label
             .font(.system(size: compact ? 12 : 14, weight: .medium))
-            .foregroundStyle(ink.opacity(enabled ? 0.85 : 0.35))
+            .foregroundStyle(ink.opacity(enabled ? 0.90 : 0.46))
             .frame(width: side, height: side)
-            .background(ink.opacity(compact || !enabled ? 0 : 0.055),
+            .background(ink.opacity(compact || !enabled ? 0 : 0.065),
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
             .modifier(ToolFeedback(radius: compact ? 6 : 8, pressed: configuration.isPressed,
@@ -181,6 +207,7 @@ struct ToolIconStyle: ButtonStyle {
 /// Search remains scoped to its pane, including when several retained pages are mounted.
 struct ToolSearchField: View {
     @Environment(\.moduleIsSelected) private var isSelected
+    @Environment(\.colorSchemeContrast) private var contrast
     let prompt: String
     @Binding var text: String
     @FocusState private var focused: Bool
@@ -211,10 +238,11 @@ struct ToolSearchField: View {
         }
         .padding(.leading, 10).padding(.trailing, 5)
         .frame(minWidth: 90, minHeight: 32)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.managerPanel.opacity(focused ? 0.84 : 0.52), in: RoundedRectangle(cornerRadius: 9))
         .overlay {
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(focused ? Color.managerAccent : .primary.opacity(0.095), lineWidth: focused ? 1.5 : 1)
+            RoundedRectangle(cornerRadius: 9)
+                .strokeBorder(focused ? Color.managerAccent : Color.primary.opacity(contrast == .increased ? 0.50 : 0.14),
+                              lineWidth: focused ? 2 : 1)
                 .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
@@ -234,7 +262,7 @@ struct ToolRowToggleStyle: ToggleStyle {
             HStack(spacing: 10) {
                 Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
                     .symbolRenderingMode(.palette)
-                    .foregroundStyle(configuration.isOn ? Color.white : Color.secondary, Color.managerFill)
+                    .foregroundStyle(configuration.isOn ? Color.white : Color.managerMuted, Color.managerFill)
                     .font(.system(size: 17, weight: .medium))
                     .frame(width: 18)
                     .accessibilityHidden(true)

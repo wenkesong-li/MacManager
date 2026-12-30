@@ -25,11 +25,14 @@ struct CapturesView: View {
 
     var body: some View {
         VStack(spacing: 11) {
-            HStack(spacing: 9) {
+            ToolHeadingLayout(spacing: 9) {
                 ToolHeader(item: .captures, subtitle: recorder.recordingPage
                     ? L10n.tr("选择范围和输出格式", "Record a display, window or area")
                     : L10n.tr("单击选窗口，拖动框选区域", "Click a window or drag a region"))
-                if showingProgress { ProgressView().controlSize(.small) }
+                if showingProgress && (!recorder.recordingPage || recorder.phase == .idle) {
+                    TaskSpinner()
+                        .accessibilityLabel(permission.checking ? L10n.tr("正在读取权限…", "Reading permissions…") : L10n.tr("处理中…", "Processing…"))
+                }
                 Menu {
                     Button { manager.captureAppWindow() } label: {
                         Label(DesktopShortcut.captureApp.title, systemImage: "macwindow")
@@ -144,10 +147,9 @@ struct CapturesView: View {
     }
 
     private var permissionNotice: some View {
-        HStack(spacing: 10) {
-            ManagerSymbol("lock.circle.fill").foregroundStyle(.orange).font(.title2)
-            Text(L10n.tr("macOS 拒绝了当前版本的录屏请求。若已开启，请退出并重新打开 Mac Manager 后再检测。",
-                         "macOS denied screen access for this build. If already enabled, quit and reopen Mac Manager, then recheck."))
+        ToolHeadingLayout(minimumTitleWidth: 245) {
+            Label(L10n.tr("macOS 拒绝了当前版本的录屏请求。若已开启，请退出并重新打开 Mac Manager 后再检测。",
+                         "macOS denied screen access for this build. If already enabled, quit and reopen Mac Manager, then recheck."), managerSymbol: "lock.circle.fill")
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(L10n.tr("重新检测", "Recheck")) {
@@ -231,13 +233,11 @@ struct CapturesView: View {
     }
 
     private var outputControls: some View {
-        HStack(spacing: 12) {
+        ToolButtonFlow(spacing: 16) {
             Toggle(L10n.tr("截图后编辑", "Edit after capture"), isOn: $annotate)
                 .help(L10n.tr("开启后，框选上方可切换截图和录屏。关闭后，区域截图直接输出。", "Show capture and recording controls above the selection. Turn off for immediate capture."))
-            Divider().frame(height: 15)
             Toggle(L10n.tr("保存到文件", "Save to file"),
                    isOn: Binding(get: { manager.directory != nil }, set: { manager.setSaving($0) }))
-            Spacer(minLength: 4)
             if manager.directory != nil {
                 Toggle(L10n.tr("同时复制到剪贴板", "Also copy to clipboard"), isOn: $copyAfterCapture)
             } else {
@@ -251,6 +251,7 @@ struct CapturesView: View {
                 .help(L10n.tr("新截图仅复制到剪贴板，查看旧图不会开启保存。", "New captures stay on the clipboard. Browsing does not enable saving."))
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .toggleStyle(.switch)
         .controlSize(.small)
         .font(.callout.weight(.medium))
@@ -261,25 +262,29 @@ struct CapturesView: View {
 
     private var clipboardOnly: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 14) {
+            HStack(alignment: .top, spacing: 7) {
                 ForEach([MarkupTool.arrow, .text, .drop, .mosaic, .picker], id: \.self) { tool in
                     Button { manager.capture(.region, edit: true, tool: tool) } label: {
                         VStack(spacing: 5) {
                             if tool == .drop { DropMarkerIcon().frame(height: 21) }
                             else { ManagerSymbol(tool.icon).font(.system(size: 17, weight: .medium)).frame(height: 21) }
                             Text(tool.title).font(.caption.weight(.medium))
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         .foregroundStyle(Color.managerAccent)
-                        .frame(width: 60, height: 54)
+                        .padding(.vertical, 7).padding(.horizontal, 3)
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 56)
                         .background(Color.managerAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                         .modifier(ToolFeedback(radius: 10, tint: .managerAccent))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help(L10n.tr("框选并使用", "Select an area and use ") + tool.title)
+                    .accessibilityLabel(tool.title)
                     .disabled(permission.checking)
                 }
-            }
+            }.frame(maxWidth: 452)
             VStack(spacing: 6) {
                 Text(L10n.tr("拖入图片，开始标注", "Drop an image to annotate"))
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
@@ -287,7 +292,7 @@ struct CapturesView: View {
                      : L10n.tr("新截图直接复制，不打开编辑器。", "New screenshots are copied without editing."))
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
-            HStack(spacing: 9) {
+            ToolButtonFlow(spacing: 9) {
                 Button { manager.openImage() } label: {
                     Label(L10n.tr("打开图片", "Open image"), managerSymbol: "folder")
                 }
@@ -299,7 +304,7 @@ struct CapturesView: View {
                 }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true))
         }
-        .padding(10)
+        .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .disabled(showingProgress).allowsHitTesting(!manager.busy)
     }

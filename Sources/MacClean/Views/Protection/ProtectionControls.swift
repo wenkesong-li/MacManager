@@ -25,10 +25,14 @@ struct CatalogSearch<Options: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                ToolSearchField(placeholder, text: $query)
-                Text("\(visible) / \(total)")
-                    .monospacedDigit().font(.callout).foregroundStyle(.secondary).fixedSize()
+            ToolHeadingLayout(spacing: 8, minimumTitleWidth: 232) {
+                HStack(spacing: 10) {
+                    ToolSearchField(placeholder, text: $query)
+                        .frame(minWidth: 160)
+                    Text("\(visible) / \(total)")
+                        .monospacedDigit().font(.callout.weight(.medium))
+                        .foregroundStyle(Color.managerMuted).fixedSize()
+                }
                 options()
             }
             .padding(.horizontal, 13).padding(.vertical, 10)
@@ -40,13 +44,20 @@ struct CatalogSearch<Options: View>: View {
 struct CatalogNoMatches: View {
     let reset: () -> Void
     var body: some View {
-        VStack(spacing: 12) {
-            ManagerSymbol("magnifyingglass").font(.title2).foregroundStyle(.secondary)
-            Text(L10n.tr("没有匹配项", "No matches", "Нет совпадений")).font(.headline)
-            Button(L10n.tr("清除筛选", "Clear filters"), action: reset)
-                .buttonStyle(ToolActionStyle(.secondary, compact: true))
+        FitOrScroll {
+            VStack(spacing: 12) {
+                ManagerSymbol("magnifyingglass")
+                    .font(.title2.weight(.medium)).foregroundStyle(Color.managerAccent)
+                    .frame(width: 46, height: 46)
+                    .background(Color.managerAccent.opacity(0.10), in: Circle())
+                    .accessibilityHidden(true)
+                Text(L10n.tr("没有匹配项", "No matches", "Нет совпадений")).font(.headline)
+                    .multilineTextAlignment(.center)
+                Button(L10n.tr("清除筛选", "Clear filters"), action: reset)
+                    .buttonStyle(ToolActionStyle(.secondary, compact: true))
+            }.padding(16)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minHeight: 140)
     }
 }
 
@@ -56,23 +67,26 @@ struct ProtectionMessage: View {
     var loading = false
 
     var body: some View {
-        VStack(spacing: 14) {
+        Group {
             if loading {
-                ProgressView().controlSize(.large)
+                CatalogActivity(text)
             } else {
-                ManagerSymbol(symbol)
-                    .font(.system(size: 36, weight: .light))
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
+                VStack(spacing: 14) {
+                    ManagerSymbol(symbol)
+                        .font(.system(size: 36, weight: .light))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(text)
+                        .font(.body)
+                        .foregroundStyle(Color.managerMuted)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 380)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            Text(text)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .taskStage(loading)
     }
 
 }

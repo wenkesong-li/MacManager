@@ -387,7 +387,10 @@ private struct PictureWorkspace: View {
                         .transition(.opacity)
                 }
             }
-            if !viewer.files.isEmpty { editRow }
+            if !viewer.files.isEmpty {
+                Divider()
+                editRow
+            }
             if viewer.thumbnails && viewer.files.count > 1 {
                 Divider()
                 ViewerFilmstrip(files: viewer.files, index: viewer.index, select: viewer.select)
@@ -438,7 +441,8 @@ private struct PictureWorkspace: View {
                     .accessibilityLabel(url.lastPathComponent)
             }.background(.black.opacity(0.08))
         } else if viewer.loading {
-            ProgressView().controlSize(.small)
+            TaskActivity(L10n.tr("正在读取…", "Loading…"), detail: viewer.current?.lastPathComponent)
+                .frame(maxWidth: 320).padding(.horizontal, 16)
         } else {
             VStack(spacing: 15) {
                 ManagerSymbol("photo.on.rectangle.angled").font(.system(size: 56, weight: .light))
@@ -488,7 +492,7 @@ private struct PictureWorkspace: View {
             .accessibilityLabel(L10n.tr("还原原图", "Reset to original"))
             Spacer()
             if viewer.working {
-                ProgressView().controlSize(.small)
+                TaskSpinner(size: 15)
             } else if let text = viewer.savedNotice {
                 Text(text).font(.caption).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).help(text)
@@ -499,10 +503,12 @@ private struct PictureWorkspace: View {
                     "\(frame.width) × \(frame.height)")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
             }
-            Button { viewer.perform(.save) } label: {
-                Label(L10n.tr("另存", "Save a copy"), managerSymbol: "square.and.arrow.down")
-            }.buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
-                .help(L10n.tr("另存", "Save a copy") + " ⌘S")
+            let saveTitle = L10n.tr("另存", "Save a copy")
+            ViewThatFits(in: .horizontal) {
+                editButton("square.and.arrow.down", saveTitle, .save)
+                action("square.and.arrow.down", saveTitle) { viewer.perform(.save) }
+            }
+            .help(saveTitle + " ⌘S")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .disabled(viewer.frame == nil || viewer.working)
@@ -540,12 +546,13 @@ private struct PictureWorkspace: View {
             action("info.circle", L10n.tr("图片信息", "Image information"), selected: viewer.info) { viewer.info.toggle() }
                 .disabled(viewer.frame == nil)
             action("arrow.up.left.and.arrow.down.right", L10n.tr("切换全屏", "Toggle full screen"), viewer.fullscreen)
-            moreActions
+            if viewer.current != nil { moreActions }
         }
     }
 
     private var transforms: some View {
-        Group {
+        let value = viewer.zoom == 0 ? L10n.tr("适应", "Fit") : viewer.zoom.formatted(.percent.precision(.fractionLength(0)))
+        return HStack(spacing: 4) {
             action("minus.magnifyingglass", L10n.tr("缩小", "Zoom out")) { viewer.scale(0.8) }
             Menu {
                 Button(L10n.tr("适应窗口", "Fit to window")) { viewer.zoom = 0 }
@@ -553,15 +560,18 @@ private struct PictureWorkspace: View {
                     Button("\(value)%") { viewer.zoom = Double(value) / 100 }
                 }
             } label: {
-                Text(viewer.zoom == 0 ? L10n.tr("适应", "Fit") : viewer.zoom.formatted(.percent.precision(.fractionLength(0))))
+                Text(value)
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8).frame(minWidth: 52, maxWidth: 78)
             }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel(L10n.tr("缩放", "Zoom"))
-                .help(L10n.tr("缩放", "Zoom"))
+                .accessibilityValue(value).help(L10n.tr("缩放", "Zoom"))
             action("plus.magnifyingglass", L10n.tr("放大", "Zoom in")) { viewer.scale(1.25) }
+            Divider().frame(height: 16)
             action("rotate.right", L10n.tr("顺时针旋转", "Rotate right")) { viewer.rotation = (viewer.rotation + 1) % 4 }
             action("arrow.left.and.right.righttriangle.left.righttriangle.right", L10n.tr("水平镜像", "Flip horizontally"),
                    selected: viewer.mirrored) { viewer.mirrored.toggle() }
         }
+        .padding(.horizontal, 4).padding(.vertical, 2)
+        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     @ViewBuilder private var playback: some View {
@@ -665,7 +675,7 @@ private struct PictureResize: View {
             if let failure { Text(failure).foregroundStyle(.secondary) }
             HStack {
                 Spacer()
-                if busy { ProgressView().controlSize(.small) }
+                if busy { TaskSpinner(size: 15).accessibilityLabel(L10n.tr("尺寸", "Resize")) }
                 Button(L10n.tr("取消", "Cancel")) { dismiss() }
                     .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
                 Button(L10n.tr("应用尺寸", "Resize")) {

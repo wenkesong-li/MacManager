@@ -563,7 +563,7 @@ struct SettingsPageView: View {
         Button { isOn.wrappedValue.toggle() } label: {
             HStack(spacing: 12) {
                 rowLabel(symbol, tint, title, detail)
-                if busy { ProgressView().controlSize(.small) }
+                if busy { TaskSpinner(size: 14) }
                 Toggle("", isOn: .constant(isOn.wrappedValue))
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -727,7 +727,7 @@ struct SettingsPageView: View {
                     .buttonStyle(ToolActionStyle(.primary))
             case .checking:
                 HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
+                    TaskSpinner(size: 14)
                     Text(L10n.tr("正在检查…", "Checking…", "Проверка…")).foregroundStyle(.secondary)
                 }
             case .upToDate:
@@ -753,14 +753,13 @@ struct SettingsPageView: View {
     @ViewBuilder
     private func updateAvailableRow(version: String, url: URL) -> some View {
         if UpdateChecker.isHomebrewInstall() {
-            HStack(alignment: .top) {
+            ToolHeadingLayout {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.format("发现版本 \(version)。请使用 Homebrew 更新：", "Version \(version) is available. Update with Homebrew:", "Доступна версия \(version). Обновите через Homebrew:"))
                     Text(Self.brewUpgradeCommand)
                         .font(.system(.body, design: .monospaced))
                         .textSelection(.enabled)
                 }
-                Spacer()
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(Self.brewUpgradeCommand, forType: .string)
@@ -770,9 +769,8 @@ struct SettingsPageView: View {
                 .buttonStyle(ToolActionStyle(.secondary))
             }
         } else {
-            HStack {
+            ToolHeadingLayout {
                 Text(L10n.format("发现版本 \(version)。", "Version \(version) is available.", "Доступна версия \(version)."))
-                Spacer()
                 Button(L10n.tr("查看发布页", "View Release", "Открыть страницу релиза")) { NSWorkspace.shared.open(url) }
                     .buttonStyle(ToolActionStyle(.primary))
             }
@@ -973,7 +971,7 @@ struct SettingsPageView: View {
             } else {
                 ForEach(excludedFolders, id: \.self) { path in
                     Divider()
-                    HStack(spacing: 12) {
+                    ToolHeadingLayout(minimumTitleWidth: 190) {
                         Button {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                         } label: {
@@ -989,6 +987,7 @@ struct SettingsPageView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
                         .help(path)
                         .accessibilityHint(Text(L10n.tr("在访达中显示", "Reveal in Finder", "Показать в Finder")))
                         Button(L10n.tr("移除", "Remove", "Удалить"), role: .destructive) {
@@ -996,7 +995,8 @@ struct SettingsPageView: View {
                             excludedFolders = FolderExclusionPreferences.paths
                             exclusionError = nil
                         }
-                        .buttonStyle(ToolActionStyle(.destructive))
+                        .buttonStyle(ToolActionStyle(.destructive, compact: true))
+                        .accessibilityLabel(L10n.tr("移除", "Remove", "Удалить") + " · " + path)
                     }
                 }
             }
@@ -1073,18 +1073,17 @@ struct SettingsPageView: View {
             rowLabel("shield.lefthalf.filled", .indigo, "MalwareBazaar (abuse.ch)", MalwareStrings.bazaarExplanation)
 
             if bazaarHasKey {
-                HStack {
+                ToolButtonFlow {
                     Button(MalwareStrings.updateNow) { updateMalwareBazaar() }
                         .buttonStyle(ToolActionStyle(.primary))
                         .disabled(bazaarUpdating)
-                    if bazaarUpdating { ProgressView().controlSize(.small) }
-                    Spacer()
+                    if bazaarUpdating { TaskSpinner(size: 14) }
                     Button(MalwareStrings.removeKey, role: .destructive) { removeMalwareBazaarKey() }
                         .buttonStyle(ToolActionStyle(.destructive))
                         .disabled(bazaarUpdating)
                 }
             } else {
-                HStack {
+                ToolHeadingLayout(minimumTitleWidth: 210) {
                     SecureField(MalwareStrings.authKeyPlaceholder, text: $bazaarKeyDraft)
                         .textFieldStyle(.plain)
                         .padding(.horizontal, 12)

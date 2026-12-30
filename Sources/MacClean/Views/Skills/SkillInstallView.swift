@@ -39,9 +39,7 @@ struct SkillInstallView: View {
             if let result {
                 success(result)
             } else if loading {
-                Spacer()
-                ProgressView(L10n.tr("读取 GitHub 文件…", "Reading GitHub files…")).frame(maxWidth: .infinity)
-                Spacer()
+                CatalogActivity(L10n.tr("读取 GitHub 文件…", "Reading GitHub files…"))
             } else if let preview {
                 review(preview)
             } else if !choices.isEmpty {
@@ -179,7 +177,7 @@ struct SkillInstallView: View {
 
     private func success(_ url: URL) -> some View {
         VStack(spacing: 12) {
-            ManagerSymbol("checkmark.circle.fill").font(.system(size: 42)).foregroundStyle(.green)
+            TaskResultMark(systemName: "checkmark", tint: .managerAccent, size: 58)
             Text(L10n.tr("安装完成", "Installed")).font(.title2.bold())
             Text(verbatim: (url.path as NSString).abbreviatingWithTildeInPath).textSelection(.enabled)
             Text(L10n.tr("已保存更新来源。重新打开对应工具的会话即可加载。", "Update source saved. Start a new session in your tool to load the skill."))
@@ -199,7 +197,7 @@ struct SkillInstallView: View {
                 }.buttonStyle(ToolActionStyle(.secondary))
             }
             Spacer()
-            if installing { ProgressView().controlSize(.small) }
+            if installing { TaskSpinner() }
             Button(result == nil ? L10n.tr("取消", "Cancel") : L10n.tr("完成", "Done")) {
                 work?.cancel()
                 dismiss()

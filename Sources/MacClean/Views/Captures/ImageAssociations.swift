@@ -113,11 +113,12 @@ struct ImageAssociations: View {
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.09)))
             HStack {
                 if let progress {
-                    ProgressView(value: Double(progress.position - 1), total: Double(progress.total))
-                        .progressViewStyle(.linear)
+                    TaskTrack(progress: Double(progress.position - 1) / Double(max(1, progress.total)))
+                        .accessibilityLabel(progress.format.title)
                     Text("\(progress.position) / \(progress.total)").monospacedDigit()
                     if progress.position < progress.total {
-                        Button(L10n.tr("停止后续操作", "Stop after current")) { stopRequested = true }
+                        Button(stopRequested ? L10n.tr("正在停止…", "Stopping…") : L10n.tr("停止后续操作", "Stop after current")) { stopRequested = true }
+                            .buttonStyle(ToolActionStyle(.secondary, compact: true))
                             .disabled(stopRequested)
                     }
                 } else {
@@ -127,7 +128,7 @@ struct ImageAssociations: View {
                     Spacer()
                     Button(allAssigned ? L10n.tr("已全部设置", "All set") :
                            L10n.tr("全部设为 Mac Manager", "Set all to Mac Manager")) { start(assignable, restore: false) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(ToolActionStyle(.primary))
                         .disabled(assignable.isEmpty || !Self.officialInstallation)
                 }
             }.controlSize(.large)
@@ -172,7 +173,7 @@ struct ImageAssociations: View {
                 }
                 Spacer(minLength: 3)
                 if progress?.format.id == format.id {
-                    ProgressView().controlSize(.small)
+                    TaskSpinner(size: 15).accessibilityLabel(format.title)
                 } else if ours && saved == nil {
                     Label(L10n.tr("已设为默认", "Default"), managerSymbol: "checkmark").foregroundStyle(.secondary)
                 } else if ours, let saved {

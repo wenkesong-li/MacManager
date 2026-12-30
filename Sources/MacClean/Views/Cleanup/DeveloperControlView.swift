@@ -56,9 +56,8 @@ struct DeveloperControlView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack {
+            ToolHeadingLayout {
                 ToolHeader(item: .devControl, subtitle: L10n.tr("管理进程、启动项与开发工具", "Manage services, startup and tools"))
-                    .frame(minWidth: 164)
                 ViewThatFits(in: .horizontal) {
                     headerActions(compact: false)
                     headerActions(compact: true)
@@ -95,9 +94,14 @@ struct DeveloperControlView: View {
                 }
             }
             VStack(spacing: 0) {
-                HStack {
-                    ToolSearchField(L10n.tr("搜索名称、版本或路径", "Name, version or path"), text: $query)
-                    if searching || control.busy { ProgressView().controlSize(.small) }
+                ToolHeadingLayout(spacing: 8, minimumTitleWidth: 215) {
+                    HStack {
+                        ToolSearchField(L10n.tr("搜索名称、版本或路径", "Name, version or path"), text: $query)
+                            .frame(minWidth: 175)
+                        if control.busy || (searching && (section == .apps ? !apps.isEmpty : !rows.isEmpty)) {
+                            TaskSpinner()
+                        }
+                    }
                     if section != .tools {
                         Picker(L10n.tr("运行状态", "Activity"), selection: $activity) {
                             Text(L10n.tr("全部状态", "All states")).tag(Activity.all)
@@ -105,7 +109,7 @@ struct DeveloperControlView: View {
                             Text(L10n.tr("未运行", "Stopped")).tag(Activity.stopped)
                             Text(L10n.tr("登录自启", "At login")).tag(Activity.login)
                         }
-                        .labelsHidden().frame(width: 103)
+                        .labelsHidden().frame(minWidth: 99, maxWidth: 228)
                     }
                     locations
                     if section != .apps {
@@ -116,8 +120,9 @@ struct DeveloperControlView: View {
                     .background(Color.managerAccent.opacity(0.025))
                 Divider()
                 list
+                    .taskStage(searching)
                 Divider()
-                HStack(spacing: 12) {
+                ToolHeadingLayout {
                     Text(footnote).font(.caption).foregroundStyle(Color.managerMuted)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -246,7 +251,11 @@ struct DeveloperControlView: View {
     @ViewBuilder private var list: some View {
         if (section == .apps ? apps.isEmpty : rows.isEmpty) {
             if searching {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                if section == .apps {
+                    CatalogActivity(L10n.tr("正在读取本机应用…", "Reading installed apps…"))
+                } else {
+                    CatalogActivity(L10n.tr("正在识别版本和进程…", "Checking versions and processes…"))
+                }
             } else {
                 ContentUnavailableView {
                     Label(L10n.tr("没有匹配的项目", "No matching items"), managerSymbol: "magnifyingglass")
@@ -281,16 +290,18 @@ struct DeveloperControlView: View {
     private func application(_ app: DeveloperLaunchers.App) -> some View {
         let fixed = pinned.contains(app.id)
         let pinAction = fixed ? L10n.tr("取消置顶", "Unpin") : L10n.tr("菜单栏置顶", "Pin in menu")
-        return HStack(spacing: 10) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable().frame(width: 33, height: 33)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(app.name).fontWeight(.semibold).layoutPriority(1)
-                    if let version = app.version { Text(version).font(.caption).foregroundStyle(.secondary) }
-                    if app.running { Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(DeveloperPalette.aqua).accessibilityLabel(L10n.tr("运行中", "Running")) }
-                }
-                Text(app.id).font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
-            }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+        return ToolHeadingLayout(spacing: 8, minimumTitleWidth: 210) {
+            HStack(spacing: 10) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable().frame(width: 33, height: 33)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(app.name).fontWeight(.semibold).layoutPriority(1)
+                        if let version = app.version { Text(version).font(.caption).foregroundStyle(.secondary) }
+                        if app.running { Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(DeveloperPalette.aqua).accessibilityLabel(L10n.tr("运行中", "Running")) }
+                    }
+                    Text(app.id).font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
+                }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            }.help(app.id)
             Button { pin(app) } label: {
                 ManagerSymbol(fixed ? "pin.fill" : "pin").foregroundStyle(fixed ? Color.managerAccent : .secondary)
             }.buttonStyle(ToolIconStyle()).help(pinAction)
@@ -357,7 +368,7 @@ private struct DeveloperServiceLine: View {
 
     var body: some View {
         let state = control.control(for: item)
-        HStack(spacing: 10) {
+        ToolHeadingLayout(spacing: 8, minimumTitleWidth: 251) {
             Button { details.toggle() } label: {
                 HStack(spacing: 11) {
                     if tool {
@@ -394,6 +405,7 @@ private struct DeveloperServiceLine: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).help(state.reason ?? item.root.path)
+            .accessibilityHint(L10n.tr("查看详情", "Details"))
             .popover(isPresented: $details) {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(item.name + " · " + item.source).font(.headline)
@@ -425,6 +437,7 @@ private struct DeveloperServiceLine: View {
                     Toggle(L10n.tr("登录自启", "At login"), isOn: Binding(get: { state.autoStart }, set: { enabled in
                         control.request(enabled ? .enableLogin : .disableLogin, for: item)
                     })).toggleStyle(.switch).controlSize(.small).fixedSize().disabled(!state.canToggleLogin)
+                        .accessibilityLabel(item.name + " · " + L10n.tr("登录自启", "At login"))
                     if state.canRestart {
                         Button { control.request(.restart, for: item) } label: { ManagerSymbol("arrow.clockwise") }
                             .buttonStyle(ToolIconStyle()).help(L10n.tr("重启", "Restart"))

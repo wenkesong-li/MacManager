@@ -22,7 +22,7 @@ struct FormulaBrowser: View {
                     .keyboardShortcut(.cancelAction)
             }
             ToolSearchField(L10n.tr("查找软件，例如 ffmpeg、nginx、git", "Find formulae, e.g. ffmpeg, nginx, git"), text: $query)
-            if center.scanning { ProgressView().controlSize(.small) }
+            if center.scanning { TaskSpinner() }
             if !center.brewAvailable {
                 Link(L10n.tr("查看 Homebrew 安装说明", "Homebrew installation instructions"), destination: URL(string: "https://brew.sh/")!)
             } else if let error = center.error { Text(error).foregroundStyle(.orange) }

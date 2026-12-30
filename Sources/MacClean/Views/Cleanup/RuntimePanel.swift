@@ -168,19 +168,21 @@ struct RuntimePanel: View {
         let sizes = Dictionary(entries.filter { $0.kind == .installed }.map { ($0.url.path, $0) },
                                uniquingKeysWith: { first, _ in first })
         return VStack(spacing: 0) {
-            HStack(spacing: 9) {
-                ToolSearchField(L10n.tr("搜索 Node.js、MySQL、版本或路径", "Search runtime, version or path"), text: $query)
-                Text("\(visible.count)").font(.callout).monospacedDigit().foregroundStyle(Color.managerMuted)
+            ToolHeadingLayout(spacing: 8, minimumTitleWidth: 215) {
+                HStack {
+                    ToolSearchField(L10n.tr("搜索 Node.js、MySQL、版本或路径", "Search runtime, version or path"), text: $query)
+                        .frame(minWidth: 170)
+                    Text("\(visible.count)").font(.callout).monospacedDigit().foregroundStyle(Color.managerMuted)
+                }
                 Picker(L10n.tr("筛选", "Filter"), selection: $filter) {
                     ForEach(Filter.allCases) { Text($0.name).tag($0) }
-                }.labelsHidden().frame(width: 132)
+                }.labelsHidden().frame(minWidth: 110, maxWidth: 245)
                 directories
             }.padding(.horizontal, 12).padding(.vertical, 9)
                 .background(Color.managerAccent.opacity(0.025))
             Divider()
             if scanning {
-                ProgressView(L10n.tr("正在识别版本和进程…", "Checking versions and processes…"))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                CatalogActivity(L10n.tr("正在识别版本和进程…", "Checking versions and processes…"))
             } else if visible.isEmpty {
                 ContentUnavailableView {
                     Label(L10n.tr("未找到匹配的环境", "No matching runtimes"), managerSymbol: "terminal")

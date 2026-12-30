@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import MacCleanKit
 
@@ -18,45 +19,69 @@ public struct LargeOldFilesModule: ScanModule {
 
     /// Downloads has its own unlimited depth pass. Keep the two walks disjoint,
     /// and prune excluded trees before fetching metadata for any of their files.
-    private func searchPlan(excluding paths: [String]) -> [ScanTarget] {
-        let downloads = MCConstants.downloads
+    private func searchPlan(home: URL, downloads: URL, excluding paths: [String]) -> [ScanTarget] {
         let exclusions = paths.map { URL(filePath: $0, directoryHint: .isDirectory) }
         var plan = [ScanTarget(
-            path: MCConstants.home, maxDepth: 5,
+            path: home, maxDepth: 5,
             minAge: ageLimit, minSize: sizeLimit,
             excludePatterns: ["Library", ".Trash", ".git", "node_modules"],
+            skipHiddenDirectories: true,
             excludedPaths: exclusions + [downloads]
         )]
-        let path = downloads.path(percentEncoded: false)
+        let path = downloads.path
+        var directory = stat()
+        // Do not silently drop TCC-denied roots. Let the scanner report them.
         if !paths.contains(where: { PathExclusion.isInside(path, root: $0) }),
-           (try? downloads.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false {
+           lstat(path, &directory) != 0 || directory.st_mode & S_IFMT == S_IFDIR {
             plan.append(ScanTarget(
                 path: downloads, minAge: ageLimit, minSize: sizeLimit,
-                excludedPaths: exclusions
+                skipHiddenDirectories: true, excludedPaths: exclusions
             ))
         }
         return plan
     }
 
     public func scan() async -> [ScanResult] {
-        guard !Task.isCancelled else { return [] }
-        let targets = searchPlan(excluding: FolderExclusionPreferences.paths)
-        let matches = await TargetedScanner().scan(targets: targets)
-        guard !Task.isCancelled else { return [] }
+        await scanReportingPermissions().results
+    }
+
+    func scanReportingPermissions(home: URL = MCConstants.home, downloads: URL = MCConstants.downloads)
+        async -> (results: [ScanResult], permissionDeniedPaths: [URL]) {
+        guard !Task.isCancelled else { return ([], []) }
+        let targets = searchPlan(home: home, downloads: downloads, excluding: FolderExclusionPreferences.paths)
+        let outcome = await TargetedScanner().scanReportingPermissions(targets: targets)
+        guard !Task.isCancelled else { return ([], []) }
 
         // Re-read exclusions after the walk. Validate each candidate once even
         // if it will appear under both headings.
         let exclusions = FolderExclusionPreferences.paths
         var eligible = [FileItem]()
-        for file in matches {
-            guard !Task.isCancelled else { return [] }
-            guard !file.isDirectory, !file.isSymlink, file.size >= sizeLimit,
+        for file in outcome.items {
+            guard !Task.isCancelled else { return ([], []) }
+            guard file.size >= sizeLimit, Self.isEligible(file),
                   CleanFilter.isActionable(file.url, excludedFolders: exclusions) else { continue }
             eligible.append(file)
         }
         let groups = Self.splitLargeAndOld(items: eligible, minSize: sizeLimit)
-        guard !Task.isCancelled else { return [] }
-        return Self.makeResults(large: groups.large, old: groups.old)
+        guard !Task.isCancelled else { return ([], []) }
+        return (Self.makeResults(large: groups.large, old: groups.old), outcome.permissionDeniedPaths)
+    }
+
+    private static func isEligible(_ file: FileItem) -> Bool {
+        guard !file.isDirectory, !file.isPackage, !file.isSymlink, file.inode != 0,
+              let info = DownloadInventory.eligibleInfo(file.url) else { return false }
+        return info.st_dev == file.deviceID && info.st_ino == file.inode
+    }
+
+    /// Scan results can outlive a tab switch. Make a fresh URL to avoid
+    /// cached resource values and use the scanner's size (including forks).
+    static func isCurrent(_ file: FileItem) -> Bool {
+        guard isEligible(file), file.modificationDate != nil,
+              let current = TargetedScanner.fileItem(at: URL(filePath: file.url.path, directoryHint: .notDirectory))
+        else { return false }
+        return current.inode == file.inode && current.deviceID == file.deviceID
+            && current.size == file.size && current.modificationDate == file.modificationDate
+            && current.creationDate == file.creationDate
     }
 
     static func makeResults(large: [FileItem], old: [FileItem]) -> [ScanResult] {

@@ -74,7 +74,7 @@ struct AwakeDial: View {
                         .font(.callout.weight(.medium)).foregroundStyle(Color.managerMuted)
                     Text(value)
                         .font(.system(size: 21, weight: .bold, design: .rounded).monospacedDigit())
-                        .lineLimit(1).minimumScaleFactor(0.65)
+                        .lineLimit(2).minimumScaleFactor(0.76).fixedSize(horizontal: false, vertical: true)
                     Text(awake.active ? awake.statusLabel : L10n.tr("未启用", "Off"))
                         .font(.caption).foregroundStyle(Color.managerMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -115,7 +115,7 @@ struct AwakeDuration: View {
                 .accessibilityLabel(editing ? L10n.tr("取消", "Cancel") : L10n.tr("自定义分钟数", "Custom duration in minutes"))
             }
             if editing {
-                HStack(spacing: 6) {
+                ToolButtonFlow(spacing: 7) {
                     TextField("1–1440", text: $draft)
                         .focused($editingMinutes)
                         .textFieldStyle(.roundedBorder).frame(width: 74)
@@ -125,12 +125,12 @@ struct AwakeDuration: View {
                     Stepper(L10n.tr("分钟", "Minutes"), value: Binding(
                         get: { min(1440, max(1, Int(draft) ?? 1)) }, set: { draft = String($0) }
                     ), in: 1...1440)
-                    Spacer(minLength: 0)
                     Button(L10n.tr("应用时长", "Apply"), action: apply)
                         .buttonStyle(ToolActionStyle(.primary, compact: true)).disabled(!valid)
                 }
                 Text(L10n.tr("请输入 1 至 1440 分钟", "Enter 1 to 1440 minutes"))
                     .font(.caption).foregroundStyle(valid ? Color.managerMuted : .orange)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
             } else {
                 Grid(horizontalSpacing: 5, verticalSpacing: 5) {
@@ -162,7 +162,16 @@ struct AwakeDuration: View {
         return Button { awake.chooseDuration(minutes) } label: {
             Group {
                 if minutes == 0 { ManagerSymbol("infinity") }
-                else { Text(title).lineLimit(1).minimumScaleFactor(0.8) }
+                else {
+                    ViewThatFits(in: .horizontal) {
+                        Text(title).fixedSize()
+                        Text(Duration.seconds(minutes * 60).formatted(
+                            .units(allowed: [.hours, .minutes], width: .narrow,
+                                   maximumUnitCount: 2)
+                                .locale(Locale(identifier: AppLanguage.current.localeIdentifier))))
+                            .lineLimit(1).minimumScaleFactor(0.86)
+                    }
+                }
             }
             .font(.system(size: 12, weight: .semibold, design: .rounded))
             .foregroundStyle(selected ? Color.white : .primary)
@@ -225,7 +234,9 @@ struct AwakeSetting: View {
             }.contentShape(Rectangle())
         }
         .toggleStyle(.switch).controlSize(.small)
-        .frame(minHeight: compact ? 28 : 31).accessibilityLabel(title).help(title)
+        .frame(minHeight: compact ? 30 : 34).contentShape(Rectangle())
+        .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
+        .accessibilityLabel(title).help(title)
         .tint(Color.managerFill)
     }
 }

@@ -144,6 +144,7 @@ struct ThemeControls: View {
                         .frame(maxWidth: .infinity, minHeight: 32)
                         .background(selected ? theme.fill : Color.primary.opacity(0.055), in: Capsule())
                         .contentShape(Rectangle())
+                        .modifier(ToolFeedback(radius: 18, tint: selected ? .white : theme.accent))
                     }
                     .buttonStyle(.plain).accessibilityLabel(mode.label)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -158,21 +159,23 @@ struct ThemeControls: View {
                 HStack(spacing: 10) {
                     Text(L10n.tr("玻璃不透明度", "Glass opacity")).font(.callout).fixedSize(horizontal: false, vertical: true)
                     Slider(value: $opacity, in: 0.25...1, step: 0.01)
+                        .frame(minWidth: 80)
                         .accessibilityLabel(L10n.tr("玻璃不透明度", "Glass opacity"))
                         .accessibilityValue(opacity.formatted(.percent.precision(.fractionLength(0))))
                     Text(opacity, format: .percent.precision(.fractionLength(0)))
-                        .font(.callout.monospacedDigit()).frame(minWidth: 36)
+                        .font(.callout.monospacedDigit()).fixedSize().frame(minWidth: 36)
                     Button { opacity = ManagerTheme.defaultMaterial } label: {
                         ManagerSymbol("arrow.counterclockwise")
                     }.buttonStyle(ToolIconStyle(compact: true))
                         .help(L10n.tr("恢复默认不透明度", "Reset opacity"))
                         .accessibilityLabel(L10n.tr("恢复默认不透明度", "Reset opacity"))
                 }
+                .disabled(neutral)
+                .foregroundStyle(neutral ? Color.secondary : Color.primary)
             }
-            HStack(spacing: 14) {
+            ToolButtonFlow(spacing: 14) {
                 if compact {
                     Toggle(L10n.tr("使用中性背景", "Neutral background"), isOn: $neutral)
-                    Spacer(minLength: 0)
                 }
                 if systemReduced {
                     Label(L10n.tr("已减少动态效果", "Motion reduced by macOS"), managerSymbol: "accessibility")

@@ -83,52 +83,52 @@ package enum ManagerTheme: String, CaseIterable, Identifiable, Sendable {
 
     package var accent: Color {
         switch self {
-        case .glacier: adaptive(0x104EC1, 0x7CDAFF)
-        case .polar: adaptive(0x5835BD, 0xC8B4FF)
-        case .dawn: adaptive(0xA62549, 0xFFA69E)
+        case .glacier: adaptive(0x103FA8, 0x87DDFF)
+        case .polar: adaptive(0x5031AC, 0xCCBEFF)
+        case .dawn: adaptive(0x91203E, 0xFFB2A7)
         }
     }
 
     /// These stops always carry white text, including in light mode.
     package var fill: Color {
         switch self {
-        case .glacier: rgb(0x145BD8)
-        case .polar: rgb(0x6B44D8)
-        case .dawn: rgb(0xCA3452)
+        case .glacier: rgb(0x114FC4)
+        case .polar: rgb(0x5D3CCC)
+        case .dawn: rgb(0xB9274F)
         }
     }
 
     package var actionGradient: LinearGradient {
         let start: Color
         switch self {
-        case .glacier: start = rgb(0x0871DC)
-        case .polar: start = rgb(0x8056EA)
-        case .dawn: start = rgb(0xD44E32)
+        case .glacier: start = rgb(0x076BCB)
+        case .polar: start = rgb(0x7750DE)
+        case .dawn: start = rgb(0xC13F2B)
         }
         return LinearGradient(colors: [start, fill], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     package var panel: Color {
         switch self {
-        case .glacier: adaptive(0xF9FDFF, 0x102539)
-        case .polar: adaptive(0xFCFBFF, 0x16162F)
-        case .dawn: adaptive(0xFFFBF8, 0x301C2B)
+        case .glacier: adaptive(0xFBFDFF, 0x142A41)
+        case .polar: adaptive(0xFDFCFF, 0x1A203D)
+        case .dawn: adaptive(0xFFFCFA, 0x362332)
         }
     }
 
     package var canvas: Color {
         switch self {
-        case .glacier: adaptive(0xD6F1FF, 0x091729)
-        case .polar: adaptive(0xEEE9FF, 0x090D22)
-        case .dawn: adaptive(0xFFE7D7, 0x201422)
+        case .glacier: adaptive(0xE4F4FF, 0x081728)
+        case .polar: adaptive(0xF1EFFF, 0x090E21)
+        case .dawn: adaptive(0xFFF0E7, 0x221621)
         }
     }
 
     package var muted: Color {
         switch self {
-        case .glacier: adaptive(0x375775, 0xABC6D9)
-        case .polar: adaptive(0x504865, 0xB7BFDC)
-        case .dawn: adaptive(0x713E49, 0xE5BBC4)
+        case .glacier: adaptive(0x354F67, 0xB1CADE)
+        case .polar: adaptive(0x4C4762, 0xB8C3E2)
+        case .dawn: adaptive(0x653746, 0xEAC4CF)
         }
     }
 

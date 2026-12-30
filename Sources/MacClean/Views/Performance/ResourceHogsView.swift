@@ -24,18 +24,17 @@ struct ResourceHogsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            FilterToolbar(searchWidth: 208) {
                 ToolFilter(title: L10n.tr("排序", "Sort", "Сортировка"), selection: $sortBy, options: [
                     .init(.cpu, L10n.tr("CPU", "CPU", "CPU"), "cpu"),
                     .init(.memory, L10n.tr("内存", "Memory", "Память"), "memorychip")
                 ])
 
-                Spacer()
-
                 Text(L10n.tr("强制退出前会要求确认", "Force Quit asks for confirmation first", "Перед принудительным завершением будет запрос"))
                     .font(.callout)
                     .foregroundStyle(Color.managerMuted)
                     .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 16)
@@ -44,16 +43,7 @@ struct ResourceHogsView: View {
             Divider()
             Group {
                 if isLoading && rows.isEmpty {
-                    VStack(spacing: 12) {
-                        Spacer()
-                        ProgressView()
-                            .controlSize(.large)
-                            .tint(.primary)
-                        Text(L10n.tr("正在读取进程…", "Reading processes…", "Чтение процессов…"))
-                            .font(.system(size: 13))
-                            .foregroundStyle(.primary.opacity(0.6))
-                        Spacer()
-                    }
+                    CatalogActivity(L10n.tr("正在读取进程…", "Reading processes…", "Чтение процессов…"))
                 } else if rows.isEmpty {
                     VStack(spacing: 8) {
                         Spacer()
@@ -80,6 +70,7 @@ struct ResourceHogsView: View {
                     .scrollContentBackground(.hidden)
                 }
             }
+            .taskStage(isLoading)
         }
         .task {
             await refresh()
@@ -190,13 +181,11 @@ private struct ResourceHogRowView: View {
                 Text("PID \(row.snapshot.pid)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
-            }
+            }.layoutPriority(1)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 2)
 
-            ProgressView(value: min(1, max(0, fraction)))
-                .progressViewStyle(.linear)
-                .tint(Color.managerAccent)
+            TaskTrack(progress: fraction)
                 .frame(minWidth: 36, idealWidth: 96, maxWidth: 130)
                 .help(L10n.tr("相对于列表中占用最高的进程", "Relative to the busiest process in this list", "Относительно максимума в списке"))
                 .accessibilityHidden(true)
@@ -207,19 +196,26 @@ private struct ResourceHogRowView: View {
                 Text(byCPU ? memory : cpu).font(.caption).foregroundStyle(.secondary)
             }
             .monospacedDigit()
-            .frame(minWidth: 74, alignment: .trailing)
+            .frame(minWidth: 74, alignment: .trailing).fixedSize()
 
             if row.canQuit {
-                Button(L10n.tr("强制退出…", "Force Quit…", "Завершить…"), action: onQuit)
+                let quit = L10n.tr("强制退出…", "Force Quit…", "Завершить…")
+                Button(action: onQuit) {
+                    ViewThatFits(in: .horizontal) {
+                        Text(quit).fixedSize()
+                        ManagerSymbol("xmark.octagon")
+                    }
+                }
                     .buttonStyle(ToolActionStyle(.secondary, compact: true))
-                    .fixedSize()
+                    .help(quit + " · " + row.snapshot.name)
                     .accessibilityLabel(L10n.format("强制退出 \(row.snapshot.name)", "Force Quit \(row.snapshot.name)", "Завершить \(row.snapshot.name)"))
             } else {
                 ManagerSymbol("lock.fill")
                     .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.managerMuted)
                     .frame(width: 86)
                     .help(L10n.tr("受保护，无法退出", "Protected — cannot quit", "Защищён — завершить нельзя"))
+                    .accessibilityLabel(L10n.tr("受保护，无法退出", "Protected — cannot quit", "Защищён — завершить нельзя"))
             }
         }
         .padding(.vertical, 6)

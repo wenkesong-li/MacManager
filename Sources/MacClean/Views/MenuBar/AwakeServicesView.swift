@@ -29,8 +29,9 @@ struct AwakeServicesView: View {
                 AwakeBadge(symbol: "server.rack", compact: false)
                 Text(L10n.tr("后台开发服务", "Background services")).font(.headline)
                     .fixedSize(horizontal: false, vertical: true)
-                if control.scanning || control.busy {
-                    ProgressView().controlSize(.small)
+                if !services.isEmpty && (control.scanning || control.busy) {
+                    TaskSpinner(size: 15)
+                        .accessibilityLabel(control.busy ? L10n.tr("处理中…", "Processing…") : L10n.tr("正在检查服务状态…", "Checking services…"))
                 } else if !services.isEmpty {
                     Text("\(services.count)").font(.callout.bold().monospacedDigit())
                         .foregroundStyle(Color.managerAccent)
@@ -55,10 +56,11 @@ struct AwakeServicesView: View {
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 .accessibilityLabel(SidebarItem.devControl.title).help(SidebarItem.devControl.title)
             }
-            if services.isEmpty {
-                Text(control.scanning || control.busy
-                     ? L10n.tr("正在检查服务状态…", "Checking services…")
-                     : L10n.tr("暂未检测到运行中的开发服务。", "No running developer services detected."))
+            if services.isEmpty && (control.scanning || control.busy) {
+                TaskActivity(control.busy ? L10n.tr("处理中…", "Processing…") : L10n.tr("正在检查服务状态…", "Checking services…"))
+                    .padding(.leading, 38)
+            } else if services.isEmpty {
+                Text(L10n.tr("暂未检测到运行中的开发服务。", "No running developer services detected."))
                     .font(.callout).foregroundStyle(Color.managerMuted).padding(.leading, 38)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 9)], spacing: 5) {

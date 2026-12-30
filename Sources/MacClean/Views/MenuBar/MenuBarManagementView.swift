@@ -18,7 +18,7 @@ struct MenuBarManagementView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack {
+            ToolHeadingLayout(spacing: 9) {
                 ToolHeader(item: .menuBar, subtitle: L10n.tr("整理图标，自定义 M 面板和快捷键", "Arrange icons, customize M and set shortcuts"))
                 ShortcutSettingsLink()
                 Button { showDock = true } label: {
@@ -99,7 +99,7 @@ struct MenuBarManagementView: View {
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if tools.enabled {
-                HStack(spacing: 9) {
+                ToolButtonFlow(spacing: 9) {
                     Button { tools.peek() } label: {
                         Label(L10n.tr("展开 10 秒", "Show for 10s"), managerSymbol: "timer")
                     }
@@ -115,13 +115,12 @@ struct MenuBarManagementView: View {
                     }
                     .buttonStyle(ToolActionStyle(tools.iconMode == .focus ? .primary : .secondary, compact: true))
                     .help(L10n.tr("收起并暂停悬停展开。", "Hide icons and suspend hover reveal."))
-                    Spacer(minLength: 0)
                     Button(tools.toggleLabel) { tools.toggle() }.buttonStyle(ToolActionStyle(.primary, compact: true))
                 }
                 modeStatus
             }
             Divider()
-            HStack(spacing: 20) {
+            ToolButtonFlow(spacing: 14) {
                 Toggle(L10n.tr("启动时收起", "Hide on launch"), isOn: $tools.collapseAtStart)
                 Toggle(L10n.tr("悬停箭头展开", "Show on hover"), isOn: $tools.revealOnHover)
                 if tools.revealOnHover {
@@ -131,7 +130,6 @@ struct MenuBarManagementView: View {
                         }
                     }.labelsHidden().frame(width: 100)
                 }
-                Spacer(minLength: 0)
             }.disabled(!tools.enabled)
             HStack {
                 Picker(L10n.tr("展开后自动收起", "Hide again after"), selection: Binding(
@@ -224,7 +222,9 @@ struct MenuBarManagementView: View {
             }
             .help(L10n.tr("悬停查看状态与废纸篓占用，移入面板可清理。", "Hover for stats and Trash size. Move into the panel to empty Trash."))
             HStack {
-                if launcher.isBusy { ProgressView().controlSize(.small) }
+                if launcher.isBusy {
+                    TaskSpinner(size: 15).accessibilityLabel(L10n.tr("独立监控小组件", "Standalone monitor"))
+                }
                 Toggle(isOn: launcher.toggle($widget)) {
                     Text(L10n.tr("独立监控小组件", "Standalone monitor"))
                         .frame(maxWidth: .infinity, alignment: .leading)

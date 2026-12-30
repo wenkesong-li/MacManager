@@ -123,6 +123,8 @@ public actor CleaningEngine {
     public func clean(
         items: [FileItem],
         mode: CleanMode = .trash,
+        compareBeforeTrash: (@Sendable (FileItem) -> Bool)? = nil,
+        verifyBeforeTrash: (@Sendable (FileItem) -> Bool)? = nil,
         onProgress: (@Sendable (Progress) -> Void)? = nil
     ) async -> CleanResult {
         guard !isCleaning else {
@@ -172,7 +174,7 @@ public actor CleaningEngine {
             startIndex = endIndex
 
             if mode == .trash {
-                let result = await processTrashChunk(chunk)
+                let result = await processTrashChunk(chunk, compare: compareBeforeTrash, verify: verifyBeforeTrash)
                 removedCount += result.removedCount
                 freedBytes += result.freedBytes
                 removedURLs.formUnion(result.removedURLs)
@@ -222,7 +224,16 @@ public actor CleaningEngine {
         )
     }
 
-    private func processTrashChunk(_ items: [FileItem]) async -> CleanResult {
+    private func processTrashChunk(
+        _ items: [FileItem], compare: (@Sendable (FileItem) -> Bool)?,
+        verify: (@Sendable (FileItem) -> Bool)?
+    ) async -> CleanResult {
+        func changedItem() -> CocoaError {
+            CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: L10n.tr(
+                "准备清理时文件已更改，请重新扫描。",
+                "The item changed while cleanup was being prepared. Scan again.",
+                "Объект изменился во время подготовки очистки. Повторите сканирование.")])
+        }
         var prepared: [(item: FileItem, bytes: UInt64, identity: TrashItemIdentity)] = []
         var errors: [CleanError] = []
         var skippedCount = 0
@@ -231,6 +242,12 @@ public actor CleaningEngine {
             do {
                 try safetyGuard.validatePath(item.url)
                 let identity = try readIdentity(item.url)
+                // Finish expensive content comparisons before the final
+                // metadata pass. Later files can take seconds to hash.
+                if compare?(item) == false {
+                    if Task.isCancelled { break }
+                    throw changedItem()
+                }
                 let bytes = item.isDirectory ? Self.recursiveAllocatedSize(of: item.url) : item.size
                 prepared.append((item, bytes, identity))
             } catch {
@@ -256,11 +273,9 @@ public actor CleaningEngine {
             if Task.isCancelled { break }
             do {
                 try safetyGuard.validatePath(entry.item.url)
-                guard try readIdentity(entry.item.url) == entry.identity else {
-                    throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: L10n.tr(
-                        "准备清理时文件已更改，请重新扫描。",
-                        "The item changed while cleanup was being prepared. Scan again.",
-                        "Объект изменился во время подготовки очистки. Повторите сканирование.")])
+                guard verify?(entry.item) != false,
+                      try readIdentity(entry.item.url) == entry.identity else {
+                    throw changedItem()
                 }
                 ready.append((entry.item, entry.bytes))
             } catch {

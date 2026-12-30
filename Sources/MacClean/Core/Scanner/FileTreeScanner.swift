@@ -50,62 +50,133 @@ public actor FileTreeScanner {
         return tree
     }
 
-    /// Space Lens needs one node per immediate child. Keep its size walk
-    /// independent from the detailed tree to avoid retaining per-file objects.
+    /// Keep the lightweight array API for callers that do not display errors.
     public func topLevelSizes(
-        root: URL,
-        onProgress: (@Sendable (Int) -> Void)? = nil
+        root: URL, onProgress: (@Sendable (Int) -> Void)? = nil
     ) async -> [FileNode] {
-        guard !Task.isCancelled else { return [] }
-        let listingKeys = AllocationLedger.keys.union([.nameKey, .isDirectoryKey])
-        guard let listing = try? FileManager.default.contentsOfDirectory(
-            at: root, includingPropertiesForKeys: Array(listingKeys)
-        ) else { return [] }
-
-        guard !Task.isCancelled else { return [] }
-        var ledger = AllocationLedger()
-        var nodes: [FileNode] = []
-        nodes.reserveCapacity(listing.count)
-        // Deterministic ownership when two siblings share hard links.
-        for url in listing.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            guard !Task.isCancelled else { break }
-            let values = try? url.resourceValues(forKeys: listingKeys)
-            let directory = values?.isDirectory == true
-            var bytes = ledger.charge(url, values: values)
-            if directory, let descendants = FileManager.default.enumerator(
-                at: url,
-                includingPropertiesForKeys: Array(AllocationLedger.keys),
-                options: .skipsPackageDescendants
-            ) {
-                while !Task.isCancelled, let child = descendants.nextObject() as? URL {
-                    let info = try? child.resourceValues(forKeys: AllocationLedger.keys)
-                    bytes += ledger.charge(child, values: info)
-                    if ledger.visited.isMultiple(of: 2_000) {
-                        onProgress?(ledger.visited)
-                        await Task.yield()
-                    }
-                }
-            }
-            guard !Task.isCancelled else { break }
-            let node = FileNode(url: url, name: values?.name ?? url.lastPathComponent,
-                                size: bytes, isDirectory: directory, fileExtension: url.pathExtension.lowercased())
-            nodes.append(node)
-            onProgress?(ledger.visited)
-            await Task.yield()
+        guard let snapshot = try? await spaceSnapshot(root: root, onProgress: onProgress) else { return [] }
+        return snapshot.nodes.map {
+            FileNode(url: $0.url, name: $0.name, size: $0.size,
+                     isDirectory: $0.isDirectory, fileExtension: $0.fileExtension)
         }
-        return nodes
+    }
+
+    func spaceReport(root: URL, previous: SpaceLensSnapshot?,
+                     onProgress: @Sendable @escaping (Int) -> Void) async throws -> SpaceLensReport {
+        let current = try await spaceSnapshot(root: root, onProgress: onProgress)
+        try Task.checkCancellation()
+        return SpaceLensReport(current, previous: previous)
+    }
+
+    /// Charge physical allocation once across siblings, including nested
+    /// bundles. Neither contents nor an in-memory node per descendant is needed.
+    func spaceSnapshot(root: URL, exclusions: [String] = FolderExclusionPreferences.paths,
+                       onProgress: (@Sendable (Int) -> Void)? = nil) async throws -> SpaceLensSnapshot {
+        try Task.checkCancellation()
+        let identity = try SpaceLensSnapshot.Identity(root: root, exclusions: exclusions)
+        let listingKeys = AllocationLedger.keys.union([.nameKey, .isPackageKey])
+        let listing = try FileManager.default.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: Array(listingKeys)
+        )
+        // A folder opened via a link in an ancestor may have a different
+        // spelling from a path saved in preferences. Compare both roots
+        // once and remap matching exclusions, without resolving every file.
+        let base = SafetyGuard.canonicalizeMacOSFirmlinks(root.path).lowercased()
+        let physical = SafetyGuard.canonicalizeMacOSFirmlinks(root.resolvingSymlinksInPath().path).lowercased()
+        let relevant = exclusions.compactMap { item -> String? in
+            let path = SafetyGuard.canonicalizeMacOSFirmlinks(item).lowercased()
+            if PathExclusion.isInside(path, root: base) { return path }
+            guard PathExclusion.isInside(path, root: physical) else { return nil }
+            return base + path.dropFirst(physical.count)
+        }
+        func excluded(_ url: URL) -> Bool {
+            guard !relevant.isEmpty else { return false }
+            let path = url.path.lowercased()
+            return relevant.contains { PathExclusion.isInside(path, root: $0) }
+        }
+        var ledger = AllocationLedger()
+        var partial = false
+        var nodes: [TreemapNode] = []
+        nodes.reserveCapacity(listing.count)
+        // Preserve deterministic hard-link ownership across rescans.
+        for url in listing.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            try Task.checkCancellation()
+            if excluded(url) { continue }
+            guard let values = try? url.resourceValues(forKeys: listingKeys) else {
+                partial = true
+                continue
+            }
+            let directory = values.isDirectory == true && values.isSymbolicLink != true
+            if directory && !ledger.canDescend(url, on: identity.device) { continue }
+            var bytes = ledger.charge(url, values: values)
+            if directory {
+                if let cursor = FileManager.default.enumerator(
+                    at: url, includingPropertiesForKeys: Array(AllocationLedger.keys), options: [],
+                    errorHandler: { _, _ in partial = true; return true }
+                ) {
+                    while let child = cursor.nextObject() as? URL {
+                        try Task.checkCancellation()
+                        // Calling skipDescendants on a leaf can prune the
+                        // next unrelated directory on macOS.
+                        if excluded(child) {
+                            if child.hasDirectoryPath { cursor.skipDescendants() }
+                            continue
+                        }
+                        guard let info = try? child.resourceValues(forKeys: AllocationLedger.keys) else {
+                            partial = true
+                            if child.hasDirectoryPath { cursor.skipDescendants() }
+                            continue
+                        }
+                        if info.isSymbolicLink == true { continue }
+                        if info.isDirectory == true && !ledger.canDescend(child, on: identity.device) {
+                            cursor.skipDescendants()
+                            continue
+                        }
+                        bytes.addFileBytes(ledger.charge(child, values: info))
+                        if ledger.visited.isMultiple(of: 2_000) {
+                            onProgress?(ledger.visited)
+                            await Task.yield()
+                        }
+                    }
+                } else { partial = true }
+            }
+            nodes.append(TreemapNode(name: values.name ?? url.lastPathComponent, size: bytes, url: url,
+                                     isDirectory: directory && values.isPackage != true,
+                                     fileExtension: url.pathExtension.lowercased()))
+            // A flat folder with 100k files should not enqueue 100k UI updates.
+            if ledger.visited.isMultiple(of: 2_000) {
+                onProgress?(ledger.visited)
+                await Task.yield()
+            }
+        }
+        try Task.checkCancellation()
+        guard try SpaceLensSnapshot.Identity(root: root, exclusions: exclusions) == identity else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        onProgress?(ledger.visited)
+        return SpaceLensSnapshot(identity: identity, nodes: nodes, partial: partial || ledger.unreadable)
     }
 }
 
 /// Do not request logical file contents or read data from cloud placeholders.
 private struct AllocationLedger {
-    static let keys: Set<URLResourceKey> = [.fileAllocatedSizeKey, .linkCountKey]
+    static let keys: Set<URLResourceKey> = [.fileAllocatedSizeKey, .linkCountKey, .isSymbolicLinkKey, .isDirectoryKey]
+    private(set) var unreadable = false
+
+    mutating func canDescend(_ url: URL, on device: Int32) -> Bool {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { unreadable = true; return false }
+        return info.st_mode & S_IFMT == S_IFDIR && info.st_dev == device
+            && info.st_flags & UInt32(SF_DATALESS) == 0
+    }
+
     private var links = HardLinkTracker()
     private(set) var visited = 0
 
-    mutating func charge(_ url: URL, values: URLResourceValues?) -> UInt64 {
+    mutating func charge(_ url: URL, values: URLResourceValues) -> UInt64 {
         visited += 1
-        guard let values, links.shouldCount(url, linkCount: values.linkCount) else { return 0 }
+        guard values.isSymbolicLink != true, links.shouldCount(url, linkCount: values.linkCount) else { return 0 }
+        if values.fileAllocatedSize == nil && values.isDirectory != true { unreadable = true }
         return UInt64(clamping: values.fileAllocatedSize ?? 0)
     }
 }

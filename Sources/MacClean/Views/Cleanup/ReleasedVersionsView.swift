@@ -99,7 +99,7 @@ struct ReleasedVersionsView: View {
             Text(L10n.tr("全部版本", "All versions")).font(.title3.weight(.medium))
                 .foregroundStyle(Color.managerMuted)
             Spacer()
-            if scanning || local.saving { ProgressView().controlSize(.small) }
+            if scanning || local.saving { TaskSpinner() }
             if review == nil && pending == nil && !showingLog {
                 if let website = catalog.website {
                     Link(destination: website) {
@@ -174,8 +174,8 @@ struct ReleasedVersionsView: View {
                             section(L10n.tr("更多版本", "More versions"), count: online.count)
                             ForEach(online, id: \.self) { version in remoteRow(version) }
                         } else if catalog.loading && scope != .installed {
-                            ProgressView(L10n.tr("正在读取版本目录…", "Loading releases…"))
-                                .controlSize(.small).padding(16)
+                            TaskActivity(L10n.tr("正在读取版本目录…", "Loading releases…"))
+                                .padding(16)
                         }
                     }.padding(.horizontal, 12).padding(.bottom, 8)
                 }
@@ -183,7 +183,7 @@ struct ReleasedVersionsView: View {
             }
             if hasAttemptedInstall {
                 HStack {
-                    if deployment.busy { ProgressView().controlSize(.small) }
+                    if deployment.busy { TaskSpinner() }
                     let last = deployment.output.split(separator: "\n").last.map(String.init) ?? ""
                     Text(deployment.error ?? last).font(.callout).lineLimit(1).truncationMode(.middle)
                         .foregroundStyle(deployment.error == nil ? Color.managerMuted : .orange)
@@ -200,7 +200,7 @@ struct ReleasedVersionsView: View {
 
     @ViewBuilder private var empty: some View {
         if scanning {
-            ProgressView(L10n.tr("正在读取版本目录…", "Loading releases…"))
+            CatalogActivity(L10n.tr("正在读取版本目录…", "Loading releases…"))
         } else {
             VStack(spacing: 10) {
                 Label(L10n.tr("没有匹配的版本", "No matching versions"), managerSymbol: "magnifyingglass")
@@ -366,7 +366,7 @@ struct ReleasedVersionsView: View {
                     .keyboardShortcut(.cancelAction).buttonStyle(ToolActionStyle(.secondary, compact: true))
                 Spacer()
                 if deployment.busy {
-                    ProgressView().controlSize(.small)
+                    TaskSpinner()
                     Button(L10n.tr("停止安装", "Stop installation")) { stopping = true }
                         .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 }

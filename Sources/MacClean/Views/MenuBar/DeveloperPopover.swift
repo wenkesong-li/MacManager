@@ -56,12 +56,10 @@ struct DeveloperPopover: View {
 
     private func header(running: Int) -> some View {
         HStack(spacing: 7) {
-            ManagerSymbol("terminal.fill").accessibilityHidden(true)
-                .font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
-                .frame(width: 37, height: 37)
-                .background(ManagerTheme.current.actionGradient, in: RoundedRectangle(cornerRadius: 12))
+            ToolGlyph(item: .devControl, size: 37).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.tr("环境控制", "Services")).font(.system(size: 16, weight: .semibold))
+                Text(L10n.tr("环境控制", "Services")).font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .accessibilityAddTraits(.isHeader)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 4) {
                     Circle().fill(running > 0 ? DeveloperPalette.aqua : Color.secondary).frame(width: 6, height: 6)
@@ -71,7 +69,7 @@ struct DeveloperPopover: View {
             }
             Spacer(minLength: 0)
             Button(action: control.refresh) {
-                if scanning || control.busy { ProgressView().controlSize(.small).frame(width: 29, height: 29) }
+                if scanning || control.busy { TaskSpinner().frame(width: 29, height: 29) }
                 else { ManagerSymbol("arrow.clockwise").frame(width: 29, height: 29).contentShape(Rectangle()) }
             }
             .accessibilityLabel(L10n.tr("刷新应用和服务", "Refresh apps and services"))
@@ -92,7 +90,10 @@ struct DeveloperPopover: View {
 
     private func services(_ rows: [(DeveloperRuntime, DeveloperControl.State)]) -> some View {
         VStack(spacing: 5) {
-            if let message = launchers.message ?? control.message, !message.isEmpty {
+            if control.busy {
+                TaskActivity(L10n.tr("处理中…", "Processing…"), detail: control.message)
+                    .padding(10)
+            } else if let message = launchers.message ?? control.message, !message.isEmpty {
                 HStack {
                     Text(message).font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -104,9 +105,14 @@ struct DeveloperPopover: View {
                     .help(L10n.tr("关闭提示", "Dismiss"))
                 }.padding(10)
             }
-            if rows.isEmpty {
-                Text(scanning ? L10n.tr("正在扫描服务…", "Scanning services…") : L10n.tr("未发现开发服务", "No services found"))
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).frame(minHeight: 72)
+            if rows.isEmpty && !control.busy {
+                if control.scanning {
+                    TaskActivity(L10n.tr("正在扫描服务…", "Scanning services…"))
+                        .padding(.horizontal, 10).frame(minHeight: 72)
+                } else {
+                    Text(L10n.tr("未发现开发服务", "No services found"))
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).frame(minHeight: 72)
+                }
             }
             ForEach(rows, id: \.0.id) { item, state in
                 service(item, state: state)
@@ -114,20 +120,24 @@ struct DeveloperPopover: View {
             let apps = pinned
             if !apps.isEmpty {
                 Divider().padding(.vertical, 6)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(apps) { app in
-                            Button { menu.perform(.app(app)) } label: {
-                                Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable()
-                                    .frame(width: 30, height: 30)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 36, maximum: 42), spacing: 5)], spacing: 5) {
+                    ForEach(apps) { app in
+                        Button { menu.perform(.app(app)) } label: {
+                            ZStack {
+                                if launchers.busy.contains(app.id) {
+                                    TaskSpinner()
+                                } else {
+                                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable()
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
-                            .disabled(launchers.busy.contains(app.id))
-                            .help(app.name).accessibilityLabel(app.name)
+                            .frame(width: 30, height: 30).padding(3).contentShape(Rectangle())
                         }
-                    }.padding(.horizontal, 9)
-                }.frame(height: 36)
+                        .buttonStyle(.plain)
+                        .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
+                        .disabled(launchers.busy.contains(app.id))
+                        .help(app.name).accessibilityLabel(app.name)
+                    }
+                }.padding(.horizontal, 9)
             }
         }.padding(8)
     }
@@ -172,8 +182,13 @@ struct DeveloperPopover: View {
             .help(state.reason ?? (action.title + " " + item.name))
         }
         .padding(.horizontal, 11)
+        .taskStage(state.running)
         .background(Color.managerPanel.opacity(state.running ? 0.85 : 0.53), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.06)).allowsHitTesting(false))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(state.running ? DeveloperPalette.aqua.opacity(0.32) : Color.primary.opacity(0.08))
+                .allowsHitTesting(false)
+        }
     }
 
     private var footer: some View {

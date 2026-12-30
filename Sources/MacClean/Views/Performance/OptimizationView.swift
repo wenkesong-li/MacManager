@@ -9,6 +9,8 @@ struct OptimizationView: View {
     @State private var launchDaemons: [AutoStartItem] = []
     @State private var selectedTab = 0
     @State private var isLoading = true
+    @State private var scanID = 0
+    @State private var startupPhase: String?
     @State private var search = ""
     @State private var showAlert = false
     @State private var alertMessage = ""
@@ -17,9 +19,8 @@ struct OptimizationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            ToolHeadingLayout {
                 ToolHeader(item: .optimization, subtitle: L10n.tr("查看资源占用，管理启动项和文件打开方式", "Monitor resource usage, startup items and file associations", "Ресурсы, автозапуск и связи файлов"))
-                Spacer()
                 if (1...3).contains(selectedTab) {
                     // The view is kept alive across navigation, so `.task` only runs
                     // once and the list would otherwise go stale (issue #93: rescans
@@ -31,6 +32,7 @@ struct OptimizationView: View {
                         Label(L10n.tr("刷新", "Refresh", "Обновить"), managerSymbol: "arrow.clockwise")
                     }
                     .buttonStyle(ToolActionStyle(.secondary))
+                    .disabled(isLoading)
                     .help(L10n.tr("重新扫描启动项", "Rescan startup items", "Повторно проверить объекты автозапуска"))
                 }
             }
@@ -48,16 +50,7 @@ struct OptimizationView: View {
                 } else if selectedTab == 4 {
                     FileHandlerView()
                 } else if isLoading {
-                    VStack(spacing: 12) {
-                        Spacer()
-                        ProgressView()
-                            .controlSize(.large)
-                            .tint(.primary)
-                        Text(L10n.tr("正在加载项目...", "Loading items...", "Загрузка объектов..."))
-                            .font(.system(size: 13))
-                            .foregroundStyle(.primary.opacity(0.6))
-                        Spacer()
-                    }
+                    CatalogActivity(L10n.tr("正在加载项目...", "Loading items...", "Загрузка объектов..."), detail: startupPhase)
                 } else {
                     Group {
                         switch selectedTab {
@@ -69,6 +62,7 @@ struct OptimizationView: View {
                     }
                 }
             }
+            .taskStage(isLoading && (1...3).contains(selectedTab))
             .toolSurface()
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
@@ -76,7 +70,7 @@ struct OptimizationView: View {
         .alert(alertMessage, isPresented: $showAlert) {
             Button(L10n.tr("好", "OK", "ОК")) { showAlert = false }
         }
-        .task { refresh() }
+        .task(id: scanID) { await loadStartupItems() }
         .onChange(of: state.requestedResourceSort, initial: true) { _, requested in
             guard let requested else { return }
             selectedTab = 0
@@ -159,9 +153,35 @@ struct OptimizationView: View {
     // MARK: - Refresh
 
     private func refresh() {
-        loginItems = manager.getLoginItems()
-        launchAgents = manager.getLaunchAgents()
-        launchDaemons = manager.getLaunchDaemons()
+        guard !isLoading else { return }
+        isLoading = true
+        scanID &+= 1
+    }
+
+    // System Events can wait on a permission prompt. Keep both that wait
+    // and plist reads off the UI thread, then publish one complete snapshot.
+    private func loadStartupItems() async {
+        isLoading = true
+        let request = scanID
+        startupPhase = AutoStartItem.SourceType.loginItem.localizedName
+        let login = await Task.detached(priority: .userInitiated) { [manager] in
+            manager.getLoginItems()
+        }.value
+        guard !Task.isCancelled, request == scanID else { return }
+        startupPhase = AutoStartItem.SourceType.launchAgent.localizedName
+        let agents = await Task.detached(priority: .userInitiated) { [manager] in
+            manager.getLaunchAgents()
+        }.value
+        guard !Task.isCancelled, request == scanID else { return }
+        startupPhase = AutoStartItem.SourceType.launchDaemon.localizedName
+        let daemons = await Task.detached(priority: .userInitiated) { [manager] in
+            manager.getLaunchDaemons()
+        }.value
+        guard !Task.isCancelled, request == scanID else { return }
+        loginItems = login
+        launchAgents = agents
+        launchDaemons = daemons
+        startupPhase = nil
         isLoading = false
     }
 }
@@ -197,7 +217,7 @@ private struct ItemRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)
                     .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
+                    .lineLimit(1).truncationMode(.middle).help(item.name)
 
                 HStack(spacing: 6) {
                     if item.isSystem {
@@ -216,6 +236,7 @@ private struct ItemRow: View {
                     .font(.system(size: 10))
                     .foregroundStyle(Color.managerMuted)
                     .help(L10n.tr("系统只读项目", "Read-only system item", "Системный объект только для чтения"))
+                    .accessibilityLabel(L10n.tr("系统只读项目", "Read-only system item", "Системный объект только для чтения"))
             } else {
                 Toggle("", isOn: Binding(
                     get: { item.isEnabled },

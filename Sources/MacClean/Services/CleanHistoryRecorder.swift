@@ -38,19 +38,17 @@ public enum CleanHistoryRecorder {
             id: UUID(),
             date: now,
             items: kept.map {
-                let trashPath = $0.trashURL.path(percentEncoded: false)
-                // Directory URLs can carry a terminal '/' marker. Store a
-                // normalized original path so Restore's strict path policy
-                // accepts the now-missing directory without changing guards.
-                let rawOriginalPath = $0.originalURL.path(percentEncoded: false)
-                let originalPath = rawOriginalPath.count > 1 && rawOriginalPath.hasSuffix("/")
-                    ? String(rawOriginalPath.dropLast()) : rawOriginalPath
+                let trashPath = HistoryFileRestore.path($0.trashURL.path(percentEncoded: false))
+                var info = stat()
+                let known = lstat(trashPath, &info) == 0
                 return CleanHistoryItem(
                     id: UUID(),
-                    originalPath: originalPath,
+                    originalPath: HistoryFileRestore.path($0.originalURL.path(percentEncoded: false)),
                     trashPath: trashPath,
                     bytes: $0.bytes,
-                    trashFileID: fileID(atPath: trashPath)
+                    trashFileID: known ? UInt64(info.st_ino) : nil,
+                    trashBirthSeconds: known ? info.st_birthtimespec.tv_sec : nil,
+                    trashBirthNanoseconds: known ? info.st_birthtimespec.tv_nsec : nil
                 )
             },
             omittedCount: omitted > 0 ? omitted : nil
@@ -88,53 +86,33 @@ public enum CleanHistoryRecorder {
         }
     }
 
-    /// Puts a session's items back where they were. Each item is validated
-    /// first, never overwrites anything (`moveItem` fails on an existing
-    /// destination), and only items that actually moved are counted and
-    /// dropped from the history. Blocking: call off the main thread.
+    /// The session can be a subset chosen in the details sheet. Don't accept a
+    /// stale sheet after a history clear, or any entry that changed on disk.
     @discardableResult
     public static func restore(_ session: CleanHistorySession) -> CleanHistoryRestoreSummary {
-        let fm = FileManager.default
-        let root = trashRoot.path(percentEncoded: false)
-        let uid = getuid()
+        let current = load().first { $0.id == session.id }
+        let saved = Dictionary(grouping: current?.items ?? [], by: \.id)
         var summary = CleanHistoryRestoreSummary()
-
         for item in session.items {
-            let recordedID = item.trashFileID
-            let isSafe = CleanHistoryRestore.isInsideTrash(item.trashPath, trashRoot: root, uid: uid)
-                && CleanHistoryRestore.isRestorableDestination(item.originalPath, trashRoot: root, uid: uid)
-                && recordedID != nil && fileID(atPath: item.trashPath) == recordedID
-                && (try? SafetyGuard().validatePath(URL(filePath: item.originalPath), excludedFolders: [])) != nil
-            let action = CleanHistoryRestore.plan(
-                item: item,
-                trashExists: fileID(atPath: item.trashPath) != nil,
-                originalExists: fileID(atPath: item.originalPath) != nil,
-                isSafe: isSafe
-            )
-            switch action {
-            case .skippedEmptied:
-                summary.emptied += 1
-            case .skippedReappeared:
-                summary.reappeared += 1
-            case .skippedUnsafe:
+            guard saved[item.id] == [item] else {
                 summary.failed += 1
-            case .restore(let from, let to):
-                let destination = URL(filePath: to)
-                do {
-                    try fm.createDirectory(
-                        at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try fm.moveItem(at: URL(filePath: from), to: destination)
-                    summary.restored += 1
-                    summary.restoredItemIDs.insert(item.id)
-                } catch {
-                    summary.failed += 1
-                }
+                continue
+            }
+            switch HistoryFileRestore.check(item, move: true) {
+            case .missing: summary.emptied += 1
+            case .occupied: summary.reappeared += 1
+            case .unverified, .available: summary.failed += 1
+            case .restored:
+                summary.restored += 1
+                summary.restoredItemIDs.insert(item.id)
             }
         }
 
         if !summary.restoredItemIDs.isEmpty {
             lock.withLock {
-                unlockedSave(CleanHistoryStore.removing(itemIDs: summary.restoredItemIDs, from: unlockedLoad()))
+                unlockedSave(CleanHistoryStore.removing(
+                    itemIDs: summary.restoredItemIDs, from: unlockedLoad(), sessionID: session.id
+                ))
             }
         }
         return summary

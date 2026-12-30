@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import MacCleanKit
 
 struct AppPermissionsView: View {
@@ -15,13 +16,12 @@ struct AppPermissionsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 16) {
+            ToolHeadingLayout {
                 ToolHeader(item: .appPermissions, subtitle: L10n.tr(
                     "查看每个应用的权限。更改权限请前往系统设置。",
                     "Review each app’s permissions. Make changes in System Settings.",
                     "Просматривайте разрешения приложений. Изменения доступны в Системных настройках."
                 ))
-                Spacer()
                 Button {
                     Task { await reload() }
                 } label: {
@@ -39,7 +39,10 @@ struct AppPermissionsView: View {
                     ProtectionMessage(symbol: "lock.shield", text: L10n.tr("正在读取权限…", "Reading permissions…", "Чтение разрешений…"), loading: true)
                 } else {
                     if snapshot.listing == .loaded {
-                        HStack(spacing: 12) {
+                        ToolHeadingLayout(spacing: 8, minimumTitleWidth: 142) {
+                            Text(grantCountLabel(apps.reduce(0) { $0 + $1.grants.count }))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
                             Picker(L10n.tr("筛选权限", "Filter permissions", "Фильтр разрешений"), selection: $permissionFilter) {
                                 Text(L10n.tr("全部权限", "All permissions", "Все разрешения")).tag(nil as PrivacyPermission?)
                                 ForEach(PrivacyPermission.allCases) { permission in
@@ -47,11 +50,7 @@ struct AppPermissionsView: View {
                                 }
                             }
                             .labelsHidden()
-                            .fixedSize()
-                            Spacer()
-                            Text(grantCountLabel(apps.reduce(0) { $0 + $1.grants.count }))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                            .frame(minWidth: 125, maxWidth: 280)
                         }
                         .padding(14)
                         Divider()
@@ -118,34 +117,37 @@ struct AppPermissionsView: View {
     }
 
     private func grantRow(_ grant: AppPermissionGrant) -> some View {
-        HStack(spacing: 10) {
-            ManagerSymbol(permissionIcon(grant.permission))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 30, height: 30)
-                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Text(permissionTitle(grant.permission))
-                        .font(.system(size: 13, weight: .medium))
-                    if grant.isLimited {
-                        Text(L10n.tr("受限", "Limited", "Ограничено"))
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(.secondary.opacity(0.12), in: Capsule())
+        ToolHeadingLayout(spacing: 8, minimumTitleWidth: 224) {
+            HStack(spacing: 10) {
+                ManagerSymbol(permissionIcon(grant.permission))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 30, height: 30)
+                    .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(permissionTitle(grant.permission))
+                            .font(.system(size: 13, weight: .medium))
+                        if grant.isLimited {
+                            Text(L10n.tr("受限", "Limited", "Ограничено"))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(.secondary.opacity(0.12), in: Capsule())
+                        }
+                    }
+                    if let target = grant.indirectObjectIdentifier, !target.isEmpty {
+                        Text(L10n.format("控制 \(target)", "Controls \(target)", "Управляет \(target)"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.managerMuted)
                     }
                 }
-                if let target = grant.indirectObjectIdentifier, !target.isEmpty {
-                    Text(L10n.format("控制 \(target)", "Controls \(target)", "Управляет \(target)"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                }
             }
-            Spacer()
-            Button(L10n.tr("在系统设置中打开", "Open in System Settings", "Открыть в Системных настройках")) {
+            let open = L10n.tr("在系统设置中打开", "Open in System Settings", "Открыть в Системных настройках")
+            Button(open) {
                 client.openSettings(for: grant.permission)
             }
             .buttonStyle(ToolActionStyle(.secondary, compact: true))
+            .accessibilityLabel(open + " · " + permissionTitle(grant.permission))
         }
         .padding(.vertical, 6)
     }
@@ -275,6 +277,6 @@ struct AppPermissionsView: View {
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.client) {
             return NSWorkspace.shared.icon(forFile: url.path(percentEncoded: false))
         }
-        return NSWorkspace.shared.icon(forFileType: "app")
+        return NSWorkspace.shared.icon(for: .applicationBundle)
     }
 }

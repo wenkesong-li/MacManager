@@ -166,7 +166,7 @@ struct ShortcutRow: View {
                     Text(action.title).font(.body.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: 9) {
+                ToolButtonFlow(spacing: 9) {
                     if action.canChangeScope {
                         Picker(L10n.tr("生效范围", "Scope"), selection: Binding(get: { value.global }, set: { global in
                             var next = value
@@ -179,30 +179,32 @@ struct ShortcutRow: View {
                     } else if !compact {
                         Text(scope).font(.callout).foregroundStyle(.secondary).padding(.trailing, 6)
                     }
-                    if visible {
-                        ShortcutRecorder(value: value.binding, onChange: { center.assign($0, to: action) },
-                                         onRecording: { center.record(action, active: $0) })
+                    HStack(spacing: 9) {
+                        if visible {
+                            ShortcutRecorder(value: value.binding, onChange: { center.assign($0, to: action) },
+                                             onRecording: { center.record(action, active: $0) })
+                        }
+                        Button { center.update(action, action.standard) } label: {
+                            ManagerSymbol("arrow.counterclockwise")
+                        }
+                        .buttonStyle(ToolIconStyle(compact: true))
+                        .help(L10n.tr("恢复默认", "Restore default"))
+                        .accessibilityLabel(L10n.tr("恢复默认", "Restore default") + " · " + action.title)
+                        .disabled(value == action.standard && center.problem(for: action) == nil)
+                        // Keep the saved preference editable even if macOS refused registration.
+                        Toggle(action.title, isOn: Binding(get: { value.enabled }, set: { enabled in
+                            var next = value
+                            next.enabled = enabled
+                            center.update(action, next)
+                        }))
+                        .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(value.binding == nil)
                     }
-                    Button { center.update(action, action.standard) } label: {
-                        ManagerSymbol("arrow.counterclockwise")
-                            .frame(width: 24, height: 28).contentShape(Rectangle())
-                    }
-                    .buttonStyle(ToolIconStyle(compact: true))
-                    .help(L10n.tr("恢复默认", "Restore default"))
-                    .accessibilityLabel(L10n.tr("恢复默认", "Restore default") + " · " + action.title)
-                    .disabled(value == action.standard && center.problem(for: action) == nil)
-                    // Keep the saved preference editable even if macOS refused registration.
-                    Toggle(action.title, isOn: Binding(get: { value.enabled }, set: { enabled in
-                        var next = value
-                        next.enabled = enabled
-                        center.update(action, next)
-                    }))
-                    .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(value.binding == nil)
                 }
             }
             if let issue = center.problem(for: action) {
-                HStack(spacing: 8) {
+                ToolHeadingLayout(spacing: 8, minimumTitleWidth: 190) {
                     Label(issue, managerSymbol: "exclamationmark.circle").foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                     if value.enabled && value.global && !center.registered.contains(action) {
                         Button(L10n.tr("重试注册", "Retry registration")) { center.update(action, value) }
                             .buttonStyle(.link).fixedSize()

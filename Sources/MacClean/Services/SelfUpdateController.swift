@@ -17,6 +17,7 @@ final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
     var canCancelPreparation: Bool { installation.canCancelPreparation }
     private(set) var automaticChecks = true
     private(set) var automaticDownloads = false
+    private(set) var availableVersion: String?
     private(set) var lastCheckDate: Date?
     private(set) var lastError: String?
     var canRetryInstallation: Bool { installation.canRetryInstallation }
@@ -89,6 +90,22 @@ final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
         }
         updater.sendsSystemProfile = false
         refreshState()
+    }
+
+    /// Home visits should not bring up a manual "checking" or "up to date"
+    /// dialog. Leave skipped versions and feed validation to Sparkle.
+    func checkOnOpen() {
+        start()
+        guard let updater, updater.automaticallyChecksForUpdates,
+              !updater.sessionInProgress, updater.canCheckForUpdates,
+              !isPreparingInstallation, !installationState.hasPreparedUpdate else { return }
+        // Probes reset the scheduled-check clock. Allow an opted-in background
+        // download to run instead of indefinitely deferring it on frequent visits.
+        if updater.automaticallyDownloadsUpdates && availableVersion == nil {
+            updater.checkForUpdatesInBackground()
+        } else {
+            updater.checkForUpdateInformation()
+        }
     }
 
     func checkForUpdates() {
@@ -180,10 +197,21 @@ final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
         }
     }
 
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        availableVersion = item.displayVersionString
+        lastError = nil
+    }
+
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: any Error) {
+        availableVersion = nil
+        lastError = nil
+    }
+
     func updater(_ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice,
                  forUpdate updateItem: SUAppcastItem, state: SPUUserUpdateState) {
         updateDriver?.installApproved = choice == .install
         if choice == .skip {
+            availableVersion = nil
             installationState.skipped()
             cancelInstallationPreparation()
         } else if state.stage == .installing {
@@ -200,8 +228,14 @@ final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
 
     func updater(_ updater: SPUUpdater, didAbortWithError error: any Error) {
         updateDriver?.installApproved = false
-        lastError = error.localizedDescription
         let failure = error as NSError
+        // Sparkle also reports a successful "no update" probe as an abort.
+        if failure.domain == SUSparkleErrorDomain && failure.code == SUError.noUpdateError.rawValue {
+            lastError = nil
+            refreshState()
+            return
+        }
+        lastError = error.localizedDescription
         let installerErrors = Set([
             SUError.fileCopyFailure.rawValue, SUError.authenticationFailure.rawValue,
             SUError.missingUpdateError.rawValue, SUError.missingInstallerToolError.rawValue,

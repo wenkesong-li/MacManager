@@ -56,6 +56,7 @@ struct CaptureTranslationPane<Original: View>: View {
                 result
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(14).toolSurface()
+                    .taskStage(translation.isEmpty && problem == nil)
             }
         }
         .task {
@@ -90,22 +91,20 @@ struct CaptureTranslationPane<Original: View>: View {
         if let problem {
             ScrollView {
                 VStack(spacing: 10) {
-                    ManagerSymbol("exclamationmark.circle").font(.title2).foregroundStyle(.orange)
+                    TaskResultMark(systemName: "exclamationmark.circle", tint: .orange, size: 23)
                     Text(problem).multilineTextAlignment(.center).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(L10n.tr("重试", "Retry")) { attempt += 1 }
+                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 }.frame(maxWidth: .infinity).padding(.top, 12)
             }
         } else if waiting || query.text.isEmpty {
             Text(waiting ? L10n.tr("等待识别…", "Waiting for text…") : L10n.tr("没有可翻译的文字", "No text to translate"))
                 .foregroundStyle(.secondary)
         } else if translation.isEmpty {
-            VStack(spacing: 12) {
-                ProgressView().controlSize(.small)
-                Text(needsDownload ? L10n.tr("首次使用请在系统提示中下载语言包", "Allow the system to download the languages on first use.")
-                                   : L10n.tr("正在翻译…", "Translating…"))
-                    .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            }
+            TaskActivity(L10n.tr("正在翻译…", "Translating…"),
+                         detail: needsDownload ? L10n.tr("首次使用请在系统提示中下载语言包", "Allow the system to download the languages on first use.") : nil)
+                .frame(maxWidth: 320)
         } else {
             ScrollView {
                 Text(verbatim: translation).textSelection(.enabled)

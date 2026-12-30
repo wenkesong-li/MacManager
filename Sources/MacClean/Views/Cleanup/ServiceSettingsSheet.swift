@@ -67,7 +67,7 @@ struct ServiceSettingsSheet: View {
                     tab(false, L10n.tr("服务端口", "Ports"), "network")
                     tab(true, L10n.tr("访问密码", "Password"), "key")
                     Spacer()
-                    if loading { ProgressView().controlSize(.small) }
+                    if loading { TaskSpinner() }
                     else {
                         Button { generation += 1 } label: { ManagerSymbol("arrow.clockwise") }
                             .buttonStyle(ToolIconStyle()).help(L10n.tr("重新读取", "Reload"))
@@ -86,7 +86,7 @@ struct ServiceSettingsSheet: View {
                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
-                if saving { ProgressView().controlSize(.small) }
+                if saving { TaskSpinner() }
                 Spacer()
                 Button(reviewing ? L10n.tr("返回修改", "Back") : L10n.tr("关闭", "Close")) {
                     if reviewing { reviewing = false } else { dismiss() }

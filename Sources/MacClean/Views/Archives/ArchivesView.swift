@@ -39,8 +39,8 @@ struct ArchivesView: View {
     private var remaining: Int { batch.lazy.filter { $0.output == nil }.count }
 
     var body: some View {
-        VStack(spacing: 16) {
-            HStack {
+        VStack(spacing: 12) {
+            ToolHeadingLayout(spacing: 9) {
                 ToolHeader(item: .archives, subtitle: L10n.tr("单包预览与选择解压，多包批量校验与解压", "Preview one archive or verify and extract several at once"))
                 Menu {
                     Toggle(L10n.tr("合并同名外层文件夹", "Collapse matching top-level folder"), isOn: $collapseMatchingRoot)
@@ -75,10 +75,11 @@ struct ArchivesView: View {
                 } else if !extracting && !sources.isEmpty {
                     inputs
                 } else {
-                    empty
+                    FitOrScroll { empty.padding(12) }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .taskStage(progress != nil)
             .toolSurface()
             .overlay {
                 if progress == nil && (!ready || targeted) {
@@ -96,7 +97,7 @@ struct ArchivesView: View {
             } isTargeted: { targeted = $0 }
             if ready && progress == nil && output == nil { destination }
         }
-        .padding(24)
+        .padding(.horizontal, 20).padding(.vertical, 14)
         .task(id: appState.archivePickerRequest) {
             guard let extract = appState.archivePickerRequest else { return }
             appState.archivePickerRequest = nil
@@ -188,10 +189,9 @@ struct ArchivesView: View {
     private func contents(_ archive: ArchivePreview) -> some View {
         let rows = search.isEmpty ? archive.items : archive.items.filter { $0.path.localizedCaseInsensitiveContains(search) }
         return VStack(spacing: 0) {
-            HStack {
-                ManagerSymbol(archive.encrypted ? "lock.fill" : "doc.zipper").foregroundStyle(Color.managerAccent)
-                Text(verbatim: archive.url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
-                Spacer()
+            ToolHeadingLayout(minimumTitleWidth: 150) {
+                Label(archive.url.lastPathComponent, managerSymbol: archive.encrypted ? "lock.fill" : "doc.zipper")
+                    .font(.headline).lineLimit(1).truncationMode(.middle).help(archive.url.path)
                 Text(FileSizeFormatter.format(archive.packedBytes) + " → " + FileSizeFormatter.format(archive.bytes))
                     .font(.callout).foregroundStyle(.secondary).fixedSize()
                     .help(L10n.tr("压缩包大小与展开大小", "Archive size and unpacked size"))
@@ -203,8 +203,8 @@ struct ArchivesView: View {
                 }.help(L10n.tr("读取整个压缩包，检查是否损坏，不写入文件。", "Read every entry without extracting files."))
                 Button(L10n.tr("更换", "Change")) { choose() }
             }.buttonStyle(ToolActionStyle(.secondary, compact: true)).padding(12)
-            HStack {
-                ToolSearchField(L10n.tr("筛选文件路径", "Filter paths"), text: $search)
+            ToolHeadingLayout(minimumTitleWidth: 172) {
+                ToolSearchField(L10n.tr("筛选文件路径", "Filter paths"), text: $search).frame(idealWidth: 200)
                 Text(L10n.format("已选 \(selected.count) / \(archive.items.count)", "\(selected.count) / \(archive.items.count) selected"))
                     .font(.callout.monospacedDigit()).foregroundStyle(Color.managerMuted)
                     .help(L10n.tr("包含筛选后隐藏的已选条目", "Includes selected entries hidden by the filter"))
@@ -284,9 +284,8 @@ struct ArchivesView: View {
                 }
             }.listStyle(.inset).scrollContentBackground(.hidden)
             Divider()
-            HStack {
-                Text(batchSummary).font(.callout).foregroundStyle(.secondary).monospacedDigit()
-                Spacer()
+            ToolHeadingLayout(minimumTitleWidth: 180) {
+                Text(batchSummary).font(.callout).foregroundStyle(Color.managerMuted).monospacedDigit().fixedSize(horizontal: false, vertical: true)
                 if remaining > 0 {
                     Toggle(L10n.tr("统一密码", "Shared password"), isOn: $sharedPassword)
                         .toggleStyle(.checkbox)
@@ -352,11 +351,10 @@ struct ArchivesView: View {
                 }
             }
             if !extracting {
-                HStack {
+                ToolHeadingLayout {
                     Picker(L10n.tr("压缩级别", "Compression"), selection: $level) {
                         ForEach(ArchiveLevel.allCases, id: \.self) { value in Text(value.title).tag(value) }
                     }.fixedSize()
-                    Spacer()
                     if format == .zip {
                         Toggle(isOn: $encryptZIP) {
                             Label(L10n.tr("加密", "Encrypt"), managerSymbol: encryptZIP ? "lock.fill" : "lock.open")
@@ -378,7 +376,7 @@ struct ArchivesView: View {
                     }.buttonStyle(ToolActionStyle(.primary))
                 }
             } else {
-                HStack {
+                ToolHeadingLayout(minimumTitleWidth: 175) {
                     Button { chooseFolder() } label: {
                         HStack {
                             ManagerSymbol("folder")
@@ -388,6 +386,7 @@ struct ArchivesView: View {
                             ManagerSymbol("chevron.up.chevron.down")
                         }.contentShape(Rectangle())
                     }.buttonStyle(ToolActionStyle(.secondary))
+                        .frame(minWidth: 150, idealWidth: 250, maxWidth: .infinity)
                         .help(folder?.path ?? L10n.tr("选择保存位置", "Choose destination"))
                         .accessibilityLabel(L10n.tr("选择保存位置", "Choose destination"))
                         .accessibilityValue(folder?.path ?? "")
@@ -421,15 +420,15 @@ struct ArchivesView: View {
 
     private func working(_ job: Progress) -> some View {
         VStack(spacing: 14) {
-            Text(status).font(.headline)
-            ProgressView(job).frame(maxWidth: 320)
-            if batching || (!extracting && verifyAfterWriting) {
-                TimelineView(.periodic(from: .now, by: 0.35)) { _ in
-                    Text(verbatim: job.localizedAdditionalDescription ?? "")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle)
-                }.padding(.horizontal, 22)
+            // The archive backend discovers its byte and item counts as it reads.
+            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                let fraction = job.totalUnitCount > 0 && !job.isCancelled ? job.fractionCompleted : nil
+                let detail = batching || (!extracting && verifyAfterWriting) ? job.localizedAdditionalDescription : nil
+                TaskActivity(status, detail: detail, progress: fraction)
+                    .frame(maxWidth: 380)
+                    .help(detail ?? status)
             }
+            .padding(.horizontal, 22)
             Button(job.isCancelled ? L10n.tr("正在停止…", "Stopping…") : L10n.tr("停止", "Stop")) {
                 job.cancel()
                 status = L10n.tr("正在停止…", "Stopping…")
@@ -441,7 +440,7 @@ struct ArchivesView: View {
 
     private func completed(_ url: URL) -> some View {
         VStack(spacing: 14) {
-            ManagerSymbol("checkmark.circle.fill").font(.system(size: 46)).foregroundStyle(.green)
+            TaskResultMark(systemName: "checkmark.circle.fill", tint: .green, size: 46)
             Text(extracting ? L10n.tr("解压完成", "Extracted") : L10n.tr("压缩完成", "Compressed")).font(.title2.bold())
             Text(verbatim: abbreviated(url)).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
             HStack {

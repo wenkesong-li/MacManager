@@ -51,9 +51,13 @@ struct ContentView: View {
                             state.toolDrawerPresented = false
                         }))
                     }
-                    .frame(width: 280)
+                    .frame(width: 302)
                     .background(Color.managerPanel)
-                    .clipShape(RoundedRectangle(cornerRadius: 17))
+                    .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 17, style: .continuous)
+                            .strokeBorder(.primary.opacity(0.11)).allowsHitTesting(false)
+                    }
                     .shadow(color: .black.opacity(0.19), radius: 20, x: 3, y: 9)
                     .padding(8)
                     .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
@@ -70,6 +74,7 @@ struct ContentView: View {
         .onChange(of: state.findingTool) { _, showing in if showing { state.toolDrawerPresented = false } }
         .onChange(of: state.workspace.selected) { _, page in
             state.toolDrawerPresented = false
+            if page == .smartScan { ManagerStatus.shared.scheduleUpdateCheck() }
             HomeToolSuggestions.shared.record(page)
         }
         .onDisappear { state.toolDrawerPresented = false }
@@ -87,35 +92,45 @@ struct ContentView: View {
     private var commandBar: some View {
         let entry = state.workspace.selected
         let directory = WorkspaceDirectory(entry, layout: layout)
-        return HStack(spacing: 6) {
-            HStack(spacing: 2) {
+        return HStack(spacing: 8) {
+            HStack(spacing: 1) {
                 historyButton(-1)
                 historyButton(1)
             }
             .labelStyle(.iconOnly).buttonStyle(ToolIconStyle(compact: true))
+            .padding(2)
+            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             if !directory.available {
                 if theme != .dawn {
                     Text(theme == .glacier ? entry.sidebarParent.sidebarTitle : MCConstants.appName)
                         .font(.system(size: 15, weight: .bold, design: .rounded)).lineLimit(1)
                         .padding(.leading, 6)
                 }
-                Spacer(minLength: 8)
-                if theme != .glacier {
-                    finderButton(compact: false)
-                    Spacer(minLength: 8)
-                }
             } else {
-                Divider().frame(height: 19).padding(.horizontal, 5)
                 ChapterButton(directory: directory)
-                Spacer(minLength: 5)
-                if theme != .glacier {
-                    ViewThatFits(in: .horizontal) {
-                        finderButton(compact: false).frame(width: 262)
-                        finderButton(compact: true)
-                    }
-                    Spacer(minLength: 5)
-                }
             }
+            Spacer(minLength: 0)
+            if theme != .glacier {
+                ViewThatFits(in: .horizontal) {
+                    finderButton(compact: false).frame(width: directory.available ? 288 : 318)
+                    finderButton(compact: false).frame(width: 218)
+                    finderButton(compact: true)
+                }
+                Spacer(minLength: 0)
+            }
+            commands(for: entry)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
+        }
+        .padding(.horizontal, 20)
+        // AppKit keeps the traffic-light controls on the left when the rail moves right.
+        .padding(.trailing, direction == .rightToLeft && theme != .dawn ? 72 : 0)
+        .frame(height: theme == .dawn ? 42 : 54)
+        .background(WindowHandle())
+    }
+
+    private func commands(for entry: SidebarItem) -> some View {
+        HStack(spacing: 3) {
             if entry != .smartScan && entry != .settings {
                 Button { ManagerStatus.shared.openTool(entry) } label: {
                     ManagerSymbol("arrow.up.right.square")
@@ -124,19 +139,22 @@ struct ContentView: View {
                 .accessibilityLabel(L10n.tr("在独立窗口打开", "Open in separate window"))
                 .help(L10n.tr("在独立窗口打开", "Open in separate window"))
             }
+            UpdateBadge()
             ThemeSwitcher()
+            Divider().frame(height: 16).padding(.horizontal, 3)
+            // Use the native menu label so AppKit resolves the template at
+            // menu-control size instead of expanding an imported vector.
             recentMenu
                 .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden)
                 .fixedSize().frame(width: 30, height: 30)
+                .modifier(ToolFeedback(radius: 8, tint: .managerAccent))
             CleanupPermissionsButton()
                 .labelStyle(.iconOnly).buttonStyle(ToolIconStyle(compact: true))
                 .help(L10n.tr("检查权限", "Check permissions"))
         }
-        .padding(.horizontal, 22)
-        // AppKit keeps the traffic-light controls on the left when the rail moves right.
-        .padding(.trailing, direction == .rightToLeft && theme != .dawn ? 72 : 0)
-        .frame(height: theme == .dawn ? 37 : 54)
-        .background(WindowHandle())
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
     }
 
     private func finderButton(compact: Bool) -> some View {
@@ -144,23 +162,27 @@ struct ContentView: View {
             HStack(spacing: 9) {
                 ManagerSymbol("magnifyingglass").fontWeight(.medium)
                 if !compact {
-                    Text(L10n.tr("搜索工具与功能", "Find tools and actions")).lineLimit(1)
+                    ViewThatFits(in: .horizontal) {
+                        Text(L10n.tr("搜索工具与功能", "Find tools and actions")).fixedSize()
+                        Text(L10n.tr("搜索工具", "Find tools")).fixedSize()
+                        Text(L10n.tr("搜索工具", "Find tools")).lineLimit(1).minimumScaleFactor(0.85)
+                    }
                     Spacer(minLength: 4)
                     if let key = ShortcutCenter.shared.active(.toolFinder) {
-                        Text(key.display).font(.system(size: 11, weight: .medium))
+                        Text(key.display).font(.system(size: 11, weight: .medium)).fixedSize()
                             .padding(.horizontal, 5).padding(.vertical, 2)
                             .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
                     }
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(maxWidth: compact ? 32 : 308, minHeight: 32)
+            .padding(.horizontal, compact ? 6 : 12)
+            .frame(maxWidth: compact ? 32 : .infinity, minHeight: 32)
             .foregroundStyle(Color.managerMuted)
-            .background(Color.managerPanel, in: Capsule())
-            .overlay { Capsule().strokeBorder(.primary.opacity(0.09)) }
+            .background(Color.managerPanel.opacity(0.68), in: RoundedRectangle(cornerRadius: 11))
+            .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(.primary.opacity(0.09)) }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NavigationButtonStyle(tint: .managerAccent, radius: 11))
         .accessibilityLabel(DesktopShortcut.toolFinder.title)
         .help(DesktopShortcut.toolFinder.title)
     }
@@ -193,7 +215,50 @@ struct ContentView: View {
             }
             .disabled(state.workspace.previous == nil && state.workspace.next == nil)
         } label: { Label(label, systemImage: "clock.arrow.circlepath") }
+        .accessibilityLabel(label)
         .help(label)
+    }
+}
+
+private struct UpdateBadge: View {
+    @Environment(\.reduceWorkspaceMotion) private var reduced
+    private let installer = SelfUpdateController.shared
+    private let fallback = UpdateCoordinator.shared
+
+    private var version: String? {
+        installer.usesInAppUpdates ? installer.availableVersion : fallback.availableUpdate?.version
+    }
+
+    var body: some View {
+        Group {
+            if let version {
+                let description = L10n.tr("发现新版本", "Update available", "Доступно обновление") + " · " + version
+                Button {
+                    if installer.usesInAppUpdates {
+                        installer.checkForUpdates()
+                    } else {
+                        fallback.pendingUpdate = fallback.availableUpdate
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(verbatim: "v" + version)
+                            .monospacedDigit().lineLimit(1).truncationMode(.tail)
+                            .frame(maxWidth: 82)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+                .buttonStyle(ToolActionStyle(.primary, compact: true))
+                .disabled(installer.usesInAppUpdates && !installer.canCheckForUpdates)
+                .accessibilityLabel(description)
+                .accessibilityIdentifier("main.availableUpdate")
+                .help(description)
+                .padding(.trailing, 5)
+                .transition(reduced ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+            }
+        }
+        .animation(reduced ? nil : .snappy(duration: 0.22), value: version)
     }
 }
 
@@ -222,7 +287,7 @@ private struct MainWindowRegistration: NSViewRepresentable {
 private struct UpgradePresentation: ViewModifier {
     let direction: LayoutDirection
     @Environment(\.scenePhase) private var phase
-    @State private var updates = UpdateCoordinator()
+    @State private var updates = UpdateCoordinator.shared
     @State private var installer = SelfUpdateController.shared
 
     func body(content: Content) -> some View {

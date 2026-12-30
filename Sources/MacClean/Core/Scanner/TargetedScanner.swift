@@ -43,12 +43,13 @@ public actor TargetedScanner {
             var seen = Set<URL>()
             var found: [FileItem] = []
             var denied: [URL] = []
+            var seenDenied = Set<URL>()
             for await batch in group {
                 if Task.isCancelled { break }
                 if let target = remaining.next() {
                     group.addTask { Self.walk(target, now: now) }
                 }
-                for path in batch.permissionDeniedPaths where !denied.contains(path) {
+                for path in batch.permissionDeniedPaths where seenDenied.insert(path).inserted {
                     denied.append(path)
                 }
                 for item in batch.items {
@@ -73,10 +74,25 @@ public actor TargetedScanner {
         close(fd)
 
         var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
+        if rule.skipHiddenDirectories { options.insert(.skipsHiddenFiles) }
         if !rule.recursive { options.insert(.skipsSubdirectoryDescendants) }
+        var denied: [URL] = []
+        func report(_ url: URL, _ error: Error) {
+            let problem = error as NSError
+            let posix = problem.domain == NSPOSIXErrorDomain
+                ? problem : problem.userInfo[NSUnderlyingErrorKey] as? NSError
+            if (problem.domain == NSCocoaErrorDomain && problem.code == NSFileReadNoPermissionError)
+                || (posix?.domain == NSPOSIXErrorDomain && (posix?.code == Int(EPERM) || posix?.code == Int(EACCES))) {
+                denied.append(url)
+            }
+        }
         guard let cursor = FileManager.default.enumerator(
-            at: rule.path, includingPropertiesForKeys: defaultResourceKeys, options: options
-        ) else { return ScanOutcome(items: []) }
+            at: rule.path, includingPropertiesForKeys: defaultResourceKeys, options: options,
+            errorHandler: { url, error in
+                report(url, error)
+                return !Task.isCancelled
+            }
+        ) else { return ScanOutcome(items: [], permissionDeniedPaths: denied) }
 
         let limit = rule.recursive ? (rule.maxDepth ?? Int.max) : 1
         var matches: [FileItem] = []
@@ -97,13 +113,19 @@ public actor TargetedScanner {
             // A directory can fail the extension filter and still contain matches.
             if let extensions = rule.fileExtensions, !extensions.isEmpty,
                !extensions.contains(url.pathExtension.lowercased()) { continue }
-            guard let values = try? url.resourceValues(forKeys: metadata),
-                  rule.passesSizeFilter(UInt64(clamping: values.fileSize ?? 0)),
+            let values: URLResourceValues
+            do {
+                values = try url.resourceValues(forKeys: metadata)
+            } catch {
+                report(url, error)
+                continue
+            }
+            guard rule.passesSizeFilter(UInt64(clamping: values.fileSize ?? 0)),
                   rule.passesAgeFilters(modificationDate: values.contentModificationDate, now: now)
             else { continue }
             matches.append(makeItem(url, values))
         }
-        return ScanOutcome(items: matches)
+        return ScanOutcome(items: matches, permissionDeniedPaths: denied)
     }
 
     /// Use lstat for targeted scans so hard-link detection never mistakes a

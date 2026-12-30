@@ -165,9 +165,9 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         case .updater: Definition("updater", "arrow.down.app", .applications,
             "升级 软件更新 应用内更新 update upgrade")
         case .spaceLens: Definition("space-lens", "internaldrive", .files,
-            "空间分析 存储分析 磁盘占用 目录 大小 disk treemap storage")
+            "空间分析 存储分析 磁盘占用 占用变化 目录 大小 disk treemap storage changes growth 外接磁盘 U盘 U 盘 移动硬盘 Windows USB NTFS exFAT FAT32 NTFSTool external drives")
         case .largeOldFiles: Definition("large-old-files", "doc.text.magnifyingglass", .files,
-            "大文件 旧文件 下载文件 downloads large files")
+            "大文件 旧文件 下载文件 下载整理 安装包 压缩包 downloads installers archives large files")
         case .duplicates: Definition("duplicates", "square.on.square", .files,
             "去重 重复照片 相同文件 duplicates")
         case .shredder: Definition("shredder", "scissors", .files,
@@ -199,7 +199,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         case .archives: Definition("archives", "doc.zipper", .utilities,
             "压缩 解压 zip rar tar 7z")
         case .fileBrowser: Definition("file-browser", "rectangle.split.2x1", .utilities,
-            "访达 文件管理 双栏 四栏 标签页 finder qspace file browser")
+            "访达 文件管理 双栏 四栏 标签页 finder qspace file browser 外接磁盘 U盘 U 盘 移动硬盘 USB NTFS exFAT FAT32 external drives")
         case .imageViewer: Definition("image-viewer", "photo.on.rectangle", .utilities,
             "看图 图片查看器 照片 浏览 相册 预览 JPG JPEG PNG HEIC WebP GIF TIFF BMP photos picture preview image viewer")
         case .finderActions: Definition("finder-actions", "cursorarrow.click.2", .utilities,

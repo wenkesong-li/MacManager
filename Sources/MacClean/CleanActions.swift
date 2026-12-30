@@ -177,6 +177,8 @@ public enum CleanActions {
         items: [FileItem],
         selectedItems: Set<URL>,
         engine: CleaningEngine,
+        compareBeforeTrash: (@Sendable (FileItem) -> Bool)? = nil,
+        verifyBeforeTrash: (@Sendable (FileItem) -> Bool)? = nil,
         onProgress: (@Sendable (CleaningEngine.Progress) -> Void)? = nil
     ) async -> CleaningEngine.CleanResult {
         guard let activity = try? await AppOperationActivity.shared.begin() else {
@@ -187,7 +189,8 @@ public enum CleanActions {
         let filtered = items.filter { selectedItems.contains($0.url) }
         let deduped = Self.prunedToParents(filtered)
         let result = await engine.clean(items: deduped, mode: .trash,
-                                  onProgress: onProgress)
+                                        compareBeforeTrash: compareBeforeTrash,
+                                        verifyBeforeTrash: verifyBeforeTrash, onProgress: onProgress)
         CleanHistoryRecorder.record(trashedItems: result.trashedItems)
         return result
     }
@@ -205,22 +208,23 @@ public enum CleanActions {
         let sorted = items.sorted {
             $0.url.path(percentEncoded: false).count < $1.url.path(percentEncoded: false).count
         }
-        var keptPaths: [String] = []
+        var keptPaths = Set<String>()
         keptPaths.reserveCapacity(sorted.count)
         var kept: [FileItem] = []
         kept.reserveCapacity(sorted.count)
         for item in sorted {
             let path = item.url.path(percentEncoded: false)
-            // Look for an ancestor among already-kept paths. Boundary
-            // check on '/' prevents "/foo" matching "/foobar".
-            let hasAncestor = keptPaths.contains { ancestor in
-                path != ancestor &&
-                path.hasPrefix(ancestor) &&
-                (ancestor.hasSuffix("/") || path.dropFirst(ancestor.count).first == "/")
+            // Check only component boundaries. A flat Downloads selection can
+            // have thousands of siblings; comparing every pair was quadratic.
+            let hasAncestor = path.indices.contains { index in
+                guard path[index] == "/" else { return false }
+                let next = path.index(after: index)
+                return keptPaths.contains(String(path[..<index]))
+                    || (next != path.endIndex && keptPaths.contains(String(path[..<next])))
             }
             if !hasAncestor {
                 kept.append(item)
-                keptPaths.append(path)
+                keptPaths.insert(path)
             }
         }
         return kept

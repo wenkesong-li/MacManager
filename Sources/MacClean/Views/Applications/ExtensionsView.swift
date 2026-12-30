@@ -24,9 +24,8 @@ struct ExtensionsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            ToolHeadingLayout {
                 ToolHeader(item: .extensions, subtitle: L10n.tr("管理偏好设置面板、Internet 插件和旧版 Safari 扩展", "Manage preference panes, Internet plug-ins and legacy Safari extensions", "Панели настроек, интернет-плагины и устаревшие расширения Safari"))
-                Spacer()
                 Button {
                     Task { await reload() }
                 } label: {
@@ -41,19 +40,7 @@ struct ExtensionsView: View {
 
             VStack(spacing: 0) {
                 if isLoading {
-                    VStack(spacing: 12) {
-                        Spacer()
-                        ProgressView()
-                            .controlSize(.large)
-                            .tint(Color.managerAccent)
-                        Text(L10n.tr("正在查找扩展…", "Looking for extensions…", "Поиск расширений…"))
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color.managerMuted)
-                        Spacer()
-                    }
-                    // Fill the card like the list does; otherwise the container
-                    // shrinks to the text width instead of the fixed page width.
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    CatalogActivity(L10n.tr("正在查找扩展…", "Looking for extensions…", "Поиск расширений…"))
                 } else if items.isEmpty {
                     VStack(spacing: 16) {
                         ToolGlyph(item: .extensions, size: 64)
@@ -78,10 +65,10 @@ struct ExtensionsView: View {
                                 Text(title(for: kind)).tag(Optional(kind))
                             }
                         }
-                        .pickerStyle(.menu).labelsHidden().frame(width: 150)
+                        .pickerStyle(.menu).labelsHidden().frame(minWidth: 120, maxWidth: 270)
                     }
                     .disabled(isRemoving)
-                    if isRemoving { ProgressView().progressViewStyle(.linear) }
+                    if isRemoving { TaskTrack(progress: nil) }
                     if rows.isEmpty { CatalogNoMatches { query = ""; category = nil } }
                     else { list(rows) }
                 }

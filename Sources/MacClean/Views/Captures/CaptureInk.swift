@@ -56,9 +56,9 @@ struct CaptureInk: View {
                 .onChange(of: code) { _, _ in
                     if let selected, selected != shade { read(selected) }
                 }
-            Button(L10n.tr("应用颜色", "Apply color"), action: apply).buttonStyle(.borderedProminent).disabled(selected == nil)
+            Button(L10n.tr("应用颜色", "Apply color"), action: apply).buttonStyle(ToolActionStyle(.primary, compact: true)).disabled(selected == nil)
             Button { document.editingColor = false } label: { ManagerSymbol("xmark.circle") }
-                .buttonStyle(.plain).accessibilityLabel(L10n.tr("关闭调色板", "Close color picker"))
+                .buttonStyle(ToolIconStyle(compact: true)).accessibilityLabel(L10n.tr("关闭调色板", "Close color picker"))
                 .help(L10n.tr("关闭调色板", "Close color picker"))
         }
         .onAppear { read(document.color); code = document.color.hex }

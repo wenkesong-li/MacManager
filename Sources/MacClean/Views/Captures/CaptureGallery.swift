@@ -100,24 +100,27 @@ struct CaptureGallery: View {
 
     private func toolbar(_ files: [CaptureFile]) -> some View {
         VStack(spacing: 8) {
-            HStack(spacing: 7) {
-                ManagerSymbol(recordings ? "film" : "photo.on.rectangle")
-                    .foregroundStyle(Color.managerAccent).accessibilityHidden(true)
-                Text(selecting ? L10n.format("已选 \(selected.count) 项", "\(selected.count) selected")
-                     : recordings ? L10n.tr("录屏文件", "Recordings") : L10n.tr("截图库", "Screenshots"))
-                    .font(.headline).lineLimit(1).layoutPriority(1)
-                if !selecting {
-                    Text(files.count.formatted()).font(.caption.monospacedDigit()).foregroundStyle(Color.managerMuted)
-                }
-                if !files.isEmpty {
-                    ViewThatFits(in: .horizontal) {
-                        Text(displaySize(files))
-                        .font(.caption.monospacedDigit()).foregroundStyle(Color.managerMuted).fixedSize()
-                        Color.clear.frame(width: 0, height: 0)
+            ToolHeadingLayout(spacing: 7, minimumTitleWidth: 138) {
+                HStack(spacing: 7) {
+                    ManagerSymbol(recordings ? "film" : "photo.on.rectangle")
+                        .foregroundStyle(Color.managerAccent).accessibilityHidden(true)
+                    Text(selecting ? L10n.format("已选 \(selected.count) 项", "\(selected.count) selected")
+                         : recordings ? L10n.tr("录屏文件", "Recordings") : L10n.tr("截图库", "Screenshots"))
+                        .font(.headline).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+                    if !selecting {
+                        Text(files.count.formatted()).font(.caption.monospacedDigit()).foregroundStyle(Color.managerMuted)
+                    }
+                    if !files.isEmpty {
+                        ViewThatFits(in: .horizontal) {
+                            Text(displaySize(files))
+                            .font(.caption.monospacedDigit()).foregroundStyle(Color.managerMuted).fixedSize()
+                            Color.clear.frame(width: 0, height: 0)
+                        }
                     }
                 }
-                Spacer(minLength: 0)
-                if manager.scanning { ProgressView().controlSize(.small) }
+                if manager.scanning && !files.isEmpty {
+                    TaskSpinner(size: 15).accessibilityLabel(L10n.tr("正在读取目录…", "Reading folder…"))
+                }
                 if !selecting {
                     Button { manager.refresh() } label: { ManagerSymbol("arrow.clockwise") }
                         .buttonStyle(ToolIconStyle())
@@ -204,7 +207,10 @@ struct CaptureGallery: View {
 
     private func grid(_ files: [CaptureFile]) -> some View {
         Group {
-            if !manager.failure.isEmpty {
+            if manager.scanning && files.isEmpty {
+                TaskActivity(L10n.tr("正在读取目录…", "Reading folder…"), detail: source.directory.lastPathComponent)
+                    .frame(maxWidth: 340).padding(.horizontal, 16)
+            } else if !manager.failure.isEmpty {
                 ContentUnavailableView {
                     Label(L10n.tr("无法读取文件夹", "Folder unavailable"), managerSymbol: "folder.badge.questionmark")
                 } description: {
@@ -215,8 +221,6 @@ struct CaptureGallery: View {
                     Button(L10n.tr("选择文件夹", "Choose folder")) { chooseFolder() }
                         .buttonStyle(ToolActionStyle(.secondary)).disabled(manager.busy)
                 }
-            } else if manager.scanning && files.isEmpty {
-                ProgressView()
             } else if files.isEmpty {
                 FitOrScroll {
                     VStack(spacing: 9) {
@@ -250,7 +254,7 @@ struct CaptureGallery: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-
+        .taskStage(manager.scanning && files.isEmpty)
     }
 
     private func open(_ file: CaptureFile) {
@@ -375,8 +379,12 @@ private struct CaptureImage: View {
                 Image(decorative: image, scale: 1).resizable().scaledToFit()
             } else if failed {
                 ManagerSymbol(file.recording ? "film" : "photo.badge.exclamationmark").foregroundStyle(.secondary)
+            } else if pixels >= 2048 {
+                TaskActivity(L10n.tr("正在读取…", "Loading…"), detail: file.name).frame(maxWidth: 320)
             } else {
-                ProgressView().controlSize(.small)
+                // Avoid starting a separate animation clock for every visible thumbnail.
+                ManagerSymbol("photo").foregroundStyle(Color.managerMuted)
+                    .accessibilityLabel(L10n.tr("正在读取…", "Loading…"))
             }
         }
         .task(id: file) {
@@ -411,7 +419,7 @@ private struct CapturePreview: View {
             HStack(spacing: 6) {
                 Text(FileSizeFormatter.format(file.bytes)).foregroundStyle(.secondary).font(.callout)
                 Spacer(minLength: 0)
-                if manager.busy { ProgressView().controlSize(.small) }
+                if manager.busy { TaskSpinner(size: 15) }
                 Button { dismiss(); manager.edit(file) } label: {
                     Label(L10n.tr("标注", "Annotate"), managerSymbol: "pencil.tip")
                 }.disabled(manager.busy)

@@ -23,13 +23,12 @@ struct WiFiNetworksView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 16) {
+            ToolHeadingLayout {
                 ToolHeader(item: .wifiNetworks, subtitle: L10n.tr(
                     "忘记不再使用的网络需要管理员权限。",
                     "Administrator access is required to forget saved networks.",
                     "Для удаления сохранённых сетей нужны права администратора."
                 ))
-                Spacer()
                 Button {
                     Task { await reload() }
                 } label: {
@@ -76,7 +75,7 @@ struct WiFiNetworksView: View {
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
-                        if isForgetting { ProgressView().controlSize(.small) }
+                        if isForgetting { TaskSpinner() }
                         if !selected.isSubset(of: visibleNetworks.map(\.id)) {
                             Button(L10n.tr("显示全部所选网络", "Reveal selected networks", "Показать выбранные сети")) {
                                 query = ""
@@ -142,14 +141,16 @@ struct WiFiNetworksView: View {
     }
 
     private var passwordAccess: some View {
-        HStack(spacing: 12) {
-            ManagerSymbol("key.fill")
-                .foregroundStyle(Color.managerAccent)
-                .accessibilityHidden(true)
-            Text(passwordGuide)
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        ToolHeadingLayout(minimumTitleWidth: 205) {
+            HStack(spacing: 10) {
+                ManagerSymbol("key.fill")
+                    .foregroundStyle(Color.managerAccent)
+                    .accessibilityHidden(true)
+                Text(passwordGuide)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             Button {
                 Task { await openPasswords() }
             } label: {

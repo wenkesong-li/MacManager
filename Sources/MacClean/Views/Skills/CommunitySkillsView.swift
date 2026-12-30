@@ -47,20 +47,21 @@ struct CommunitySkillsView: View {
                 Button {
                     if let installed { show(installed) } else { install(entry) }
                 } label: {
-                    HStack(spacing: 14) {
-                        ManagerSymbol(entry.icon)
-                            .font(.system(size: 19, weight: .medium)).foregroundStyle(entry.tint)
-                            .frame(width: 42, height: 42)
-                            .background(entry.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(entry.name).font(.headline).lineLimit(1).truncationMode(.middle)
-                            Text(entry.localizedSummary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-                            HStack(spacing: 8) {
-                                Text(entry.localizedCategory).foregroundStyle(entry.tint)
-                                Text(entry.source.repository).foregroundStyle(.secondary)
-                            }.font(.callout)
+                    ToolHeadingLayout(spacing: 10, minimumTitleWidth: 277) {
+                        HStack(alignment: .top, spacing: 12) {
+                            ManagerSymbol(entry.icon)
+                                .font(.system(size: 19, weight: .medium)).foregroundStyle(entry.tint)
+                                .frame(width: 42, height: 42)
+                                .background(entry.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(entry.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                                Text(entry.localizedSummary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                                ToolButtonFlow(spacing: 6) {
+                                    Text(entry.localizedCategory).foregroundStyle(entry.tint)
+                                    Text(entry.source.repository).foregroundStyle(.secondary)
+                                }.font(.callout)
+                            }
                         }
-                        Spacer(minLength: 0)
                         if installed != nil {
                             Label(L10n.tr("已安装", "Installed"), managerSymbol: "checkmark.circle.fill")
                                 .foregroundStyle(.secondary).fixedSize()

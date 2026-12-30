@@ -2,6 +2,19 @@ import SwiftUI
 import AppKit
 import MacCleanKit
 
+private final class FileResultsTable: NSTableView {
+    var onSpace: ((Int) -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        guard event.keyCode == 49, selectedRow >= 0,
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            super.keyDown(with: event)
+            return
+        }
+        if !event.isARepeat { onSpace?(selectedRow) }
+    }
+}
+
 /// AppKit-backed scan-results table.
 ///
 /// SwiftUI's `List` re-diffs every row on each view update (it cannot be
@@ -20,7 +33,7 @@ struct FileTableView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let table = NSTableView()
+        let table = FileResultsTable()
         let column = NSTableColumn(identifier: .init("main"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
@@ -37,6 +50,7 @@ struct FileTableView: NSViewRepresentable {
         table.delegate = coordinator
         table.target = coordinator
         table.action = #selector(Coordinator.tableClicked(_:))
+        table.onSpace = { [weak coordinator] row in coordinator?.activate(row) }
 
         let menu = NSMenu()
         let reveal = NSMenuItem(
@@ -93,8 +107,8 @@ struct FileTableView: NSViewRepresentable {
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             switch rows[row] {
-            case .header: 50
-            case .item: 42
+            case .header: 56
+            case .item: 48
             }
         }
 
@@ -166,7 +180,10 @@ struct FileTableView: NSViewRepresentable {
         /// buttons, which consume their own clicks): items toggle selection,
         /// headers fold/unfold.
         @objc func tableClicked(_ sender: NSTableView) {
-            let row = sender.clickedRow
+            activate(sender.clickedRow)
+        }
+
+        func activate(_ row: Int) {
             guard row >= 0, row < rows.count else { return }
             switch rows[row] {
             case .header(let header): onToggleExpand(header.category)
@@ -234,8 +251,8 @@ private final class HeaderCellView: NSTableCellView {
         safetyButton.action = #selector(safetyClicked)
         safetyButton.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        subtitle.font = .systemFont(ofSize: 10)
-        subtitle.textColor = .tertiaryLabelColor
+        subtitle.font = .systemFont(ofSize: 11)
+        subtitle.textColor = .secondaryLabelColor
         subtitle.lineBreakMode = .byTruncatingTail
         subtitle.maximumNumberOfLines = 1
 
@@ -244,8 +261,13 @@ private final class HeaderCellView: NSTableCellView {
             label.setContentHuggingPriority(.defaultLow, for: .horizontal)
         }
 
-        count.font = .systemFont(ofSize: 11)
-        count.textColor = .tertiaryLabelColor
+        count.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        count.textColor = .secondaryLabelColor
+        count.maximumNumberOfLines = 1
+        count.lineBreakMode = .byTruncatingMiddle
+        count.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        size.maximumNumberOfLines = 1
+        size.lineBreakMode = .byTruncatingMiddle
 
         size.font = .systemFont(ofSize: 11, weight: .medium)
 
@@ -256,25 +278,28 @@ private final class HeaderCellView: NSTableCellView {
         NSLayoutConstraint.activate([
             chevron.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             chevron.centerYAnchor.constraint(equalTo: centerYAnchor),
-            chevron.widthAnchor.constraint(equalToConstant: 18),
+            chevron.widthAnchor.constraint(equalToConstant: 22),
+            chevron.heightAnchor.constraint(equalToConstant: 30),
             checkbox.leadingAnchor.constraint(equalTo: chevron.trailingAnchor, constant: 4),
             checkbox.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.leadingAnchor.constraint(equalTo: checkbox.trailingAnchor, constant: 8),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: 18),
             title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
-            title.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+            title.topAnchor.constraint(equalTo: topAnchor, constant: 11),
             subtitle.leadingAnchor.constraint(equalTo: title.leadingAnchor),
             subtitle.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
             size.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            size.centerYAnchor.constraint(equalTo: centerYAnchor),
-            count.trailingAnchor.constraint(equalTo: size.leadingAnchor, constant: -12),
-            count.centerYAnchor.constraint(equalTo: centerYAnchor),
+            size.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            size.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.39),
+            count.trailingAnchor.constraint(equalTo: size.trailingAnchor),
+            count.centerYAnchor.constraint(equalTo: subtitle.centerYAnchor),
+            count.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.39),
             safetyButton.leadingAnchor.constraint(equalTo: title.trailingAnchor, constant: 4),
             safetyButton.centerYAnchor.constraint(equalTo: title.centerYAnchor),
-            safetyButton.widthAnchor.constraint(equalToConstant: 16),
-            safetyButton.heightAnchor.constraint(equalToConstant: 16),
-            safetyButton.trailingAnchor.constraint(lessThanOrEqualTo: count.leadingAnchor, constant: -8),
+            safetyButton.widthAnchor.constraint(equalToConstant: 23),
+            safetyButton.heightAnchor.constraint(equalToConstant: 22),
+            safetyButton.trailingAnchor.constraint(lessThanOrEqualTo: size.leadingAnchor, constant: -8),
             subtitle.trailingAnchor.constraint(lessThanOrEqualTo: count.leadingAnchor, constant: -8),
         ])
     }
@@ -290,7 +315,7 @@ private final class HeaderCellView: NSTableCellView {
         self.onToggleExpand = onToggleExpand
         self.onToggleAll = onToggleAll
         chevron.image = NSImage(
-            systemSymbolName: header.isExpanded ? "chevron.down" : "chevron.right",
+            systemSymbolName: header.isExpanded ? "chevron.down" : "chevron.forward",
             accessibilityDescription: header.isExpanded ? L10n.tr("折叠", "Collapse", "Свернуть") : L10n.tr("展开", "Expand", "Развернуть")
         )
         switch header.selection {
@@ -306,6 +331,7 @@ private final class HeaderCellView: NSTableCellView {
             systemSymbolName: header.category.systemImage, accessibilityDescription: nil
         )
         title.stringValue = header.category.displayName
+        checkbox.setAccessibilityLabel(header.category.displayName)
         subtitle.stringValue = header.category.subtitle
         // Both labels truncate to one line, so a narrow window can hide what a
         // category actually contains. Hovering the header row shows both in full.
@@ -323,6 +349,8 @@ private final class HeaderCellView: NSTableCellView {
         size.attributedStringValue = Self.sizeText(
             selected: header.selectedSize, total: header.totalSize
         )
+        size.toolTip = size.stringValue
+        count.toolTip = count.stringValue
     }
 
     /// "selectedSize / totalSize" — the selected portion emphasised with the
@@ -423,12 +451,12 @@ private final class ItemCellView: NSTableCellView {
 
         icon.contentTintColor = .secondaryLabelColor
 
-        name.font = .systemFont(ofSize: 12)
+        name.font = .systemFont(ofSize: 13, weight: .medium)
         name.lineBreakMode = .byTruncatingMiddle
         name.maximumNumberOfLines = 1
 
-        path.font = .systemFont(ofSize: 10)
-        path.textColor = .tertiaryLabelColor
+        path.font = .systemFont(ofSize: 11)
+        path.textColor = .secondaryLabelColor
         path.lineBreakMode = .byTruncatingHead
         path.maximumNumberOfLines = 1
 
@@ -439,14 +467,19 @@ private final class ItemCellView: NSTableCellView {
             label.setContentHuggingPriority(.defaultLow, for: .horizontal)
         }
 
-        size.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        size.textColor = .secondaryLabelColor
+        size.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        size.textColor = .labelColor
         size.alignment = .right
 
-        configureIconButton(infoButton, symbol: "info.circle", tooltip: L10n.tr("复制路径", "Copy path", "Скопировать путь"), action: #selector(infoClicked))
+        configureIconButton(infoButton, symbol: "doc.on.doc", tooltip: L10n.tr("复制路径", "Copy path", "Скопировать путь"), action: #selector(infoClicked))
         configureIconButton(revealButton, symbol: "folder", tooltip: L10n.tr("在 Finder 中显示", "Reveal in Finder", "Показать в Finder"), action: #selector(revealClicked))
 
-        for view in [checkbox, icon, name, path, badge, size, infoButton, revealButton] {
+        let metadata = NSStackView(views: [badge, size])
+        metadata.orientation = .horizontal
+        metadata.alignment = .centerY
+        metadata.spacing = 8
+        metadata.detachesHiddenViews = true
+        for view in [checkbox, icon, name, path, metadata, infoButton, revealButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -457,24 +490,23 @@ private final class ItemCellView: NSTableCellView {
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: 20),
             name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
-            name.topAnchor.constraint(equalTo: topAnchor, constant: 5),
+            name.topAnchor.constraint(equalTo: topAnchor, constant: 7),
             path.leadingAnchor.constraint(equalTo: name.leadingAnchor),
             path.topAnchor.constraint(equalTo: name.bottomAnchor, constant: 1),
 
             revealButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             revealButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            revealButton.widthAnchor.constraint(equalToConstant: 22),
+            revealButton.widthAnchor.constraint(equalToConstant: 28),
+            revealButton.heightAnchor.constraint(equalToConstant: 30),
             infoButton.trailingAnchor.constraint(equalTo: revealButton.leadingAnchor, constant: -2),
             infoButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            infoButton.widthAnchor.constraint(equalToConstant: 22),
-            size.trailingAnchor.constraint(equalTo: infoButton.leadingAnchor, constant: -10),
-            size.centerYAnchor.constraint(equalTo: centerYAnchor),
+            infoButton.widthAnchor.constraint(equalToConstant: 28),
+            infoButton.heightAnchor.constraint(equalToConstant: 30),
+            metadata.trailingAnchor.constraint(equalTo: infoButton.leadingAnchor, constant: -6),
+            metadata.centerYAnchor.constraint(equalTo: centerYAnchor),
             size.widthAnchor.constraint(greaterThanOrEqualToConstant: 60),
-            badge.trailingAnchor.constraint(equalTo: size.leadingAnchor, constant: -10),
-            badge.centerYAnchor.constraint(equalTo: centerYAnchor),
-
-            name.trailingAnchor.constraint(lessThanOrEqualTo: badge.leadingAnchor, constant: -8),
-            path.trailingAnchor.constraint(lessThanOrEqualTo: badge.leadingAnchor, constant: -8),
+            name.trailingAnchor.constraint(lessThanOrEqualTo: metadata.leadingAnchor, constant: -8),
+            path.trailingAnchor.constraint(lessThanOrEqualTo: metadata.leadingAnchor, constant: -8),
         ])
     }
 
@@ -509,6 +541,11 @@ private final class ItemCellView: NSTableCellView {
             accessibilityDescription: nil
         )
         name.stringValue = item.name
+        checkbox.setAccessibilityLabel(item.name)
+        checkbox.setAccessibilityHelp(item.url.path)
+        infoButton.setAccessibilityLabel([infoButton.toolTip, item.name].compactMap { $0 }.joined(separator: " · "))
+        revealButton.setAccessibilityLabel([revealButton.toolTip, item.name].compactMap { $0 }.joined(separator: " · "))
+        toolTip = item.url.path
         path.stringValue = item.url.deletingLastPathComponent().path(percentEncoded: false)
         size.stringValue = item.formattedSize
         badge.isHidden = !appRunning
@@ -538,6 +575,7 @@ private final class ItemCellView: NSTableCellView {
 private final class GroupRowView: NSTableRowView {
     enum GroupPosition { case top, middle, bottom, single }
     var groupPosition: GroupPosition = .middle { didSet { needsLayout = true } }
+    override var isSelected: Bool { didSet { updateCardColor() } }
 
     private let card = CALayer()
     private let hInset: CGFloat = 6
@@ -581,6 +619,7 @@ private final class GroupRowView: NSTableRowView {
         case .middle:
             card.maskedCorners = []
         }
+        card.cornerRadius = groupPosition == .middle ? 0 : radius
     }
 
     /// CALayer `cgColor` is static, so re-resolve `labelColor` for the current
@@ -588,6 +627,9 @@ private final class GroupRowView: NSTableRowView {
     private func updateCardColor() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             card.backgroundColor = NSColor.labelColor.withAlphaComponent(0.06).cgColor
+            // Focus moves with the arrow keys. Only the checkbox means marked for cleanup.
+            card.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.85).cgColor
+            card.borderWidth = isSelected ? 1.5 : 0
         }
     }
 
@@ -611,8 +653,12 @@ private final class BadgeView: NSView {
         layer?.backgroundColor = NSColor.systemYellow.withAlphaComponent(0.18).cgColor
 
         label.stringValue = text
-        label.font = .systemFont(ofSize: 9, weight: .semibold)
-        label.textColor = .systemYellow
+        label.font = .systemFont(ofSize: 11, weight: .medium)
+        label.textColor = .labelColor
+        label.lineBreakMode = .byTruncatingTail
+        label.maximumNumberOfLines = 1
+        label.toolTip = text
+        label.widthAnchor.constraint(lessThanOrEqualToConstant: 92).isActive = true
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
         NSLayoutConstraint.activate([

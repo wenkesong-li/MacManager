@@ -189,7 +189,7 @@ struct MenuContentView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 11) {
-                        MenuOverview(stats: stats, speed: networkSpeed)
+                        MenuOverview(stats: stats, speed: networkSpeed) { TipAction.open(moduleID: $0) }
                         Divider()
                         LocalTrashRow { MonitorActions.openTrash($0) }
                             .onAppear { LocalTrashStatus.shared.beginObserving() }
@@ -244,9 +244,11 @@ struct MenuContentView: View {
                         Spacer(minLength: 2)
                         Button { onDismissTip(tip.id) } label: {
                             ManagerSymbol("xmark").font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Color.secondary).padding(6)
+                                .foregroundStyle(ManagerTheme.current.muted).frame(width: 26, height: 26)
                                 .background(Color.primary.opacity(0.07), in: Circle())
-                        }.buttonStyle(.plain).help(L10n.tr("30 天内不再显示", "Dismiss for 30 days", "Скрыть на 30 дней"))
+                        }.buttonStyle(MenuActionStyle(quiet: true))
+                            .accessibilityLabel(L10n.tr("30 天内不再显示", "Dismiss for 30 days", "Скрыть на 30 дней"))
+                            .help(L10n.tr("30 天内不再显示", "Dismiss for 30 days", "Скрыть на 30 дней"))
                     }
                     Button { TipAction.open(moduleID: MenuTipRouting.moduleID(forTipID: tip.id)) } label: {
                         Text(tipCTA(tip)).font(.system(size: 11, weight: .bold)).foregroundStyle(MenuInk.accent)

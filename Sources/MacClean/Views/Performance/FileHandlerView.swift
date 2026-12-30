@@ -36,11 +36,8 @@ struct FileHandlerView: View {
             Divider()
 
             if viewModel.isLoading {
-                Spacer()
-                ProgressView()
-                    .controlSize(.large)
-                    .tint(.primary)
-                Spacer()
+                CatalogActivity(L10n.tr("正在加载项目...", "Loading items...", "Загрузка объектов..."),
+                                detail: L10n.tr("文件打开方式", "File Associations", "Связи файлов"))
             } else if viewModel.handlers.isEmpty {
                 Spacer()
                 VStack(spacing: 12) {
@@ -53,18 +50,7 @@ struct FileHandlerView: View {
                 }
                 Spacer()
             } else if viewModel.filteredHandlers.isEmpty {
-                Spacer()
-                VStack(spacing: 12) {
-                    ManagerSymbol("magnifyingglass")
-                        .font(.system(size: 40, weight: .light))
-                        .foregroundStyle(.secondary)
-                    Text(L10n.tr("没有找到匹配的结果", "No matching results", "Совпадений не найдено"))
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.managerMuted)
-                    Button(L10n.tr("清空搜索", "Clear search", "Очистить поиск")) { viewModel.searchText = "" }
-                        .buttonStyle(ToolActionStyle(.secondary, compact: true))
-                }
-                Spacer()
+                CatalogNoMatches { viewModel.searchText = "" }
             } else {
                 List {
                     ForEach(viewModel.filteredHandlers) { handler in
@@ -99,7 +85,7 @@ struct FileHandlerView: View {
                     .font(.title3.weight(.semibold))
                 Spacer()
                 if viewModel.isRestoring {
-                    ProgressView().controlSize(.small)
+                    TaskSpinner()
                     Text(L10n.tr("正在还原…", "Restoring…", "Восстановление…")).font(.callout)
                 }
                 Button(action: { viewModel.showRestoreSheet = false }) {
@@ -161,9 +147,9 @@ private struct BackupRowView: View {
                 Text(formattedDate)
                     .font(.system(size: 13, weight: .medium))
                 Text(url.lastPathComponent)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
+                    .font(.caption)
+                    .foregroundStyle(Color.managerMuted)
+                    .lineLimit(1).truncationMode(.middle).help(url.path)
             }
             Spacer()
             Button(action: onRestore) {
@@ -221,7 +207,7 @@ private struct HandlerRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(handler.fileTypeDescription)
                     .font(.system(size: 13, weight: .medium, design: .monospaced))
-                    .lineLimit(1)
+                    .lineLimit(1).truncationMode(.middle).help(handler.fileTypeDescription)
 
                 if let ct = handler.contentType {
                     Text("UTI: \(ct)").lineLimit(1).truncationMode(.middle).help(ct)
@@ -243,9 +229,9 @@ private struct HandlerRowView: View {
                         .font(.system(size: 13))
                     if let bid = handler.appBundleIdentifier {
                         Text(bid)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
+                            .font(.caption)
+                            .foregroundStyle(Color.managerMuted)
+                            .lineLimit(1).truncationMode(.middle).help(bid)
                     }
                 }
             } else {

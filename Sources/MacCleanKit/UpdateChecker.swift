@@ -1,10 +1,9 @@
 import Foundation
 
-/// Manual "Check for updates" against the GitHub Releases API.
+/// Checks GitHub or Homebrew when the signed appcast is unavailable.
 ///
 /// Pure logic (semver compare, JSON parsing, Homebrew detection) is static
-/// and unit-tested with fixtures; `check(...)` is the only networked entry
-/// point and is never called at launch, only from the Settings button.
+/// and unit-tested with fixtures. Only `check(...)` connects to the network.
 public enum UpdateChecker {
     public enum CheckResult: Equatable, Sendable {
         case upToDate
@@ -98,7 +97,7 @@ public enum UpdateChecker {
         isHomebrew: Bool = isHomebrewInstall()
     ) async -> CheckResult {
         let sourceURL = updateSourceURL(isHomebrew: isHomebrew)
-        var request = URLRequest(url: sourceURL, timeoutInterval: 10)
+        var request = URLRequest(url: sourceURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.setValue(
             isHomebrew ? "application/json" : "application/vnd.github+json",
             forHTTPHeaderField: "Accept")

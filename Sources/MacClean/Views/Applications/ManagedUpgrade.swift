@@ -47,15 +47,13 @@ struct ManagedUpgradeStatus: View {
 
     var body: some View {
         if let token = center.current {
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                Text(L10n.format("正在通过 Homebrew 升级 \(token)，请勿退出应用。", "Upgrading \(token) with Homebrew. Keep the app open."))
-                Spacer()
-            }.padding(10).toolSurface()
+            TaskActivity(L10n.format("正在通过 Homebrew 升级 \(token)，请勿退出应用。", "Upgrading \(token) with Homebrew. Keep the app open."))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14).toolSurface()
         } else if let message = center.feedback {
             HStack(spacing: 9) {
-                ManagerSymbol(center.failed ? "exclamationmark.circle" : "checkmark.circle.fill")
-                    .foregroundStyle(center.failed ? Color.orange : Color.green)
+                TaskResultMark(systemName: center.failed ? "exclamationmark.triangle.fill" : "checkmark",
+                               tint: center.failed ? .toolWarning : .managerAccent, size: 30)
                 Text(message).lineLimit(3).help(message).textSelection(.enabled)
                 Spacer()
                 Button { center.feedback = nil } label: { ManagerSymbol("xmark.circle.fill") }

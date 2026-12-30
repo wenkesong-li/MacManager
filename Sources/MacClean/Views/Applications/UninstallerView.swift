@@ -6,6 +6,8 @@ struct UninstallerView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var apps: [AppInfo] = []
+    @State private var sharingIndex = AppSharingIndex(apps: [])
+    @State private var sharedFiles: [URL: [AppInfo]] = [:]
     @State private var selectedApp: AppInfo?
     @State private var returnToRow: UUID?
     @State private var associatedFiles: [FileItem] = []
@@ -100,9 +102,8 @@ struct UninstallerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            ToolHeadingLayout {
                 ToolHeader(item: .uninstaller, subtitle: L10n.tr("彻底移除应用及其残留文件", "Completely remove apps and their leftover files", "Полностью удаляйте приложения и оставшиеся после них файлы"))
-                Spacer()
                 Button(action: refreshApps) {
                     Label(L10n.tr("刷新", "Refresh", "Обновить"), managerSymbol: "arrow.clockwise")
                 }
@@ -114,16 +115,7 @@ struct UninstallerView: View {
             .padding(.vertical, 16)
 
             if isLoading {
-                Spacer()
-                VStack(spacing: 12) {
-                    ProgressView()
-                        .controlSize(.large)
-                        .tint(Color.managerAccent)
-                    Text(L10n.tr("正在发现已安装应用...", "Discovering installed apps...", "Поиск установленных приложений..."))
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.managerMuted)
-                }
-                Spacer()
+                CatalogActivity(L10n.tr("正在发现已安装应用...", "Discovering installed apps...", "Поиск установленных приложений..."))
             } else {
                 let rows = filteredApps
                 VStack(spacing: 0) {
@@ -139,7 +131,7 @@ struct UninstallerView: View {
                         }
                         .pickerStyle(.menu)
                         .labelsHidden()
-                        .frame(width: 110)
+                        .frame(minWidth: 105, maxWidth: 245)
                         Menu {
                             Picker(L10n.tr("排序", "Sort"), selection: $largestFirst) {
                                 Text(L10n.tr("按名称", "Name")).tag(false)
@@ -210,7 +202,7 @@ struct UninstallerView: View {
                 "将把 \(app.name) 和已勾选的 \(files.count) 个关联文件移到废纸篓，共 \(FileSizeFormatter.format(bytes))。未勾选的文件会保留。",
                 "\(app.name) and \(files.count) selected files (\(FileSizeFormatter.format(bytes))) will move to Trash. Unchecked files will stay where they are.",
                 "Приложение \(app.name) и выбранные файлы (\(files.count), \(FileSizeFormatter.format(bytes))) будут перемещены в Корзину. Остальные файлы сохранятся."
-            ))
+            ) + sharedWarning(for: selectedFiles))
         }
         .alert(L10n.tr("卸载", "Uninstall"),
                isPresented: Binding(get: { uninstallError != nil },
@@ -241,7 +233,7 @@ struct UninstallerView: View {
                 "将把 \(app.name) 的缓存、偏好设置和保存的状态（\(count) 项，\(FileSizeFormatter.format(bytes))）移到废纸篓。应用本身会保留。若应用正在运行，请先退出，否则它可能会重新写入这些文件。",
                 "Caches, preferences, and saved state for \(app.name) (\(count) items, \(FileSizeFormatter.format(bytes))) will be moved to the Trash. The app stays installed. Quit the app first if it is running, or it may rewrite these files.",
                 "Кэш, настройки и сохранённое состояние \(app.name) (\(count) \(L10n.russianPlural(count, one: "объект", few: "объекта", many: "объектов")), \(FileSizeFormatter.format(bytes))) будут перемещены в Корзину. Само приложение останется. Если оно запущено, сначала закройте его — иначе файлы могут быть записаны заново."
-            ))
+            ) + sharedWarning(for: plan?.selection ?? []))
         }
         .alert(L10n.tr("恢复默认", "Reset to Defaults", "Сброс настроек"),
                isPresented: Binding(get: { resetError != nil },
@@ -255,6 +247,27 @@ struct UninstallerView: View {
     private static func combinedSize(_ lhs: UInt64, _ rhs: UInt64) -> UInt64 {
         let result = lhs.addingReportingOverflow(rhs)
         return result.overflow ? .max : result.partialValue
+    }
+
+    private var sharingNotice: String {
+        L10n.tr("其他安装版本可能仍在使用这些文件。移除后可能影响它们的设置或数据。",
+                "Other installations may still use these files. Removing them could affect their settings or data.")
+    }
+
+    private func sharedWarning(for selection: Set<URL>) -> String {
+        let count = sharedFiles.keys.filter { selection.contains($0) }.count
+        guard count > 0 else { return "" }
+        return "\n\n" + L10n.tr("可能共享", "Possibly shared") + " · " + count.formatted() + "\n" + sharingNotice
+    }
+
+    private func associationHelp(_ file: FileItem) -> String {
+        let path = file.url.path(percentEncoded: false)
+        guard let peers = sharedFiles[file.url] else { return path }
+        let installations = peers.map { peer in
+            let version = peer.version.map { " v" + $0 } ?? ""
+            return peer.name + version + " · " + peer.path.path(percentEncoded: false)
+        }
+        return ([path, sharingNotice] + installations).joined(separator: "\n")
     }
 
     private var filteredApps: [AppInfo] {
@@ -380,25 +393,22 @@ struct UninstallerView: View {
             Divider()
 
             if isLoadingFiles {
-                Spacer()
-                ProgressView(L10n.tr("正在查找关联文件...", "Finding associated files...", "Поиск связанных файлов..."))
-                    .tint(Color.managerAccent)
-                    .font(.system(size: 12))
-                Spacer()
+                CatalogActivity(L10n.tr("正在查找关联文件...", "Finding associated files...", "Поиск связанных файлов..."), detail: app.name)
             } else if !associatedFiles.isEmpty {
                 let picked = associatedFiles.filter { selectedFiles.contains($0.url) }
                 let selectedSize = picked.reduce(UInt64(0)) { Self.combinedSize($0, $1.size) }
                 let all = picked.count == associatedFiles.count
-                HStack(spacing: 6) {
-                    Text(L10n.tr("关联文件", "Related files", "Связанные файлы"))
-                        .fontWeight(.medium).lineLimit(1)
-                    Text("\(picked.count)/\(associatedFiles.count) · \(FileSizeFormatter.format(selectedSize))")
-                        .foregroundStyle(Color.managerMuted).monospacedDigit().fixedSize()
-                    Spacer(minLength: 0)
+                ToolHeadingLayout(spacing: 6, minimumTitleWidth: 142) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.tr("关联文件", "Related files", "Связанные файлы"))
+                            .fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+                        Text("\(picked.count)/\(associatedFiles.count) · \(FileSizeFormatter.format(selectedSize))")
+                            .foregroundStyle(Color.managerMuted).monospacedDigit()
+                    }
                     Button(all ? L10n.tr("取消全选", "Deselect all") : L10n.tr("全选", "Select all")) {
                         selectedFiles = all ? [] : Set(associatedFiles.map(\.url))
                     }
-                    .buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(busy).fixedSize()
+                    .buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(busy)
                 }
                 .font(.callout)
                 .padding(.horizontal, 13)
@@ -419,6 +429,18 @@ struct UninstallerView: View {
                                 Text(file.url.deletingLastPathComponent().path(percentEncoded: false))
                                     .font(.caption).foregroundStyle(Color.managerMuted)
                                     .lineLimit(1).truncationMode(.middle)
+                                if let peers = sharedFiles[file.url] {
+                                    HStack(spacing: 4) {
+                                        Label(L10n.tr("可能共享", "Possibly shared"), managerSymbol: "person.2")
+                                            .fontWeight(.medium).foregroundStyle(Color.managerAccent)
+                                        if let peer = peers.first {
+                                            Text(peer.name + (peer.version.map { " v" + $0 } ?? ""))
+                                                .foregroundStyle(Color.managerMuted)
+                                                .lineLimit(1).truncationMode(.middle)
+                                        }
+                                    }
+                                    .font(.caption)
+                                }
                             }
                             Spacer(minLength: 0)
                             Text(FileSizeFormatter.format(file.size))
@@ -433,7 +455,7 @@ struct UninstallerView: View {
                             NSWorkspace.shared.activateFileViewerSelecting([file.url])
                         }
                     }
-                    .help(file.url.path(percentEncoded: false))
+                    .help(associationHelp(file))
                     .disabled(busy)
                 }
                 .listStyle(.inset)
@@ -458,7 +480,7 @@ struct UninstallerView: View {
     private func appActions(_ app: AppInfo) -> some View {
         if busy {
             HStack {
-                ProgressView().controlSize(.small)
+                TaskSpinner()
                 Text(isResetting
                      ? L10n.tr("正在恢复默认…", "Resetting…", "Сброс…")
                      : L10n.tr("正在卸载…", "Uninstalling…", "Удаление…"))
@@ -544,7 +566,9 @@ struct UninstallerView: View {
     }
 
     private func loadApps() async {
-        apps = await discovery.discoverApps()
+        let inventory = await discovery.uninstallInventory(level: pathFinder.maxLevel)
+        apps = inventory.apps
+        sharingIndex = inventory.sharing
         isLoading = false
         if let path = appState.pendingUninstallerAppPath {
             selectPendingApp(path: path)
@@ -574,6 +598,7 @@ struct UninstallerView: View {
         associationTask = nil
         selectedApp = nil
         associatedFiles = []
+        sharedFiles = [:]
         selectedFiles = []
         isLoadingFiles = false
     }
@@ -582,23 +607,27 @@ struct UninstallerView: View {
         associationTask?.cancel()
         isLoadingFiles = true
         associatedFiles = []
+        sharedFiles = [:]
         selectedFiles = []
         let finder = pathFinder
+        let index = sharingIndex
         associationTask = Task {
             // Coalesce rapid row changes before walking large library folders.
             try? await Task.sleep(for: .milliseconds(100))
             guard !Task.isCancelled else { return }
             let work = Task.detached(priority: .userInitiated) {
-                finder.findAssociatedFiles(for: app)
+                let files = finder.findAssociatedFiles(for: app)
+                return (files, index.sharedFiles(for: app, files: files))
             }
-            let files = await withTaskCancellationHandler {
+            let (files, shared) = await withTaskCancellationHandler {
                 await work.value
             } onCancel: {
                 work.cancel()
             }
             guard !Task.isCancelled, selectedApp?.id == app.id else { return }
             associatedFiles = files
-            selectedFiles = Set(files.map(\.url))
+            sharedFiles = shared
+            selectedFiles = Set(files.map(\.url)).subtracting(shared.keys)
             isLoadingFiles = false
             associationTask = nil
         }

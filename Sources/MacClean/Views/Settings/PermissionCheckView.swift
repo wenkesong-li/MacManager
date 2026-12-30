@@ -57,8 +57,12 @@ struct PermissionCheckView: View {
         }
 
         var color: Color {
-            if self == .passed { return .green }
-            return requiresAttention ? .orange : .secondary
+            if self == .passed {
+                return Color(light: Color(red: 0.04, green: 0.40, blue: 0.24), dark: .mint)
+            }
+            return requiresAttention
+                ? Color(light: Color(red: 0.61, green: 0.27, blue: 0.02), dark: .orange)
+                : .managerMuted
         }
 
         var symbol: String {
@@ -69,7 +73,7 @@ struct PermissionCheckView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
+            ToolHeadingLayout {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.tr("权限检查", "Permission checks"))
                         .font(.headline).accessibilityAddTraits(.isHeader)
@@ -77,11 +81,10 @@ struct PermissionCheckView: View {
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
                 Button { refreshID += 1 } label: {
                     HStack(spacing: 6) {
                         if checking {
-                            ProgressView().controlSize(.small)
+                            TaskSpinner(size: 14)
                         } else {
                             ManagerSymbol("arrow.clockwise")
                         }

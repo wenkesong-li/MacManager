@@ -9,7 +9,7 @@ struct SelfUpdatePreparationOverlay: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            ProgressView()
+            TaskSpinner(size: 24)
             Text(L10n.tr("正在准备更新…", "Preparing update…", "Подготовка обновления…"))
             Text(L10n.tr("正在等待当前操作完成。", "Waiting for current operations to finish.", "Ожидание завершения текущих операций."))
                 .font(.caption).foregroundStyle(.secondary)

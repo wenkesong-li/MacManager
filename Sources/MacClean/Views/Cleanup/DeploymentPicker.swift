@@ -82,7 +82,7 @@ struct DeploymentPicker: View {
                     Button(L10n.tr("执行记录", "Last run")) { showingLog = true }
                         .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 }
-                if center.scanning { ProgressView().controlSize(.small) }
+                if center.scanning { TaskSpinner() }
                 Button { center.refresh() } label: {
                     Label(L10n.tr("刷新渠道", "Refresh channels"), managerSymbol: "arrow.clockwise")
                 }
@@ -296,7 +296,7 @@ struct DeploymentPicker: View {
     private var log: some View {
         VStack(spacing: 0) {
             HStack {
-                if center.busy { ProgressView().controlSize(.small) }
+                if center.busy { TaskSpinner() }
                 Text(center.busy ? L10n.tr("正在部署", "Deploying") : L10n.tr("执行记录", "Last run")).font(.headline)
                 Spacer()
                 if center.busy {

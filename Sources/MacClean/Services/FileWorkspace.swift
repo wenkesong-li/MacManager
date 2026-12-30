@@ -2,6 +2,14 @@ import AppKit
 import Observation
 import MacCleanKit
 
+// Check the mounted volume, including when the pane was opened through a symlink.
+// Never reuse a cached resource value after a remount.
+private func isReadOnlyVolume(_ folder: URL) async -> Bool {
+    var resolved = folder.resolvingSymlinksInPath()
+    resolved.removeCachedResourceValue(forKey: .volumeIsReadOnlyKey)
+    return (try? resolved.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly) == true
+}
+
 struct BrowserFile: Identifiable, Hashable, Sendable {
     let id: URL
     let folder: Bool
@@ -63,7 +71,21 @@ struct FileRequest: Identifiable, Sendable {
         throw CocoaError(.fileWriteFileExists)
     }
 
+    func readOnlyLocation() async -> URL? {
+        if await isReadOnlyVolume(destination) { return destination }
+        // A copy only modifies its destination. A move also removes source entries.
+        if action == .move {
+            for parent in Set(urls.map { $0.deletingLastPathComponent() }) {
+                if await isReadOnlyVolume(parent) { return parent }
+            }
+        }
+        return nil
+    }
+
     func apply(_ name: String) async -> (count: Int, failures: [String]) {
+        if let blocked = await readOnlyLocation() {
+            return (0, [L10n.tr("只读", "Read only") + " · " + blocked.path])
+        }
         let fm = FileManager.default
         let folder = destination.resolvingSymlinksInPath().standardizedFileURL
         if initialName != nil {
@@ -136,6 +158,8 @@ final class FilePane: Identifiable {
     private(set) var items: [BrowserFile] = []
     private(set) var loading = false
     private(set) var error = ""
+    private(set) var isReadOnly = false
+    var canWrite: Bool { !loading && error.isEmpty && !isReadOnly }
     var order = Order.name { didSet { sort() } }
     var hidden = false { didSet { reload() } }
     var selection = Set<URL>()
@@ -168,6 +192,9 @@ final class FilePane: Identifiable {
         job = Task { [self] in
             do {
                 if delayed { try await Task.sleep(for: .milliseconds(300)) }
+                let readOnly = await isReadOnlyVolume(url)
+                try Task.checkCancellation()
+                isReadOnly = readOnly
                 let list = try await BrowserFile.read(url, hidden: show)
                 try Task.checkCancellation()
                 items = list
@@ -246,6 +273,7 @@ final class FilePane: Identifiable {
     private func reset() {
         selection = []
         items = []
+        isReadOnly = false
         query = ""
         reload()
     }

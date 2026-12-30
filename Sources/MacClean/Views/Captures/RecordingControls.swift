@@ -112,8 +112,18 @@ private struct RecordingHUD: View {
                 }.accessibilityLabel(L10n.tr("停止录屏", "Stop recording"))
                     .help(ShortcutCenter.shared.hint(.stopRecord, label: L10n.tr("停止录屏", "Stop recording")))
             } else {
-                ProgressView().controlSize(.small)
+                TaskSpinner(size: 16)
                 Text(recorder.phase == .finishing ? L10n.tr("正在保存录屏", "Saving recording") : L10n.tr("正在准备录屏", "Preparing recording"))
+                    .lineLimit(2).minimumScaleFactor(0.86)
+                if recorder.phase == .preparing {
+                    Button {
+                        if recorder.phase == .preparing { recorder.stop() }
+                    } label: {
+                        ManagerSymbol("xmark.circle").frame(width: 28, height: 30).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(L10n.tr("取消录屏", "Cancel recording"))
+                    .help(L10n.tr("取消录屏", "Cancel recording"))
+                }
             }
         }
         .frame(height: 36)

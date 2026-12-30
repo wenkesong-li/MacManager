@@ -7,6 +7,19 @@ struct SystemJunkView: View {
     @State private var showLargeSelectionConfirm = false
     @State private var showActivityLog = false
 
+    private enum Stage { case idle, scanning, reviewing, empty, cleaning, done }
+
+    private var stage: Stage {
+        switch viewModel.state {
+        case .idle: .idle
+        case .scanning: .scanning
+        case .results: .reviewing
+        case .empty: .empty
+        case .cleaning: .cleaning
+        case .done: .done
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if viewModel.isScanComplete && !viewModel.permissionDeniedPaths.isEmpty {
@@ -31,6 +44,7 @@ struct SystemJunkView: View {
                         }
                 }
             }
+            .taskStage(stage)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
@@ -92,29 +106,19 @@ struct SystemJunkView: View {
     }
 
     private func scanningView(progress: Double) -> some View {
-        VStack(spacing: 0) {
-            Spacer()
-
-            ScanProgressRing(
-                progress: progress,
-                phase: viewModel.scanPhase,
-                detail: L10n.format("发现 \(viewModel.filesFound) 个文件", "\(viewModel.filesFound) files found", "\(viewModel.filesFound) \(L10n.russianPlural(viewModel.filesFound, one: "файл найден", few: "файла найдено", many: "файлов найдено"))"),
-                theme: .cleanup
-            )
-            Button(L10n.tr("取消扫描", "Cancel scan")) { viewModel.cancelScan() }
-                .buttonStyle(ToolActionStyle(.secondary)).padding(.top, 18)
-
-            Spacer()
-        }
+        OperationPanel(
+            item: .systemJunk, title: SidebarItem.systemJunk.title, phase: viewModel.scanPhase,
+            detail: L10n.format("发现 \(viewModel.filesFound) 个文件", "\(viewModel.filesFound) files found", "\(viewModel.filesFound) \(L10n.russianPlural(viewModel.filesFound, one: "файл найден", few: "файла найдено", many: "файлов найдено"))"),
+            progress: progress, cancelTitle: L10n.tr("取消扫描", "Cancel scan"), cancel: viewModel.cancelScan
+        )
     }
 
     private var resultsView: some View {
         VStack(spacing: 16) {
-            HStack(spacing: 12) {
+            ToolHeadingLayout {
                 ToolHeader(item: .systemJunk, subtitle: L10n.tr(
                     "核对分类和文件路径后再清理。", "Check the categories and paths before cleaning.",
                     "Проверьте категории и пути перед очисткой."))
-                Spacer()
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(FileSizeFormatter.format(viewModel.totalSelectedSize))
                         .font(.system(size: 25, weight: .semibold, design: .rounded))
@@ -166,19 +170,18 @@ struct SystemJunkView: View {
     }
 
     private var emptyView: some View {
-        VStack(spacing: 20) {
+        let limited = !viewModel.permissionDeniedPaths.isEmpty
+        return VStack(spacing: 20) {
             Spacer()
-            ManagerSymbol("checkmark.seal.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(.green)
-                .frame(width: 92, height: 92)
-                .background(.green.opacity(0.12), in: Circle())
+            TaskResultMark(systemName: limited ? "exclamationmark.triangle" : "checkmark.seal.fill",
+                           tint: limited ? .toolWarning : .managerAccent, size: 78)
             Text(L10n.tr("未发现垃圾", "No junk found", "Мусор не найден"))
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.primary)
-            Text(L10n.tr("你的 Mac 很干净！", "Your Mac is clean!", "Ваш Mac чист!"))
-                .font(.system(size: 13))
-                .foregroundStyle(.primary.opacity(0.55))
+            Text(limited
+                 ? L10n.tr("仅显示有权访问且未被排除的项目。", "Only accessible items outside exclusions are shown.")
+                 : L10n.tr("你的 Mac 很干净！", "Your Mac is clean!", "Ваш Mac чист!"))
+                .foregroundStyle(Color.managerMuted)
+                .multilineTextAlignment(.center)
             Button(L10n.tr("完成", "Done", "Готово")) { viewModel.reset() }
                 .buttonStyle(ToolActionStyle(.primary))
             Spacer()
@@ -186,34 +189,25 @@ struct SystemJunkView: View {
     }
 
     private func cleaningView(progress: CleaningEngine.Progress?) -> some View {
-        VStack(spacing: 24) {
-            Spacer()
-
-            // Determinate progress when the engine has emitted at least one
-            // snapshot; indeterminate spinner before the first chunk lands.
-            ScanProgressRing(
-                progress: progress?.fraction ?? 0.0,
-                phase: cleaningPhaseText(progress),
-                theme: .cleanup
-            )
-
-            if let progress {
-                Text(L10n.format("已处理 \(progress.processedItems.formatted()) / \(progress.totalItems.formatted()) 项", "\(progress.processedItems.formatted()) of \(progress.totalItems.formatted()) items", "Обработано \(progress.processedItems.formatted()) из \(progress.totalItems.formatted()) \(L10n.russianPlural(progress.totalItems, one: "объекта", few: "объектов", many: "объектов"))"))
-                    .font(.system(size: 12, design: .monospacedUnlessRightToLeft))
-                    .foregroundStyle(.primary.opacity(0.65))
-            }
-
-            // Cancel button — engine honors Task.isCancelled at chunk
-            // boundaries, so a cancel halts the operation and produces a
-            // partial CleanResult (which the .done state shows honestly).
-            Button(L10n.tr("取消", "Cancel", "Отмена")) { viewModel.cancelCleaning() }
-                .buttonStyle(ToolActionStyle(.secondary))
-            Text(L10n.tr("取消后会先完成当前一组。", "Cancelling finishes the current group first.", "При отмене текущая группа сначала завершится."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Spacer()
+        let hint = L10n.tr("取消后会先完成当前一组。", "Cancelling finishes the current group first.", "При отмене текущая группа сначала завершится.")
+        let detail: String
+        let fraction: Double?
+        if let progress, progress.totalItems > 0 {
+            let current = progress.processedItems.formatted()
+            let total = progress.totalItems.formatted()
+            let count = L10n.format("已处理 \(current) / \(total) 项", "\(current) of \(total) processed", "Обработано \(current) из \(total)")
+            let bytes = progress.freedBytesSoFar
+            detail = (bytes > 0 ? count + " · " + FileSizeFormatter.format(bytes) : count) + "\n" + hint
+            fraction = progress.fraction
+        } else {
+            detail = hint
+            fraction = nil
         }
+        let phase = fraction == nil
+            ? L10n.tr("正在开始清理...", "Starting cleanup...", "Подготовка к очистке...")
+            : L10n.tr("正在清理", "Cleaning", "Очистка")
+        return OperationPanel(item: .systemJunk, title: SidebarItem.systemJunk.title,
+                              phase: phase, detail: detail, progress: fraction, cancel: viewModel.cancelCleaning)
     }
 
     /// See ModuleContainerView.cleanErrorDetail for the design rationale —
@@ -239,7 +233,7 @@ struct SystemJunkView: View {
                         Text(group.message)
                             .font(.system(size: 12))
                             .foregroundStyle(.primary.opacity(0.8))
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                     }
                 }
@@ -264,14 +258,6 @@ struct SystemJunkView: View {
         }
     }
 
-    private func cleaningPhaseText(_ progress: CleaningEngine.Progress?) -> String {
-        guard let progress, progress.totalItems > 0 else {
-            return L10n.tr("正在开始清理...", "Starting cleanup...", "Подготовка к очистке...")
-        }
-        let pct = Int((progress.fraction * 100).rounded())
-        return L10n.format("正在清理… \(pct)%", "Cleaning… \(pct)%", "Очистка… \(pct)%")
-    }
-
     /// Scrolls when taller than the window (support card on a small window)
     /// instead of overflowing the pane.
     private func doneView(summary: CleanSummary) -> some View {
@@ -289,17 +275,13 @@ struct SystemJunkView: View {
             // checked when Clean was clicked. Saying "0 bytes" looked broken;
             // saying "Nothing was selected" tells the user what to do next.
             if summary.wasCancelled {
-                ManagerSymbol("pause.circle.fill")
-                    .font(.system(size: 52))
-                    .foregroundStyle(.orange)
+                TaskResultMark(systemName: "pause.circle.fill", tint: .toolWarning, size: 68)
                 Text(L10n.tr("清理已停止", "Cleanup stopped", "Очистка остановлена"))
                     .font(.system(size: 22, weight: .bold))
                 SizeDisplay(size: summary.freedBytes, label: L10n.tr("已处理", "processed", "обработано"))
                 cleanErrorDetail(for: summary)
             } else if summary.selectedCount == 0 {
-                ManagerSymbol("checklist.unchecked")
-                    .font(.system(size: 52))
-                    .foregroundStyle(.primary.opacity(0.85))
+                TaskResultMark(systemName: "checklist.unchecked", tint: .managerMuted, size: 68)
                 Text(L10n.tr("未选择任何项目", "Nothing was selected", "Ничего не выбрано"))
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.primary)
@@ -309,17 +291,15 @@ struct SystemJunkView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
             } else if summary.removedCount == 0 {
-                ManagerSymbol("exclamationmark.triangle.fill")
-                    .font(.system(size: 52))
-                    .foregroundStyle(.orange.opacity(0.85))
+                TaskResultMark(systemName: "exclamationmark.triangle.fill", tint: .toolWarning, size: 68)
                 Text(L10n.format("\(summary.selectedCount) 项无法清理", "\(summary.selectedCount) item\(summary.selectedCount == 1 ? "" : "s") couldn't be cleaned", "Не удалось очистить \(summary.selectedCount) \(L10n.russianPlural(summary.selectedCount, one: "объект", few: "объекта", many: "объектов"))"))
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.primary)
                 cleanErrorDetail(for: summary)
             } else {
-                ManagerSymbol("checkmark.circle.fill")
-                    .font(.system(size: 52))
-                    .foregroundStyle(.primary)
+                let partial = summary.removedCount < summary.selectedCount || summary.errorCount > 0
+                TaskResultMark(systemName: partial ? "exclamationmark.triangle" : "checkmark",
+                               tint: partial ? .toolWarning : .managerAccent, size: 68)
                 SizeDisplay(size: summary.freedBytes, label: L10n.tr("已清理", "cleaned up", "освобождено"))
                     .foregroundStyle(.primary)
                 if summary.removedCount < summary.selectedCount {
@@ -344,7 +324,7 @@ struct SystemJunkView: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            ToolButtonFlow(spacing: 10) {
                 if summary.errorCount > 0 {
                     Button {
                         showActivityLog = true

@@ -11,6 +11,7 @@ struct UpdaterView: View {
     @State private var filter: Status?
     @State private var loading = true
     @State private var check: Task<Void, Never>?
+    @State private var phase = CheckPhase.idle
     @State private var expanded: UUID?
     @State private var editing: Row?
     @State private var error = ""
@@ -21,6 +22,10 @@ struct UpdaterView: View {
 
     private let discovery = AppDiscovery()
     private let checker = AppUpdateChecker()
+
+    private enum CheckPhase: Equatable {
+        case idle, reading, comparing(Int), verifying, stopping, stopped, finished
+    }
 
     private var visible: [Row] {
         let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -34,7 +39,7 @@ struct UpdaterView: View {
     var body: some View {
         let matches = visible
         VStack(spacing: 12) {
-            HStack(spacing: 8) {
+            ToolHeadingLayout {
                 ToolHeader(item: .updater, subtitle: subtitle)
                 Button { addApps() } label: {
                     Label(L10n.tr("添加应用", "Add apps"), managerSymbol: "plus")
@@ -44,8 +49,12 @@ struct UpdaterView: View {
                 .help(L10n.tr("添加应用", "Add apps"))
                 .disabled(check != nil || loading)
                 if check != nil {
-                    Button(L10n.tr("停止", "Stop")) { check?.cancel() }
-                        .buttonStyle(ToolActionStyle(.secondary))
+                    Button(phase == .stopping ? L10n.tr("正在停止", "Stopping") : L10n.tr("停止", "Stop")) {
+                        phase = .stopping
+                        check?.cancel()
+                    }
+                    .buttonStyle(ToolActionStyle(.secondary))
+                    .disabled(phase == .stopping)
                 } else {
                     Button { startCheck() } label: {
                         Label(L10n.tr("检查全部更新", "Check all updates"), managerSymbol: "arrow.triangle.2.circlepath")
@@ -57,10 +66,21 @@ struct UpdaterView: View {
             VStack(spacing: 0) {
                 CatalogSearch(query: $search, placeholder: L10n.tr("搜索应用、标识符或来源", "Search name, identifier or source"),
                               visible: matches.count, total: updates.count) {
-                    if check != nil { ProgressView().controlSize(.small) }
+                    if check == nil && phase == .finished {
+                        let issues = updates.contains { $0.status == .failed }
+                        TaskResultMark(systemName: issues ? "exclamationmark.triangle" : "checkmark",
+                                       tint: issues ? .toolWarning : .managerAccent, size: 26)
+                    } else if phase == .stopped {
+                        TaskResultMark(systemName: "pause.fill", tint: .managerMuted, size: 26)
+                    }
                     statusPicker
                 }
                 .disabled(loading)
+                if check != nil {
+                    TaskTrack(progress: nil)
+                        .padding(.horizontal, 14).padding(.top, 6)
+                        .accessibilityLabel(subtitle)
+                }
                 if loading {
                     ProtectionMessage(symbol: "arrow.clockwise", text: subtitle, loading: true)
                 } else if matches.isEmpty && (!search.isEmpty || filter != nil) {
@@ -71,6 +91,7 @@ struct UpdaterView: View {
                     updateList(matches)
                 }
             }
+            .taskStage(loading || check != nil)
             .toolSurface()
             Text(L10n.tr("检查会查询应用更新源、GitHub 和 Homebrew，仅向 Apple 发送商店应用标识符。可验证的 Homebrew 应用支持确认后升级，其余通过原渠道更新。",
                          "Checks use app feeds, GitHub and Homebrew. Only store IDs go to Apple. Verified Homebrew apps can be upgraded here. Others use the original channel."))
@@ -92,6 +113,7 @@ struct UpdaterView: View {
                 if let index = updates.firstIndex(where: { $0.id == row.id }) {
                     plans.removeValue(forKey: row.id)
                     updates[index] = Row.initial(row.app)
+                    phase = .idle
                     filter = nil
                 }
             }
@@ -113,13 +135,13 @@ struct UpdaterView: View {
         }
         .labelsHidden()
         .pickerStyle(.menu)
-        .frame(width: 150)
+        .frame(minWidth: 124, maxWidth: 280)
     }
 
     private func updateList(_ rows: [Row]) -> some View {
         List(rows) { row in
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 14) {
+                ToolHeadingLayout(spacing: 10, minimumTitleWidth: 340) {
                     Button {
                         expanded = expanded == row.id ? nil : row.id
                     } label: {
@@ -161,8 +183,18 @@ struct UpdaterView: View {
     }
 
     private var subtitle: String {
-        if loading { return L10n.tr("正在读取本机应用…", "Reading installed apps…") }
-        if check != nil { return L10n.tr("正在核对已安装应用的版本…", "Comparing installed versions…") }
+        if loading || phase == .reading { return L10n.tr("正在读取本机应用…", "Reading installed apps…") }
+        switch phase {
+        case .comparing(let count):
+            return L10n.tr("正在核对已安装应用的版本…", "Comparing installed versions…") + " · \(count)"
+        case .verifying:
+            return "Homebrew · " + L10n.tr("处理中…", "Working…")
+        case .stopping:
+            return L10n.tr("正在停止…", "Stopping…")
+        case .stopped:
+            return L10n.tr("检查全部更新", "Check all updates") + " · " + L10n.tr("已停止", "Stopped")
+        default: break
+        }
         if updates.contains(where: { $0.status == .pending }) {
             return L10n.format("已发现 \(updates.count) 个应用，含系统和用户目录", "\(updates.count) apps in system and user folders")
         }
@@ -179,7 +211,8 @@ struct UpdaterView: View {
                 .font(.caption.weight(.medium)).foregroundStyle(Color.managerMuted).frame(width: 12)
             Image(nsImage: NSWorkspace.shared.icon(forFile: row.app.path.path)).resizable().frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: row.app.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(verbatim: row.app.name).font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 6) {
                     Text(verbatim: row.currentVersion)
                     if row.hasUpdate, let version = row.availableVersion {
@@ -226,10 +259,7 @@ struct UpdaterView: View {
                     Text(L10n.tr("未核实安装收据或链接，保留手动升级。", "Receipt or link not verified. Update manually."))
                 }
             }
-            ViewThatFits(in: .horizontal) {
-                HStack { detailActions(row) }.fixedSize()
-                VStack(alignment: .leading) { detailActions(row) }
-            }
+            ToolButtonFlow { detailActions(row) }
             .buttonStyle(ToolActionStyle(.secondary, compact: true))
         }
         .font(.callout).foregroundStyle(Color.managerMuted)
@@ -300,6 +330,7 @@ struct UpdaterView: View {
     }
 
     private func reload() async {
+        phase = .idle
         let apps = await discovery.updateInventory(extra: additionalApps)
         plans = [:]
         updates = apps.map(Row.initial)
@@ -310,12 +341,21 @@ struct UpdaterView: View {
 
     private func startCheck() {
         guard check == nil, !loading, !upgrades.busy, editing == nil else { return }
+        phase = .reading
         check = Task {
-            defer { check = nil }
+            defer {
+                phase = Task.isCancelled ? .stopped : .finished
+                check = nil
+            }
             let apps = await discovery.updateInventory(extra: additionalApps)
             guard !Task.isCancelled else { return }
+            phase = .comparing(apps.count)
             let result = await checker.checkForUpdates(apps: apps)
             guard !Task.isCancelled else { return }
+            if result.contains(where: { row in
+                if case .homebrew = row.source { return row.hasUpdate }
+                return false
+            }) { phase = .verifying }
             let verifiedPlans = await Task.detached(priority: .utility) {
                 var verified: [UUID: HomebrewUpgrade] = [:]
                 for row in result where row.hasUpdate {

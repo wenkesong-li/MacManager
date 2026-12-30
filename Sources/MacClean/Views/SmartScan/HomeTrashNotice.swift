@@ -47,23 +47,30 @@ struct HomeTrashNotice: View {
             Button(action: perform) {
                 HStack(spacing: 11) {
                     ManagerSymbol("trash")
-                        .font(.system(size: 15, weight: .medium)).foregroundStyle(theme.muted)
+                        .font(.system(size: 15, weight: .medium)).foregroundStyle(theme.accent)
+                        .frame(width: 30, height: 30)
+                        .background(theme.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
                         .accessibilityHidden(true)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 10) { noticeText(title, detail) }.fixedSize()
                         VStack(alignment: .leading, spacing: 3) { noticeText(title, detail) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(spacing: 5) {
-                        Text(action)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            Text(action)
+                            ManagerSymbol("chevron.forward").font(.caption.bold())
+                        }.fixedSize()
                         ManagerSymbol("chevron.forward").font(.caption.bold())
                     }
-                    .font(.callout.weight(.semibold)).foregroundStyle(theme.accent).fixedSize()
+                    .font(.callout.weight(.semibold)).foregroundStyle(theme.accent)
+                    .layoutPriority(-1)
                 }
                 .padding(.horizontal, 8).frame(minHeight: 34)
                 .contentShape(Rectangle())
             }
             .buttonStyle(HomeShortcutStyle(radius: 11))
+            .help(action + " · " + detail)
             .accessibilityLabel(action)
             .accessibilityValue(title + " · " + detail)
             if canEmpty {
@@ -71,12 +78,13 @@ struct HomeTrashNotice: View {
                     QuickEmptyTrash.shared.request(state)
                 } label: {
                     HStack(spacing: 6) {
-                        if trash.busy { ProgressView().controlSize(.small) }
+                        if trash.busy { TaskSpinner(size: 14) }
                         Text(trash.busy ? L10n.tr("处理中…", "Working…") : L10n.tr("一键清空", "Empty Trash"))
                     }
                 }
                 .buttonStyle(ToolActionStyle(.destructive, compact: true))
-                .fixedSize()
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
                 .help(L10n.tr("清空前将再次确认，清空后无法恢复。", "Confirm before permanently emptying the Trash."))
                 .disabled(trash.busy)
             }

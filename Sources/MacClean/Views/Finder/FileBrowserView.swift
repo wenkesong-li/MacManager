@@ -79,10 +79,18 @@ struct FileBrowserView: View {
                             Button(path) { workspace.active.navigate(URL(fileURLWithPath: path)) }
                         }
                     }
-                } label: { Label(L10n.tr("位置", "Locations"), systemImage: "star") }
+                } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Label(L10n.tr("位置", "Locations"), managerSymbol: "star").fixedSize()
+                        ManagerSymbol("star")
+                    }
+                }
                 .menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true))
+                .accessibilityLabel(L10n.tr("位置", "Locations")).help(L10n.tr("位置", "Locations"))
             }
             layoutPicker
+            ExternalDriveButton(compact: !wide, analyze: nil)
+                .disabled(workspace.busy)
             Spacer(minLength: 0)
             Button { chooseFolder() } label: {
                 ViewThatFits(in: .horizontal) {
@@ -95,14 +103,25 @@ struct FileBrowserView: View {
             Menu {
                 creationItems(in: workspace.active)
                 Button(L10n.tr("新建标签页", "New tab")) { workspace.active.navigate(workspace.active.folder, tab: true) }
-            } label: { Label(L10n.tr("新建", "New"), systemImage: "plus") }
+            } label: {
+                ViewThatFits(in: .horizontal) {
+                    Label(L10n.tr("新建", "New"), managerSymbol: "plus").fixedSize()
+                    ManagerSymbol("plus")
+                }
+            }
             .menuStyle(.button).buttonStyle(ToolActionStyle(.primary, compact: true))
+            .accessibilityLabel(L10n.tr("新建", "New"))
             .help(L10n.tr("新建", "New"))
             .disabled(workspace.busy)
             Divider().frame(height: 19)
-            Toggle(L10n.tr("程序坞入口", "Dock icon"), isOn: Binding(
-                get: { dock.enabled }, set: { dock.setEnabled($0) }
-            )).toggleStyle(.switch).controlSize(.small).fixedSize()
+            Toggle(isOn: Binding(get: { dock.enabled }, set: { dock.setEnabled($0) })) {
+                ViewThatFits(in: .horizontal) {
+                    Text(L10n.tr("程序坞入口", "Dock icon")).fixedSize()
+                    ManagerSymbol("dock.rectangle")
+                }
+            }
+                .toggleStyle(.switch).controlSize(.small)
+                .accessibilityLabel(L10n.tr("程序坞入口", "Dock icon"))
                 .disabled(dock.busy)
                 .help(L10n.tr("运行时在程序坞中显示访达增强。", "Show the File Browser in the Dock while Mac Manager runs."))
             ShortcutSettingsLink(source: .fileBrowser)
@@ -213,16 +232,24 @@ struct FileBrowserView: View {
         let active = workspace.active
         let count = active.selection.count
         return HStack(spacing: 9) {
-            if workspace.busy { ProgressView().controlSize(.small) }
-            Text("\(active.id + 1)").font(.system(.callout, design: .rounded).weight(.bold))
-                .frame(width: 23, height: 23).foregroundStyle(Color.managerAccent)
-                .background(Color.managerAccent.opacity(0.12), in: Circle())
-            VStack(alignment: .leading, spacing: 1) {
-                Text(count > 0 ? L10n.format("选中 \(count) 项", "\(count) selected") : active.folder.path)
-                    .font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle).help(active.folder.path)
-                Text(count > 0 ? L10n.tr("空格预览 · 回车重命名", "Space to preview · Return to rename")
-                               : L10n.tr("双击打开 · 拖动跨栏复制", "Double-click to open · Drag to copy"))
-                    .lineLimit(1).font(.caption).foregroundStyle(Color.managerMuted)
+            if workspace.busy {
+                TaskActivity(L10n.tr("处理中…", "Processing…")).frame(maxWidth: 260)
+            } else {
+                Text("\(active.id + 1)").font(.system(.callout, design: .rounded).weight(.bold))
+                    .frame(width: 23, height: 23).foregroundStyle(Color.managerAccent)
+                    .background(Color.managerAccent.opacity(0.12), in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(count > 0 ? L10n.format("选中 \(count) 项", "\(count) selected") : active.folder.path)
+                        .font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle).help(active.folder.path)
+                    if active.isReadOnly {
+                        Label(L10n.tr("只读", "Read only"), managerSymbol: "lock")
+                            .font(.caption).foregroundStyle(Color.managerMuted)
+                    } else {
+                        Text(count > 0 ? L10n.tr("空格预览 · 回车重命名", "Space to preview · Return to rename")
+                                       : L10n.tr("双击打开 · 拖动跨栏复制", "Double-click to open · Drag to copy"))
+                            .fixedSize(horizontal: false, vertical: true).font(.caption).foregroundStyle(Color.managerMuted)
+                    }
+                }
             }
             Spacer(minLength: 0)
             Group {
@@ -230,7 +257,7 @@ struct FileBrowserView: View {
                     if active.selection.count == 1 {
                         workspace.request = FileRequest(action: .rename, urls: active.selected, destination: active.folder)
                     }
-                }.disabled(count != 1)
+                }.disabled(count != 1 || !active.canWrite)
                 iconButton("archivebox", SidebarItem.archives.title) {
                     let files = active.selected
                     ManagerStatus.shared.openTool(.archives) { $0.incomingFiles = files }
@@ -242,6 +269,7 @@ struct FileBrowserView: View {
                 } label: { ManagerSymbol("trash") }
                 .buttonStyle(ToolIconStyle(destructive: true)).help(L10n.tr("移到废纸篓", "Move to Trash"))
                 .accessibilityLabel(L10n.tr("移到废纸篓", "Move to Trash"))
+                .disabled(!active.canWrite)
             }
             .menuStyle(.button).buttonStyle(ToolActionStyle(.secondary, compact: true))
             .disabled(workspace.busy || count == 0)
@@ -251,6 +279,8 @@ struct FileBrowserView: View {
 
     private var result: some View {
         HStack {
+            TaskResultMark(systemName: workspace.failures.isEmpty ? "checkmark" : "exclamationmark.triangle",
+                           tint: workspace.failures.isEmpty ? .green : .orange, size: 25)
             Text(workspace.message).lineLimit(2).help(workspace.message).textSelection(.enabled)
             if !workspace.failures.isEmpty {
                 Button(L10n.tr("查看错误", "Errors")) { details = true }
@@ -278,9 +308,16 @@ struct FileBrowserView: View {
         Menu {
             destinationMenu(type, from: workspace.active, urls: workspace.active.selected)
         } label: {
-            Label(type == .copy ? L10n.tr("复制到", "Copy to") : L10n.tr("移动到", "Move to"),
-                  systemImage: type == .copy ? "doc.on.doc" : "arrow.forward.square")
-        }.disabled(workspace.active.selection.isEmpty)
+            let symbol = type == .copy ? "doc.on.doc" : "arrow.forward.square"
+            ViewThatFits(in: .horizontal) {
+                Label(type == .copy ? L10n.tr("复制到", "Copy to") : L10n.tr("移动到", "Move to"),
+                      managerSymbol: symbol).fixedSize()
+                ManagerSymbol(symbol)
+            }
+        }
+        .accessibilityLabel(type == .copy ? L10n.tr("复制到", "Copy to") : L10n.tr("移动到", "Move to"))
+        .help(type == .copy ? L10n.tr("复制到", "Copy to") : L10n.tr("移动到", "Move to"))
+        .disabled(workspace.active.selection.isEmpty || (type == .move && !workspace.active.canWrite))
     }
 }
 
@@ -288,21 +325,22 @@ struct FileBrowserView: View {
 private func creationItems(in pane: FilePane) -> some View {
     let workspace = FileWorkspace.shared
     let create: (FileRequest.Action) -> Void = { action in
-        guard !workspace.busy else { return }
+        guard !workspace.busy, pane.canWrite else { return }
         workspace.focused = pane.id
         workspace.request = FileRequest(action: action, urls: [], destination: pane.folder)
     }
-    Button(L10n.tr("新建文件夹", "New folder")) { create(.folder) }
-    Button(L10n.tr("新建文本文件", "New text file")) { create(.text) }
+    Button(L10n.tr("新建文件夹", "New folder")) { create(.folder) }.disabled(!pane.canWrite)
+    Button(L10n.tr("新建文本文件", "New text file")) { create(.text) }.disabled(!pane.canWrite)
 }
 
 @MainActor @ViewBuilder
 private func destinationMenu(_ type: FileRequest.Action, from pane: FilePane, urls: [URL]) -> some View {
     let workspace = FileWorkspace.shared
     ForEach(workspace.panes.prefix(workspace.layout).filter { $0.id != pane.id }) { dest in
-        Button("\(dest.id+1)  " + dest.folder.path) {
+        let suffix = dest.isReadOnly ? " · " + L10n.tr("只读", "Read only") : ""
+        Button("\(dest.id+1)  " + dest.folder.path + suffix) {
             workspace.request = FileRequest(action: type, urls: urls, destination: dest.folder)
-        }
+        }.disabled(!dest.canWrite)
     }
     Button(L10n.tr("其他文件夹…", "Choose a folder…")) {
         let picker = NSOpenPanel()
@@ -329,7 +367,7 @@ private struct BrowserPane: View {
     var body: some View {
         let files = pane.matches
         VStack(spacing: 0) {
-            controls
+            controls(hasFiles: !files.isEmpty)
             if pane.tabs.count > 1 { tabs }
             Divider()
             List(files, selection: $pane.selection) { item in
@@ -364,7 +402,7 @@ private struct BrowserPane: View {
             } primaryAction: { urls in if let first = urls.first { pane.open(first) } }
             .onChange(of: pane.selection) { _, selected in if !selected.isEmpty { workspace.focused = pane.id } }
             .onKeyPress(.return) {
-                guard !workspace.busy, let first = pane.selected.first else { return .ignored }
+                guard !workspace.busy, pane.canWrite, let first = pane.selected.first else { return .ignored }
                 if pane.selected.count == 1 {
                     workspace.request = FileRequest(action: .rename, urls: [first], destination: pane.folder)
                 }
@@ -376,8 +414,10 @@ private struct BrowserPane: View {
                 return .handled
             }
             .overlay {
-                if pane.loading && files.isEmpty { ProgressView().controlSize(.small).allowsHitTesting(false) }
-                else if files.isEmpty {
+                if pane.loading && files.isEmpty {
+                    TaskActivity(L10n.tr("正在读取目录…", "Reading folder…"))
+                        .frame(maxWidth: 260).padding(.horizontal, 14).allowsHitTesting(false)
+                } else if files.isEmpty {
                     if !pane.error.isEmpty {
                         HStack(spacing: 8) {
                             Text(pane.error).lineLimit(2).font(.callout).help(pane.error)
@@ -397,12 +437,12 @@ private struct BrowserPane: View {
             Divider()
             footer(files.count)
         }
-        .overlay { if dropping { RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Color.managerAccent, lineWidth: 3).allowsHitTesting(false) } }
+        .overlay { if dropping && pane.canWrite { RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Color.managerAccent, lineWidth: 3).allowsHitTesting(false) } }
         .dropDestination(for: URL.self) { urls, _ in
-            guard !workspace.busy, !urls.isEmpty, urls.allSatisfy(\.isFileURL) else { return false }
+            guard !workspace.busy, pane.canWrite, !urls.isEmpty, urls.allSatisfy(\.isFileURL) else { return false }
             workspace.request = FileRequest(action: .copy, urls: urls, destination: pane.folder)
             return true
-        } isTargeted: { dropping = $0 }
+        } isTargeted: { dropping = $0 && pane.canWrite && !workspace.busy }
     }
 
     private var tabs: some View {
@@ -416,11 +456,11 @@ private struct BrowserPane: View {
                             } label: {
                                 Text(verbatim: tab.location.lastPathComponent)
                                     .lineLimit(1).truncationMode(.middle)
-                                    .frame(maxWidth: 110, minHeight: 24)
+                                    .frame(minWidth: 52, maxWidth: 122, minHeight: 27)
                                     .contentShape(Rectangle())
                             }
                             .modifier(ToolFeedback(radius: 6, tint: .managerAccent))
-                            .help(tab.location.path)
+                            .help(tab.location.path).accessibilityLabel(tab.location.path)
                             .accessibilityAddTraits(i == pane.index ? .isSelected : [])
                             iconButton("xmark", L10n.tr("关闭标签", "Close tab")) { pane.closeTab(i) }
                                 .accessibilityValue(tab.location.lastPathComponent)
@@ -437,7 +477,7 @@ private struct BrowserPane: View {
         }
     }
 
-    private var controls: some View {
+    private func controls(hasFiles: Bool) -> some View {
         let isActive = pane.id == workspace.focused
         return HStack(spacing: 1) {
             Text("\(pane.id + 1)").font(.system(.callout, design: .rounded).weight(.bold))
@@ -462,7 +502,14 @@ private struct BrowserPane: View {
                     .fontWeight(.medium)
             }.menuStyle(.borderlessButton).frame(minWidth: 42, maxWidth: .infinity).help(pane.folder.path)
                 .accessibilityLabel(pane.folder.path)
-            if pane.loading { ProgressView().controlSize(.mini).padding(.trailing, 4) }
+            if pane.isReadOnly {
+                ManagerSymbol("lock").font(.caption).foregroundStyle(Color.managerMuted)
+                    .accessibilityLabel(L10n.tr("只读", "Read only")).help(L10n.tr("只读", "Read only"))
+            }
+            if pane.loading && hasFiles {
+                TaskSpinner(size: 13).padding(.trailing, 4)
+                    .accessibilityLabel(L10n.tr("正在读取目录…", "Reading folder…"))
+            }
             iconButton("plus", L10n.tr("新建标签页", "New tab")) { pane.navigate(pane.folder, tab: true) }
             Menu {
                 Picker(L10n.tr("排序", "Sort"), selection: $pane.order) {
@@ -500,8 +547,14 @@ private struct BrowserPane: View {
             ToolSearchField(L10n.tr("筛选", "Filter"), text: $pane.query)
             iconButton("arrow.clockwise", L10n.tr("刷新", "Refresh")) { pane.reload() }
                 .disabled(pane.loading)
-            Text(pane.selection.isEmpty ? L10n.format("\(count) 项", "\(count) items") : L10n.format("选中 \(pane.selection.count) 项", "\(pane.selection.count) selected"))
-                .font(.caption).foregroundStyle(.secondary).fixedSize()
+            let counter = pane.selection.isEmpty ? L10n.format("\(count) 项", "\(count) items")
+                : L10n.format("选中 \(pane.selection.count) 项", "\(pane.selection.count) selected")
+            ViewThatFits(in: .horizontal) {
+                Text(counter).fixedSize()
+                Text((pane.selection.isEmpty ? count : pane.selection.count).formatted()).fixedSize()
+            }
+            .font(.caption.monospacedDigit()).foregroundStyle(Color.managerMuted)
+            .accessibilityLabel(counter).help(counter)
             iconButton("eye", L10n.tr("快速预览", "Quick Look")) { workspace.preview = pane.selected.first }
                 .disabled(pane.selection.isEmpty)
         }.padding(.horizontal, 8).frame(height: 42)
@@ -556,10 +609,10 @@ private struct BrowserPane: View {
             Menu(L10n.tr("复制到", "Copy to")) { destinationMenu(.copy, from: pane, urls: urls) }
                 .disabled(workspace.busy)
             Menu(L10n.tr("移动到", "Move to")) { destinationMenu(.move, from: pane, urls: urls) }
-                .disabled(workspace.busy)
+                .disabled(workspace.busy || !pane.canWrite)
             if urls.count == 1 {
                 Button(L10n.tr("重命名", "Rename")) { workspace.request = FileRequest(action: .rename, urls: urls, destination: pane.folder) }
-                    .disabled(workspace.busy)
+                    .disabled(workspace.busy || !pane.canWrite)
             }
             Button(L10n.tr("压缩或解压", "Compress or extract")) {
                 ManagerStatus.shared.openTool(.archives) { $0.incomingFiles = urls }
@@ -567,7 +620,7 @@ private struct BrowserPane: View {
             Divider()
             Button(L10n.tr("移到废纸篓", "Move to Trash"), role: .destructive) {
                 workspace.request = FileRequest(action: .trash, urls: urls, destination: pane.folder)
-            }.disabled(workspace.busy)
+            }.disabled(workspace.busy || !pane.canWrite)
         }
     }
 }
@@ -575,6 +628,8 @@ private struct BrowserPane: View {
 private struct BrowserConfirmation: View {
     let action: FileRequest
     @State private var name = ""
+    @State private var checkedAccess = false
+    @State private var readOnlyLocation: URL?
     @FocusState private var naming: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -629,10 +684,15 @@ private struct BrowserConfirmation: View {
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.managerAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                     .lineLimit(3).truncationMode(.middle).help(action.destination.path).textSelection(.enabled)
-                if action.initialName == nil {
+                if action.initialName == nil, readOnlyLocation == nil {
                     Text(L10n.tr("同名时自动编号，不覆盖现有文件。", "Conflicts are numbered to keep both copies."))
                         .font(.callout).foregroundStyle(.secondary)
                 }
+            }
+            if let readOnlyLocation {
+                Label(L10n.tr("只读", "Read only") + " · " + readOnlyLocation.path, managerSymbol: "lock")
+                    .font(.callout).foregroundStyle(.orange).lineLimit(2).truncationMode(.middle)
+                    .help(readOnlyLocation.path)
             }
             HStack {
                 Spacer()
@@ -641,10 +701,16 @@ private struct BrowserConfirmation: View {
                 Button(action.title) { FileWorkspace.shared.perform(action, name: name) }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(ToolActionStyle(action.action == .trash ? .destructive : .primary))
-                    .disabled(!validName || (action.action == .rename && name.trimmingCharacters(in: .whitespacesAndNewlines) == action.initialName))
+                    .disabled(!checkedAccess || readOnlyLocation != nil || !validName ||
+                              (action.action == .rename && name.trimmingCharacters(in: .whitespacesAndNewlines) == action.initialName))
             }
         }
         .frame(width: 414).padding(22)
+        .task(id: action.id) {
+            checkedAccess = false
+            readOnlyLocation = await action.readOnlyLocation()
+            checkedAccess = true
+        }
         .onAppear {
             if let initial = action.initialName {
                 name = initial

@@ -163,7 +163,7 @@ struct AIBuildsView: View {
             }
             if let message {
                 HStack {
-                    Text(message).font(.callout).lineLimit(4).textSelection(.enabled)
+                    Text(message).font(.callout).lineLimit(4).help(message).textSelection(.enabled)
                     Spacer()
                     Button { self.message = nil } label: { ManagerSymbol("xmark.circle.fill") }
                         .buttonStyle(ToolIconStyle(compact: true))
@@ -205,6 +205,7 @@ struct AIBuildsView: View {
                     footer(available, chosen)
                 }
             }
+            .taskStage(moving || task != nil)
             .toolSurface()
         }
         .padding(.horizontal, 22).padding(.vertical, 17)
@@ -265,7 +266,7 @@ struct AIBuildsView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        ToolHeadingLayout {
             ToolHeader(item: .aiBuilds, subtitle: subtitle)
             Button { showScope = true } label: {
                 ManagerSymbol("folder.badge.gearshape")
@@ -298,18 +299,11 @@ struct AIBuildsView: View {
     }
 
     private var progressView: some View {
-        VStack(spacing: 12) {
-            if let progress {
-                ProgressView(value: progress).progressViewStyle(.linear).tint(Color.managerAccent).frame(maxWidth: 280)
-            } else {
-                ProgressView().controlSize(.regular)
-            }
-            Text(status).font(.callout.weight(.medium)).monospacedDigit().foregroundStyle(Color.managerMuted)
-            if !moving && scanningFull {
-                Text(L10n.tr("仅统计文件占用，跳过会话、模型和排除目录。", "Measuring sizes only. Sessions, models and excluded folders are skipped."))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        let note = !moving && scanningFull
+            ? L10n.tr("仅统计文件占用，跳过会话、模型和排除目录。", "Measuring sizes only. Sessions, models and excluded folders are skipped.")
+            : nil
+        return CatalogActivity(status, detail: note, progress: progress)
+            .taskStage(progress != nil)
     }
 
     private func results(_ groups: [BuildGroup]) -> some View {
@@ -350,16 +344,19 @@ struct AIBuildsView: View {
     private func filters(_ old: [BuildEntry], groups: [BuildGroup]) -> some View {
         let open = !groups.isEmpty && groups.allSatisfy { expanded.contains($0.id) }
         let toggle = open ? L10n.tr("全部折叠", "Collapse all") : L10n.tr("全部展开", "Expand all")
-        return HStack(spacing: 8) {
-            Button {
-                let keys = groups.map(\.id)
-                if open { expanded.subtract(keys) } else { expanded.formUnion(keys) }
-            } label: {
-                ManagerSymbol(open ? "chevron.up.chevron.down" : "chevron.down")
+        return ToolHeadingLayout(spacing: 8, minimumTitleWidth: 228) {
+            HStack(spacing: 6) {
+                Button {
+                    let keys = groups.map(\.id)
+                    if open { expanded.subtract(keys) } else { expanded.formUnion(keys) }
+                } label: {
+                    ManagerSymbol(open ? "chevron.up.chevron.down" : "chevron.down")
+                }
+                .buttonStyle(ToolIconStyle(compact: true)).disabled(groups.isEmpty)
+                .accessibilityLabel(toggle).help(toggle)
+                ToolSearchField(L10n.tr("搜索项目、版本或路径", "Project, version or path"), text: $query)
+                    .frame(minWidth: 178)
             }
-            .buttonStyle(ToolIconStyle(compact: true)).disabled(groups.isEmpty)
-            .accessibilityLabel(toggle).help(toggle)
-            ToolSearchField(L10n.tr("搜索项目、版本或路径", "Project, version or path"), text: $query)
             Menu {
                 Picker(L10n.tr("来源", "Location"), selection: $scope) {
                     Text(L10n.tr("全部来源", "All locations")).tag(Scope.all)
@@ -389,7 +386,7 @@ struct AIBuildsView: View {
                 ForEach([7, 30, 90], id: \.self) { days in
                     Text(L10n.format("\(days) 天前", "Older than \(days) days")).tag(days)
                 }
-            }.labelsHidden().frame(width: 114)
+            }.labelsHidden().frame(minWidth: 108, maxWidth: 250)
             if (kind == nil || kind == .package) && !old.isEmpty {
                 Button { review = Review(items: old) } label: {
                     ViewThatFits(in: .horizontal) {
@@ -423,10 +420,7 @@ struct AIBuildsView: View {
 
     private func footer(_ available: [BuildEntry], _ chosen: [BuildEntry]) -> some View {
         let all = !available.isEmpty && available.count == chosen.count
-        return HStack(spacing: 9) {
-            Button(all ? L10n.tr("取消全选", "Deselect all") : L10n.tr("全选可清理项", "Select eligible")) {
-                selected = all ? [] : Set(available.map(\.id))
-            }.buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(available.isEmpty)
+        return ToolHeadingLayout(spacing: 8, minimumTitleWidth: 172) {
             if chosen.isEmpty {
                 Text(L10n.tr("可清理 ", "Removable ") + available.total)
                     .foregroundStyle(Color.managerAccent).fontWeight(.semibold).monospacedDigit()
@@ -434,7 +428,9 @@ struct AIBuildsView: View {
                 Text(L10n.format("已选 \(chosen.count) 项", "\(chosen.count) selected") + " · " + chosen.total)
                     .fontWeight(.medium).monospacedDigit()
             }
-            Spacer(minLength: 0)
+            Button(all ? L10n.tr("取消全选", "Deselect all") : L10n.tr("全选可清理项", "Select eligible")) {
+                selected = all ? [] : Set(available.map(\.id))
+            }.buttonStyle(ToolActionStyle(.secondary, compact: true)).disabled(available.isEmpty)
             Button(L10n.tr("移到废纸篓…", "Move to Trash…")) { review = Review(items: chosen) }
                 .buttonStyle(ToolActionStyle(.destructive, compact: true)).disabled(chosen.isEmpty).fixedSize()
         }
@@ -457,7 +453,9 @@ struct AIBuildsView: View {
                 Task { @MainActor in
                     guard scanID == token, task != nil else { return }
                     if total > 0 {
-                        progress = Double(count) / Double(total)
+                        let fraction = Double(count) / Double(total)
+                        guard fraction >= (progress ?? 0) else { return }
+                        progress = fraction
                         status = L10n.tr("正在统计占用", "Measuring size") + " · \(count) / \(total)"
                     } else if progress == nil {
                         status = L10n.format("正在查找项目和缓存 · 已检查 \(count) 个目录", "Finding projects and caches · \(count) folders checked")
@@ -490,8 +488,11 @@ struct AIBuildsView: View {
         Task {
             message = await AIBuildInventory.moveToTrash(items, folders: roots, full: fullResults, engine: state.cleaningEngine) { count in
                 Task { @MainActor in
-                    guard moving else { return }
-                    progress = Double(count) / Double(items.count)
+                    // This callback reports the one-based item starting
+                    // verification. The last item can still be in use or fail.
+                    let fraction = Double(max(0, count - 1)) / Double(items.count)
+                    guard moving, fraction >= (progress ?? 0) else { return }
+                    progress = fraction > 0 ? fraction : nil
                     status = L10n.tr("复核并移到废纸篓", "Checking and moving to Trash") + " · \(count) / \(items.count)"
                 }
             }

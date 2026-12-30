@@ -38,7 +38,7 @@ struct KeepAwakeView: View {
     }
 
     private func heading(_ compact: Bool) -> some View {
-        HStack(spacing: 9) {
+        ToolHeadingLayout(spacing: 9) {
             ToolHeader(item: .awake, subtitle: "")
             let source = awake.connected ? L10n.tr("已接入电源", "On AC") : L10n.tr("使用电池", "On battery")
             HStack(spacing: 5) {

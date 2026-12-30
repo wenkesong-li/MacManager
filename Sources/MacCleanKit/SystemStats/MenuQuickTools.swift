@@ -81,6 +81,8 @@ package struct MenuActionStyle: ButtonStyle {
     let quiet: Bool
     @State private var hover = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     package init(primary: Bool = false, quiet: Bool = false) {
@@ -92,6 +94,7 @@ package struct MenuActionStyle: ButtonStyle {
         let pressed = enabled && configuration.isPressed
         let intensity = pressed ? 0.20 : (hover && enabled ? 0.12 : (quiet ? 0 : 0.068))
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        let ring = enabled && focused
         return configuration.label
             .foregroundStyle(primary ? Color.white : MenuInk.accent)
             .background {
@@ -102,12 +105,19 @@ package struct MenuActionStyle: ButtonStyle {
                     shape.fill(MenuInk.accent.opacity(intensity))
                 }
             }
+            .overlay {
+                if ring || (enabled && contrast == .increased && (!quiet || hover)) {
+                    shape.strokeBorder(primary ? Color.white : MenuInk.accent, lineWidth: ring ? 2 : 1)
+                        .allowsHitTesting(false)
+                }
+            }
             .brightness(primary ? (pressed ? -0.10 : (hover && enabled ? 0.06 : 0)) : 0)
             .opacity(enabled ? 1 : 0.48)
             .contentShape(Rectangle())
             .scaleEffect(pressed && !reduceMotion ? 0.98 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hover)
             .onHover { hover = $0 }
+            .onDisappear { hover = false }
     }
 }
 
@@ -209,6 +219,7 @@ private struct QuickToolGrid: View {
             }
             .padding(.horizontal, 3)
             .frame(maxWidth: .infinity, minHeight: 58, alignment: .top)
+            .background(shape.fill(highlight ? MenuInk.accent.opacity(0.15) : Color.clear))
             .overlay(shape.strokeBorder(highlight ? MenuInk.accent : .clear, lineWidth: 2))
             .overlay(alignment: .topTrailing) {
                 if open == nil {
@@ -308,6 +319,8 @@ package struct MenuToolEditor: View {
                 ManagerSymbol("magnifyingglass").foregroundStyle(.secondary)
                 TextField(L10n.tr("搜索可添加的工具", "Find tools to add"), text: $query)
                     .textFieldStyle(.plain).focused($searching)
+                    .accessibilityLabel(L10n.tr("搜索可添加的工具", "Find tools to add"))
+                    .onExitCommand { if query.isEmpty { searching = false } else { query = "" } }
                 if !query.isEmpty {
                     Button {
                         query = ""
@@ -319,7 +332,11 @@ package struct MenuToolEditor: View {
             }
             .padding(.horizontal, 10).frame(height: 34)
             .background(MenuInk.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 11))
-            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(searching ? MenuInk.accent : MenuInk.accent.opacity(0.18)))
+            .overlay(RoundedRectangle(cornerRadius: 11)
+                .strokeBorder(searching ? MenuInk.accent : MenuInk.accent.opacity(0.18), lineWidth: searching ? 1.5 : 1)
+                .allowsHitTesting(false))
+            .contentShape(Rectangle())
+            .onTapGesture { searching = true }
             catalog(excluding: items)
         }
         .font(.system(size: 12, weight: .medium))
@@ -336,7 +353,8 @@ package struct MenuToolEditor: View {
                         Text(term.isEmpty ? L10n.tr("已添加全部功能", "All tools added") :
                             L10n.tr("未找到可添加的功能", "No matching tools")).foregroundStyle(.secondary)
                         if !term.isEmpty {
-                            Button(L10n.tr("清除搜索", "Clear search")) { query = "" }.buttonStyle(.link)
+                            Button(L10n.tr("清除搜索", "Clear search")) { query = ""; searching = true }
+                                .buttonStyle(.link)
                         }
                     }.frame(maxWidth: .infinity).padding(.vertical, 18)
                 }
@@ -346,6 +364,7 @@ package struct MenuToolEditor: View {
                         Text(section == .main ? L10n.tr("常用", "General") : section.title)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(ManagerTheme.current.muted).padding(.top, 7)
+                            .accessibilityAddTraits(.isHeader)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: 6)], spacing: 2) {
                             ForEach(pages) { item in
                                 addButton(item)

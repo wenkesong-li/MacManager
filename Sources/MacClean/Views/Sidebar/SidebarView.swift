@@ -144,7 +144,7 @@ public struct SidebarView: View {
                     .background(Color.managerPanel.opacity(0.84), in: RoundedRectangle(cornerRadius: 9))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NavigationButtonStyle(tint: .managerAccent, radius: 9))
                 .accessibilityLabel(DesktopShortcut.toolFinder.title)
                 .help(DesktopShortcut.toolFinder.title)
                 Button { editing = true } label: {
@@ -232,18 +232,19 @@ public struct SidebarView: View {
         let folded = layout.folded.contains(group)
         return Button { if !editing { layout.toggleFold(group) } } label: {
             HStack(spacing: 6) {
-                Text(group.title).tracking(0.6).fixedSize(horizontal: false, vertical: true)
+                Text(group.title).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 ManagerSymbol(editing ? "line.3.horizontal" : (folded ? "chevron.forward" : "chevron.down"))
                     .font(.system(size: 10, weight: .semibold)).frame(width: 14)
                 if editing || folded { Text(layout.visible(in: group).count, format: .number).monospacedDigit() }
             }
             .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.managerMuted)
-            .padding(.horizontal, 8).padding(.vertical, 3).frame(minHeight: 25)
+            .padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 28)
             .background(Color.managerAccent.opacity(dropGroup == group ? 0.20 : 0), in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(ToolFeedback(radius: 7, tint: .managerAccent))
         .draggable(SidebarDrag(scope: scope, group: group.rawValue)) { Text(group.title).padding(8) }
         .dropDestination(for: SidebarDrag.self) { values, _ in
             dropGroup = nil
@@ -284,7 +285,7 @@ public struct SidebarView: View {
                 .background(selection == .settings ? Color.primary.opacity(0.09) : Color.clear,
                             in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
-            }.buttonStyle(.plain)
+            }.buttonStyle(NavigationButtonStyle(tint: .managerAccent, radius: 8))
             Button { setAppearance(target) } label: {
                 ManagerSymbol(target == .light ? "sun.max.fill" : "moon.fill")
                     .font(.system(size: 13, weight: .semibold))
@@ -293,7 +294,8 @@ public struct SidebarView: View {
                     .background(.primary.opacity(0.065), in: Circle())
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help(hint).accessibilityLabel(hint)
+            .buttonStyle(NavigationButtonStyle(tint: .managerAccent, radius: 15))
+            .help(hint).accessibilityLabel(hint)
             .contextMenu {
                 ForEach(AppearanceMode.allCases) { mode in
                     Button { setAppearance(mode) } label: {
@@ -331,12 +333,17 @@ public struct SidebarView: View {
                     if editing {
                         ManagerSymbol(hidden ? "eye.slash" : "eye.fill")
                             .foregroundStyle(hidden ? Color.secondary : .managerAccent).frame(width: 19)
-                    } else if hovered == page && HomeTools.items(homeTools).contains(page) {
-                        ManagerSymbol("pin.fill").font(.caption2).foregroundStyle(selected ? .managerAccent : Color.secondary)
+                    } else if HomeTools.items(homeTools).contains(page) {
+                        ManagerSymbol("pin.fill")
+                            .font(.caption)
+                            .foregroundStyle(selected || hovered == page ? .managerAccent : Color.managerMuted)
+                            .frame(width: 16)
+                            .accessibilityHidden(true)
                     }
                 }
-                .opacity(editing && hidden ? 0.58 : 1)
-                .frame(maxWidth: .infinity, minHeight: editing ? 32 : 34, alignment: .leading)
+                .opacity(editing && hidden ? 0.74 : 1)
+                .padding(.leading, 8).padding(.vertical, 4)
+                .frame(maxWidth: .infinity, minHeight: editing ? 34 : 38, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -356,13 +363,15 @@ public struct SidebarView: View {
                 Menu { pageLinks(page) } label: {
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(selected ? Color.managerAccent : page.toolTint)
-                        .frame(width: 20, height: 24).contentShape(Rectangle())
+                        .frame(width: 26, height: 28).contentShape(Rectangle())
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .modifier(ToolFeedback(radius: 7, tint: .managerAccent))
+                .help(L10n.tr("切换子页", "Switch page") + " · " + page.sidebarTitle)
                 .accessibilityLabel(L10n.tr("切换子页", "Switch page") + " · " + page.sidebarTitle)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.trailing, 5)
         .background(RoundedRectangle(cornerRadius: 8)
             .fill(selected ? Color.managerAccent.opacity(0.13)
                   : Color.primary.opacity(hovered == page ? 0.055 : 0)))

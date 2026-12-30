@@ -29,28 +29,41 @@ package struct LocalTrashRow: View {
                     }
                     Spacer(minLength: 0)
                 }
+                .frame(maxWidth: .infinity, minHeight: 38)
                 .contentShape(Rectangle())
             }
             .buttonStyle(MenuActionStyle(quiet: true))
+            .frame(minWidth: 172, maxWidth: .infinity)
             .accessibilityLabel(L10n.tr("查看废纸篓", "Review Trash")).accessibilityValue(trashDetail)
             .help(L10n.tr("查看废纸篓", "Review Trash") + " · " + trashDetail)
             if case .items = trash.summary {
+                let title = trash.busy ? L10n.tr("处理中…", "Working…") : L10n.tr("一键清空", "Empty Trash")
                 Button { onTrashAction(.empty) } label: {
-                    Text(trash.busy ? L10n.tr("处理中…", "Working…") : L10n.tr("一键清空", "Empty Trash"))
-                        .fontWeight(.semibold).foregroundStyle(.red).lineLimit(1).minimumScaleFactor(0.78)
-                        .padding(.horizontal, 11).frame(height: 29)
-                        .background(.red.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
-                        .contentShape(Rectangle())
+                    ViewThatFits(in: .horizontal) {
+                        Text(title).fixedSize()
+                        if trash.busy { ProgressView().controlSize(.small) }
+                        else { ManagerSymbol("trash") }
+                    }
+                    .fontWeight(.semibold).foregroundStyle(.red)
+                    .padding(.horizontal, 10).frame(minWidth: 31, minHeight: 31)
+                    .background(.red.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MenuActionStyle(quiet: true))
+                .accessibilityLabel(title)
                 .help(L10n.tr("清空废纸篓", "Empty Trash"))
                 .disabled(trash.busy)
             } else if case .unavailable = trash.summary {
                 Button { onTrashAction(.review) } label: {
-                    Text(L10n.tr("查看废纸篓", "Review Trash"))
-                        .padding(.horizontal, 10).frame(height: 29)
+                    ViewThatFits(in: .horizontal) {
+                        Text(L10n.tr("查看废纸篓", "Review Trash")).fixedSize()
+                        ManagerSymbol("arrow.up.forward")
+                    }
+                    .padding(.horizontal, 10).frame(minWidth: 31, minHeight: 31)
                 }
                 .buttonStyle(MenuActionStyle())
+                .accessibilityLabel(L10n.tr("查看废纸篓", "Review Trash"))
+                .help(L10n.tr("查看废纸篓", "Review Trash"))
             }
         }
         .padding(.horizontal, 7)

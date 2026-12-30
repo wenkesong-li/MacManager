@@ -117,8 +117,7 @@ struct ToolDeck: View {
             HStack(spacing: 0) {
                 if side > 0 {
                     ToolDirectory(directory: directory)
-                        .background(Color.managerPanel.opacity(0.42), in: RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.065)))
+                        .toolSurface()
                         .padding(.leading, DirectoryLayout.leading).padding(.top, 8).padding(.bottom, 17)
                         .frame(width: side)
                 }
@@ -128,6 +127,7 @@ struct ToolDeck: View {
                         page.toolContent
                             .frame(width: max(0, bounds.size.width - side), height: bounds.size.height)
                             .environment(\.moduleIsSelected, visible)
+                            .environment(\.taskPageVisible, visible)
                             .disabled(!visible)
                             .allowsHitTesting(visible)
                             .accessibilityElement(children: .contain)

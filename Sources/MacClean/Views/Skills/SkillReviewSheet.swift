@@ -32,7 +32,7 @@ struct SkillReviewSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            HStack {
+            ToolHeadingLayout {
                 ToolHeader(item: .skills, subtitle: review.skill.name)
                 Button(L10n.tr("对照 SKILL.md", "Compare SKILL.md")) {
                     comparison = SkillChange(path: "SKILL.md", old: true, new: true)
@@ -65,7 +65,7 @@ struct SkillReviewSheet: View {
             }
             if !issue.isEmpty { Text(issue).foregroundStyle(.orange).textSelection(.enabled) }
             HStack {
-                if busy { ProgressView().controlSize(.small) }
+                if busy { TaskSpinner() }
                 Spacer()
                 Button(applied == nil ? L10n.tr("返回", "Back") : L10n.tr("取消", "Cancel")) { dismiss() }
                     .buttonStyle(ToolActionStyle(.secondary)).keyboardShortcut(.cancelAction)
@@ -156,7 +156,7 @@ private struct SkillComparison: View {
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
                 } else {
-                    ProgressView()
+                    TaskSpinner().padding(12)
                 }
             }
             .frame(maxWidth: .infinity).toolSurface()

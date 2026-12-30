@@ -105,7 +105,7 @@ struct ToolchainPicker: View {
             Text(L10n.tr("默认开发环境", "Default tool versions"))
                 .font(.system(size: 19, weight: .semibold)).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
-            if busy { ProgressView().controlSize(.small) }
+            if busy { TaskSpinner() }
             ToolSearchField(L10n.tr("搜索工具、版本或路径", "Tool, version or path"), text: $search)
                 .frame(width: 214).disabled(review != nil || center.saving)
             Button {
@@ -216,8 +216,7 @@ struct ToolchainPicker: View {
                 .padding(.horizontal, 14).padding(.vertical, 9)
             Divider()
             if center.scanning && rows.isEmpty {
-                ProgressView(L10n.tr("正在识别本机版本…", "Finding local versions…"))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                CatalogActivity(L10n.tr("正在识别本机版本…", "Finding local versions…"))
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {

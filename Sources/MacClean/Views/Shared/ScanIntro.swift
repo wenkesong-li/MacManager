@@ -8,6 +8,7 @@ struct ScanIntro: View {
     let subtitle: String
     let theme: ModuleTheme
     let action: () -> Void
+    var duplicateOptions: Binding<DuplicatesModule.Options>?
 
     private var target: SidebarItem {
         SidebarItem.allCases.first { $0.title == title } ?? state.selectedSidebarItem ?? .smartScan
@@ -18,6 +19,7 @@ struct ScanIntro: View {
     @State private var exclusions: [String] = []
     @State private var showingExclusions = false
     @State private var addingExclusion = false
+    @State private var choosingReference = false
     @State private var rejected = false
 
     private var command: String {
@@ -41,10 +43,11 @@ struct ScanIntro: View {
             L10n.tr("只检查你选择的文件夹。清理前需手动勾选目录。", "Only the chosen folder is scanned. Select directories manually.",
                     "Проверяется выбранная папка. Отметьте каталоги вручную.")
         case .duplicates:
-            L10n.tr("按文件内容比对，每组保留一个原件。大型目录可能需要几分钟。",
-                    "One original is kept per group. Comparing large folders may take a few minutes.",
-                    "Один оригинал в группе будет сохранён. Проверка может занять несколько минут.")
-        case .largeOldFiles: subtitle
+            if duplicateOptions?.wrappedValue.includeLarge == true {
+                L10n.tr("扫描大文件可能需要更长时间。", "Scanning large files may take longer.")
+            } else {
+                L10n.tr("展开各组，核对标为“保留”的原件路径。", "Expand each group to check the path of the kept original.")
+            }
         default:
             L10n.tr("扫描不会删除文件。查看结果后再选择要清理的项目。", "Scanning leaves files in place. Review the results before cleaning.",
                     "Проверка не удаляет файлы. Перед очисткой просмотрите результаты.")
@@ -55,16 +58,29 @@ struct ScanIntro: View {
         GeometryReader { area in
             let compact = area.size.width < 720 || area.size.height < 440
             let padding: CGFloat = compact ? 16 : 24
-            let columns = area.size.width >= 540
+            let columns = area.size.width >= 550
             DirectionalScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: compact ? 14 : 20) {
-                    HStack(spacing: 12) {
-                        ToolHeader(item: target, subtitle: subtitle)
-                            .help(subtitle)
-                        Spacer(minLength: 4)
-                        ScanButton(title: command, theme: theme, systemImage: target == .projectJunk ? "folder" : "viewfinder",
-                                   action: action)
-                            .layoutPriority(1)
+                VStack(alignment: .leading, spacing: compact ? 14 : 18) {
+                    if columns && area.size.height >= 465 {
+                        HStack(spacing: 18) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(target.title)
+                                    .font(.system(size: 25, weight: .bold, design: .rounded))
+                                    .accessibilityAddTraits(.isHeader)
+                                Text(subtitle)
+                                    .foregroundStyle(Color.managerMuted).lineSpacing(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                startButton.padding(.top, 9)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            ScanArtwork(item: target)
+                                .frame(width: compact ? 145 : 182, height: compact ? 110 : 129)
+                        }
+                    } else {
+                        ToolHeadingLayout {
+                            ToolHeader(item: target, subtitle: subtitle)
+                            startButton
+                        }
                     }
                     let layout = columns ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
                                          : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
@@ -72,12 +88,13 @@ struct ScanIntro: View {
                         scope(compact: compact)
                             .padding(padding)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Divider()
+                        Rectangle().fill(Color.managerMuted.opacity(0.16))
+                            .frame(width: columns ? 1 : nil, height: columns ? nil : 1)
                         tools(compact: compact)
                             .padding(padding)
-                            .frame(width: columns ? min(326, area.size.width * 0.39) : nil)
+                            .frame(width: columns ? min(344, area.size.width * 0.42) : nil)
                             .frame(maxHeight: .infinity, alignment: .topLeading)
-                            .background(neutral ? Color.clear : Color.managerAccent.opacity(0.045))
+                            .background(neutral ? Color.clear : Color.managerAccent.opacity(0.04))
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
@@ -85,7 +102,7 @@ struct ScanIntro: View {
 
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         ManagerSymbol(target == .trashBins ? "exclamationmark.triangle" : "checkmark.shield")
-                            .foregroundStyle(target == .trashBins ? Color.orange : Color.managerAccent)
+                            .foregroundStyle(target == .trashBins ? Color.toolWarning : Color.managerAccent)
                             .accessibilityHidden(true)
                         Text(guidance).foregroundStyle(Color.managerMuted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -104,11 +121,16 @@ struct ScanIntro: View {
         }
     }
 
+    private var startButton: some View {
+        ScanButton(title: command, theme: theme,
+                   systemImage: target == .projectJunk ? "folder" : "viewfinder", action: action)
+    }
+
     private func scope(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(L10n.tr("检查内容", "What gets checked", "Что проверяется"))
-                .font(.headline).accessibilityAddTraits(.isHeader)
-                .padding(.bottom, compact ? 6 : 12)
+                .font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                .padding(.bottom, compact ? 5 : 8)
             let lines = preview
             ForEach(lines, id: \.symbol) { line in
                 if line.symbol != lines.first?.symbol { Divider().padding(.leading, 42) }
@@ -125,7 +147,7 @@ struct ScanIntro: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, minHeight: compact ? 51 : 64, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: compact ? 49 : 57, alignment: .leading)
                 .padding(.vertical, 2)
                 .accessibilityElement(children: .combine)
             }
@@ -135,10 +157,48 @@ struct ScanIntro: View {
     private var exclusionsTitle: String { L10n.tr("排除文件夹", "Excluded folders", "Исключённые папки") }
 
     private func tools(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 4 : 8) {
+        VStack(alignment: .leading, spacing: compact ? 3 : 5) {
             Text(L10n.tr("扫描选项", "Scan options", "Параметры проверки"))
-                .font(.headline).accessibilityAddTraits(.isHeader)
-                .padding(.bottom, compact ? 5 : 10)
+                .font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                .padding(.bottom, compact ? 5 : 8)
+            if let options = duplicateOptions {
+                Picker(L10n.tr("文件范围", "File scope"), selection: options.downloadsOnly) {
+                    Text(L10n.tr("个人文件夹", "Home folder")).tag(false)
+                    Text(L10n.tr("下载文件夹", "Downloads")).tag(true)
+                }
+                .pickerStyle(.menu)
+                .labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+                Toggle(L10n.tr("包括超过 500 MiB 的文件", "Include files over 500 MiB"), isOn: options.includeLarge)
+                    .toggleStyle(ToolRowToggleStyle())
+                    .padding(.horizontal, -6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(L10n.tr("扫描大文件可能需要更长时间。", "Scanning large files may take longer."))
+                shortcut(DuplicateReferenceFolder.title, symbol: "folder.badge.gearshape") {
+                    choosingReference = true
+                }
+                .help(DuplicateReferenceFolder.guidance)
+                .fileImporter(isPresented: $choosingReference, allowedContentTypes: [.folder]) { result in
+                    guard case .success(let url) = result else { return }
+                    options.wrappedValue.referenceFolder = url
+                }
+                if let reference = options.wrappedValue.referenceFolder {
+                    HStack(spacing: 6) {
+                        ManagerSymbol("lock.fill").foregroundStyle(Color.managerAccent)
+                        Text(verbatim: reference.path(percentEncoded: false))
+                            .lineLimit(2).truncationMode(.middle)
+                            .help(reference.path(percentEncoded: false))
+                        Spacer(minLength: 0)
+                        Button { options.wrappedValue.referenceFolder = nil } label: {
+                            Label(L10n.tr("清空选择", "Clear selection"), managerSymbol: "xmark")
+                                .labelStyle(.iconOnly)
+                        }
+                        .buttonStyle(ToolIconStyle(compact: true))
+                        .help(L10n.tr("清空选择", "Clear selection"))
+                    }
+                    .font(.callout)
+                }
+                Divider()
+            }
             shortcut(exclusionsTitle, symbol: "folder.badge.minus", count: exclusions.count) {
                 rejected = false
                 showingExclusions = true
@@ -168,7 +228,7 @@ struct ScanIntro: View {
             }
             .font(.system(size: 13, weight: .medium))
             .padding(.horizontal, 7).padding(.vertical, 6)
-            .frame(minHeight: 39)
+            .frame(minHeight: 35)
             .contentShape(Rectangle())
             .modifier(ToolFeedback(radius: 9, tint: .managerAccent))
         }
@@ -229,7 +289,9 @@ struct ScanIntro: View {
              ("arrow.down.circle", L10n.tr("下载文件夹", "Downloads"), L10n.tr("包括子文件夹", "Includes subfolders")),
              ("calendar", L10n.tr("旧文件", "Older files"), L10n.tr("按上次修改日期分组", "Grouped by last modification"))]
         case .duplicates:
-            [("house", L10n.tr("个人文件夹", "Home folder"), L10n.tr("最多 5 层", "Up to five levels")),
+            [duplicateOptions?.wrappedValue.downloadsOnly == true
+                ? ("arrow.down.circle", L10n.tr("下载文件夹", "Downloads"), L10n.tr("包括子文件夹", "Includes subfolders"))
+                : ("house", L10n.tr("个人文件夹", "Home folder"), L10n.tr("最多 5 层", "Up to five levels")),
              ("doc.on.doc", L10n.tr("候选文件", "Candidates"), L10n.tr("至少 1 KB，大小相同", "Same size, at least 1 KB")),
              ("square.stack", L10n.tr("内容比对", "Comparison"), L10n.tr("抽样后核对完整内容", "Samples, then full content"))]
         case .projectJunk:
@@ -261,37 +323,38 @@ struct ScanIntro: View {
 /// progress indicator or represents a measured value.
 struct ScanArtwork: View {
     let item: SidebarItem
-    @Environment(\.reduceWorkspaceMotion) private var reduceMotion
+    private var motion = TaskMotion()
+    init(item: SidebarItem) { self.item = item }
     @Environment(\.moduleIsSelected) private var visible
     @Environment(\.colorScheme) private var scheme
-    @State private var raised = false
     @AppStorage(ManagerTheme.key) private var design: ManagerTheme = .polar
 
     var body: some View {
         let shades = design.spectrum
         ZStack {
-            RadialGradient(colors: [shades[1].opacity(scheme == .dark ? 0.50 : 0.22), .clear],
-                           center: .center, startRadius: 5, endRadius: 94)
+            GeometryReader { bounds in
+                let radius = min(bounds.size.width, bounds.size.height) / 2
+                RadialGradient(colors: [shades[1].opacity(scheme == .dark ? 0.50 : 0.22), .clear],
+                               center: .center, startRadius: 0, endRadius: radius)
+            }
             disk
             GeometryReader { bounds in
                 let radius = min(bounds.size.width, bounds.size.height) * 0.33
                 let center = bounds.size.height * 0.50
-                let y = center + (raised ? -radius : radius)
+                let moving = motion.active && visible
                 let colors: [Color] = [.clear, shades[1], shades[0], .white, shades[0], shades[2], .clear]
-                Capsule()
-                    .fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
-                    .frame(height: 1.6)
-                    .shadow(color: shades[0], radius: 3)
-                    .shadow(color: shades[1].opacity(0.85), radius: 7)
-                    .offset(y: reduceMotion || !visible ? center : y)
-            }
-            .id(reduceMotion || !visible)
-            .onChange(of: !reduceMotion && visible, initial: true) { _, active in
-                raised = false
-                if active {
-                    withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
-                        raised = true
-                    }
+                // Animate only the light beam. A new stage can resize or
+                // replace the disk while the beam is still travelling.
+                TimelineView(.animation(minimumInterval: 1 / 24, paused: !moving)) { tick in
+                    let time = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4.8)
+                    let offset = moving ? radius * cos(time * .pi / 2.4) : 0
+                    Capsule()
+                        .fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+                        .frame(height: 1.6)
+                        .shadow(color: shades[0], radius: 3)
+                        .shadow(color: shades[1].opacity(0.85), radius: 7)
+                        .offset(y: center + offset)
+                        .transaction { $0.animation = nil }
                 }
             }
         }
@@ -302,7 +365,6 @@ struct ScanArtwork: View {
     private var disk: some View {
         let shades = design.spectrum
         let ink = design.fill
-        let glyph = ManagerGlyph.image(for: item)
         return Canvas { context, size in
             let scale = min(size.width / 208, size.height / 172)
             context.translateBy(x: size.width / 2, y: size.height / 2)
@@ -342,11 +404,14 @@ struct ScanArtwork: View {
                                  with: .color(.white.opacity(0.9)))
                 }
             }
-            var mark = context.resolve(glyph)
-            mark.shading = .color(.white)
-            let ratio = mark.size.width / max(1, mark.size.height)
-            let height = min(39, 55 / max(0.2, ratio))
-            context.draw(mark, in: CGRect(x: -height * ratio / 2, y: -35 - height / 2, width: height * ratio, height: height))
+        }
+        .overlay {
+            GeometryReader { bounds in
+                let scale = min(bounds.size.width / 208, bounds.size.height / 172)
+                ManagerGlyph(item.glyphName, size: 39 * scale)
+                    .foregroundStyle(.white)
+                    .position(x: bounds.size.width / 2, y: bounds.size.height / 2 - 35 * scale)
+            }
         }
     }
 }

@@ -13,6 +13,20 @@ struct RecordingPage: View {
         VStack(spacing: 11) {
             if recorder.active {
                 liveControls
+            } else if recorder.phase == .finishing || (recorder.phase == .preparing && !manager.capturingVisibleWindows) {
+                HStack(spacing: 12) {
+                    TaskActivity(recorder.phase == .finishing
+                                 ? L10n.tr("正在保存录屏", "Saving recording")
+                                 : L10n.tr("正在准备录屏", "Preparing recording"),
+                                 detail: recorder.targetName)
+                    if recorder.phase == .preparing {
+                        Button(L10n.tr("取消录屏", "Cancel recording")) {
+                            if recorder.phase == .preparing { recorder.stop() }
+                        }
+                        .buttonStyle(ToolActionStyle(.secondary)).fixedSize()
+                    }
+                }
+                .padding(14).toolSurface()
             } else {
                 setup.disabled(manager.busy || CapturePermission.shared.checking)
             }
@@ -43,18 +57,18 @@ struct RecordingPage: View {
                 target(.window, "macwindow", L10n.tr("跟随窗口", "Window"), .recordWindow)
                 target(.screen, "display", L10n.tr("全屏", "Display"), .recordScreen)
             }
-            HStack(spacing: 10) {
+            ToolHeadingLayout(minimumTitleWidth: 180) {
+                Text(description).foregroundStyle(Color.managerMuted).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true).lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Button { showOptions.toggle() } label: {
                     Label(recorder.format + " · " + L10n.format("\(recorder.fps) 帧/秒", "\(recorder.fps) fps"), managerSymbol: "slider.horizontal.3")
                 }
                 .buttonStyle(ToolActionStyle(.secondary, compact: true)).fixedSize()
                 .accessibilityLabel(L10n.tr("录制选项", "Recording options"))
-                .accessibilityValue("\(recorder.format) · \(recorder.fps) fps")
+                .accessibilityValue(recorder.format + " · " + L10n.format("\(recorder.fps) 帧/秒", "\(recorder.fps) fps"))
                 .help(L10n.tr("设置格式、画质、声音、倒计时和自动复制", "Choose format, quality, audio, countdown and clipboard settings"))
                 .popover(isPresented: $showOptions) { settings.frame(width: 570).disabled(manager.busy) }
-                Text(description).foregroundStyle(Color.managerMuted).font(.callout)
-                    .fixedSize(horizontal: false, vertical: true).lineSpacing(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 Button { manager.record(mode) } label: {
                     Label(mode == .region ? L10n.tr("选择区域", "Select region") :
                         mode == .window ? L10n.tr("选择窗口", "Select window") :
@@ -77,12 +91,11 @@ struct RecordingPage: View {
                 Spacer(minLength: 4)
                 Text(recorder.elapsedLabel).font(.title3.weight(.medium)).monospacedDigit()
             }
-            HStack(spacing: 10) {
+            ToolHeadingLayout(minimumTitleWidth: 85) {
                 Button { recorder.pauseOrResume() } label: {
                     Label(recorder.paused ? L10n.tr("继续", "Resume") : L10n.tr("暂停", "Pause"),
                           managerSymbol: recorder.paused ? "play.fill" : "pause.fill")
                 }.buttonStyle(ToolActionStyle(.secondary))
-                Spacer(minLength: 4)
                 Button { recorder.stop() } label: {
                     Label(shortcuts.hint(.stopRecord, label: L10n.tr("停止录屏", "Stop recording")),
                           managerSymbol: "stop.fill")
@@ -104,16 +117,18 @@ struct RecordingPage: View {
         return Button { mode = choice } label: {
             HStack(spacing: 8) {
                 ManagerSymbol(symbol).font(.system(size: 16, weight: .medium))
-                Text(label).font(.body.weight(.medium)).lineLimit(1)
+                Text(label).font(.body.weight(.medium)).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 if active { ManagerSymbol("checkmark.circle.fill").font(.callout) }
             }
-            .frame(maxWidth: .infinity, minHeight: 40)
+            .padding(.vertical, 5).padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 40)
             .foregroundStyle(active ? Color.managerAccent : Color.primary)
             .background(active ? Color.managerAccent.opacity(0.10) : Color.managerCanvas, in: RoundedRectangle(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(active ? Color.managerAccent.opacity(0.6) : .clear, lineWidth: 1))
             .modifier(ToolFeedback(radius: 9, tint: .managerAccent))
             .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+            .accessibilityLabel(label)
             .help(shortcuts.hint(action, label: label))
     }
 
@@ -135,12 +150,11 @@ struct RecordingPage: View {
                         .font(.callout).foregroundStyle(.secondary)
                 }
             } else {
-                HStack(spacing: 12) {
+                ToolButtonFlow(spacing: 14) {
                     Picker(L10n.tr("长边", "Max"), selection: $recorder.longestEdge) {
                         ForEach([1280, 1920, 3840], id: \.self) { Text("\(String($0)) px").tag($0) }
                     }.fixedSize()
                     RecordingFrameRatePicker()
-                    Spacer(minLength: 0)
                     RecordingSoundPicker()
                 }
                 if recorder.sound == .system {
@@ -148,11 +162,10 @@ struct RecordingPage: View {
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
-            HStack(spacing: 16) {
+            ToolButtonFlow(spacing: 16) {
                 Toggle(L10n.tr("显示指针", "Cursor"), isOn: $recorder.cursor)
                 if #available(macOS 15, *) { Toggle(L10n.tr("点击效果", "Show clicks"), isOn: $recorder.clicks) }
                 Toggle(L10n.tr("倒计时 3 秒", "3s countdown"), isOn: $recorder.countdown)
-                Spacer(minLength: 0)
             }.toggleStyle(.switch).controlSize(.small)
             Toggle(L10n.tr("录屏保存后自动复制文件到剪贴板", "Copy the file after recording"), isOn: $recorder.copyAfterRecording)
                 .toggleStyle(.switch).controlSize(.small)

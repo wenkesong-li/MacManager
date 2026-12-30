@@ -76,6 +76,7 @@ APP_URLS = {
     # Local browser/settings routes and the menu helper's own deep link.
     "arc://extensions", "brave://extensions", "edge://extensions",
     "macappstore://showUpdatesPage", "macmanager://module/",
+    "macappstore://apps.apple.com/app/id1510209857",  # Optional NTFSTool listing, on user action only.
 }
 FINDER_URLS = {"macmanager://finder/", "macmanager://module/finder-actions"}
 BROWSER_URLS = {"macmanager://module/file-browser"}
