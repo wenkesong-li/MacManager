@@ -61,6 +61,8 @@ final class DeveloperControl {
     private(set) var services: [String: DeveloperServices.Service] = [:]
     private(set) var scanning = false
     private(set) var busy = false
+    private(set) var awaitingConfirmation = false
+    var working: Bool { busy && !awaitingConfirmation }
     var message: String?
     private let local = LocalDeveloperServices.shared
 
@@ -84,6 +86,7 @@ final class DeveloperControl {
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
         Task {
             let items = await DeveloperInventory.quickRuntimes(folders: folders)
+            await local.refreshAvailability(for: items)
             do {
                 let rows = try await DeveloperServices.scan(items)
                 services = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -125,22 +128,44 @@ final class DeveloperControl {
         return result
     }
 
-    func request(_ action: Action, for item: DeveloperRuntime) {
+    func request(_ action: Action, for item: DeveloperRuntime, restoreMenu: (() -> Void)? = nil) {
         guard !busy, !scanning, !ManagedUpgradeCenter.shared.busy,
               !AppOperationActivity.shared.isPreparingUpdate, !AppOperationActivity.shared.isBusy,
               let current = runtimes.first(where: { $0.id == item.id }),
+              current.version == item.version, current.executable == item.executable,
               control(for: current).allows(action) else {
             message = L10n.tr("状态已变化或有任务执行中，请刷新后重试。", "Busy or state changed. Refresh and retry.")
+            restoreMenu?()
             return
         }
         let brew = services[current.id]
         if brew == nil && action == .enableLogin && !LaunchAtLoginManager.shared.refreshStatus() {
             message = L10n.tr("请先在设置中开启 Mac Manager 的「登录时启动」。",
                               "First enable Launch at login for Mac Manager in Settings.")
+            restoreMenu?()
             return
         }
 
+        // Claim the request before returning to the event loop. A second click
+        // from either the status item or the main window cannot start a task.
         busy = true
+        let owner = restoreMenu == nil ? NSApp.keyWindow : nil
+        let originalPID = local.managedPID(for: current)
+        let revision = local.revision
+        Task {
+            let shouldRefresh = await confirmAndRun(
+                action, item: current, brew: brew, originalPID: originalPID, owner: owner, restoreMenu: restoreMenu
+            )
+            local.discardConfirmation(for: current)
+            busy = false
+            if shouldRefresh || revision != local.revision { refresh() }
+        }
+    }
+
+    // Cancelling a confirmation should not start a new environment scan.
+    private func confirmAndRun(_ action: Action, item current: DeveloperRuntime,
+                               brew: DeveloperServices.Service?, originalPID: pid_t?,
+                               owner: NSWindow?, restoreMenu: (() -> Void)?) async -> Bool {
         let details: LocalDeveloperServices.LaunchDetails
         let note: String
         if let brew {
@@ -154,10 +179,14 @@ final class DeveloperControl {
             }
             details = .init(path: brew.path)
         } else {
-            guard let description = action == .stop || action == .disableLogin ? .init(path: current.root.path) : local.launchDescription(for: current) else {
+            if action == .stop || action == .disableLogin {
+                details = .init(path: current.root.path)
+            } else if let description = await local.launchDescription(for: current) {
+                details = description
+            } else {
                 message = local.lastMessage
-                busy = false
-                return
+                restoreMenu?()
+                return true
             }
             switch action {
             case .enableLogin: note = L10n.tr("下次登录时由 Mac Manager 启动。", "Mac Manager will launch this service at next login.")
@@ -165,41 +194,51 @@ final class DeveloperControl {
             case .stop: note = L10n.tr("只停止 Mac Manager 启动的进程。", "Only the process started by Mac Manager will stop.")
             default: note = L10n.tr("退出 Mac Manager 时停止托管进程。", "The managed process stops when Mac Manager quits.")
             }
-            details = description
         }
         // Only explicit starts of the same, freshly verified local installation are reusable.
         let key = action == .start && brew == nil ? local.confirmationIdentity(for: current) : nil
         let remembered = key.map { approvedStarts[current.id] == $0 } ?? false
         if action == .start, !remembered, approvedStarts[current.id] != nil { forgetStart(current) }
-        let response: ServiceConfirmation.Response = remembered ? .once :
-            ServiceConfirmation.show(current, action: action, details: details, note: note,
-                                     formula: brew?.formula, canRemember: key != nil)
-        guard response != .cancel else {
-            local.discardConfirmation(for: current)
-            busy = false
-            return
+        let response: ServiceConfirmation.Response
+        if remembered {
+            response = .once
+        } else {
+            awaitingConfirmation = true
+            response = await ServiceConfirmation.show(current, action: action, details: details, note: note,
+                                                      formula: brew?.formula, canRemember: key != nil, owner: owner)
+            awaitingConfirmation = false
+        }
+        restoreMenu?()
+        guard response != .cancel, !Task.isCancelled else { return false }
+
+        // The rest of the app remained responsive while the panel was open.
+        // Reject a changed action target and keep the independent launch-time
+        // verification in both the Homebrew and local service paths.
+        guard !ManagedUpgradeCenter.shared.busy, !AppOperationActivity.shared.isPreparingUpdate,
+              !AppOperationActivity.shared.isBusy, services[current.id] == brew,
+              local.managedPID(for: current) == originalPID,
+              control(for: current).allows(action) else {
+            message = L10n.tr("状态已变化或有任务执行中，请刷新后重试。", "Busy or state changed. Refresh and retry.")
+            return true
         }
         message = action.title + " · " + current.name + "…"
-        Task {
-            if let brew {
-                do {
-                    let token = try await AppOperationActivity.shared.begin()
-                    defer { AppOperationActivity.shared.end(token) }
-                    message = try await DeveloperServices.perform(action.brew, service: brew)
-                } catch {
-                    message = error.localizedDescription
-                }
-            } else {
-                message = await local.perform(action.local, for: current)
-                if let key {
-                    let ready = local.isManaging(current) &&
-                        (!["Nacos", "MinIO"].contains(current.name) || local.consoleURL(for: current) != nil)
-                    if ready && response == .remember { approvedStarts[current.id] = key }
-                    if !ready && remembered { forgetStart(current) }
-                }
+        if let brew {
+            do {
+                let token = try await AppOperationActivity.shared.begin()
+                defer { AppOperationActivity.shared.end(token) }
+                message = try await DeveloperServices.perform(action.brew, service: brew)
+            } catch {
+                message = error.localizedDescription
             }
-            busy = false
-            refresh()
+        } else {
+            message = await local.perform(action.local, for: current)
+            if let key {
+                let ready = local.isManaging(current) &&
+                    (!["Nacos", "MinIO"].contains(current.name) || local.consoleURL(for: current) != nil)
+                if ready && response == .remember { approvedStarts[current.id] = key }
+                if !ready && remembered { forgetStart(current) }
+            }
         }
+        return true
     }
 }

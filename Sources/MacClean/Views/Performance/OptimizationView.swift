@@ -3,7 +3,8 @@ import MacCleanKit
 
 struct OptimizationView: View {
     @Environment(AppState.self) private var state
-    @State private var resourceSort: ResourceHogsPolicy.SortKey = .cpu
+    @State private var resourceSort: MonitorMetric = .cpu
+    @State private var monitorRequest = 0
     @State private var loginItems: [AutoStartItem] = []
     @State private var launchAgents: [AutoStartItem] = []
     @State private var launchDaemons: [AutoStartItem] = []
@@ -21,7 +22,16 @@ struct OptimizationView: View {
         VStack(spacing: 0) {
             ToolHeadingLayout {
                 ToolHeader(item: .optimization, subtitle: L10n.tr("查看资源占用，管理启动项和文件打开方式", "Monitor resource usage, startup items and file associations", "Ресурсы, автозапуск и связи файлов"))
-                if (1...3).contains(selectedTab) {
+                if selectedTab == 0 {
+                    HealthControls()
+                    let panel = PerformancePanel.shared
+                    Button { panel.toggle() } label: {
+                        Label(panel.actionTitle, managerSymbol: panel.isVisible ? "pin.slash" : "pin")
+                    }
+                    .buttonStyle(ToolActionStyle(panel.isVisible ? .primary : .secondary, compact: true))
+                    .accessibilityAddTraits(panel.isVisible ? .isSelected : [])
+                    .help(L10n.tr("性能浮窗", "Performance panel") + " · " + panel.actionTitle)
+                } else if (1...3).contains(selectedTab) {
                     // The view is kept alive across navigation, so `.task` only runs
                     // once and the list would otherwise go stale (issue #93: rescans
                     // showed old data until the app was relaunched). This button
@@ -47,6 +57,7 @@ struct OptimizationView: View {
             Group {
                 if selectedTab == 0 {
                     ResourceHogsView(sortBy: $resourceSort)
+                        .id(monitorRequest)
                 } else if selectedTab == 4 {
                     FileHandlerView()
                 } else if isLoading {
@@ -70,11 +81,17 @@ struct OptimizationView: View {
         .alert(alertMessage, isPresented: $showAlert) {
             Button(L10n.tr("好", "OK", "ОК")) { showAlert = false }
         }
-        .task(id: scanID) { await loadStartupItems() }
+        .task(id: (1...3).contains(selectedTab) ? scanID : nil) {
+            // Reading process statistics never needs System Events permission.
+            guard (1...3).contains(selectedTab), isLoading else { return }
+            await loadStartupItems()
+        }
         .onChange(of: state.requestedResourceSort, initial: true) { _, requested in
             guard let requested else { return }
             selectedTab = 0
             resourceSort = requested
+            // A deep link must not inherit a stale search, pause or scope.
+            monitorRequest &+= 1
             state.requestedResourceSort = nil
         }
         .onChange(of: selectedTab) { _, _ in search = "" }
@@ -82,7 +99,7 @@ struct OptimizationView: View {
 
     private var sectionPicker: some View {
         ToolFilter(title: L10n.tr("分区", "Section", "Раздел"), selection: $selectedTab, options: [
-            .init(0, L10n.tr("占用资源", "Resource Hogs", "Нагрузка"), "waveform.path.ecg"),
+            .init(0, L10n.tr("进程监控", "Process monitor"), "waveform.path.ecg"),
             .init(1, L10n.tr("登录项", "Login Items", "Объекты входа"), "person.crop.circle"),
             .init(2, L10n.tr("启动代理", "Launch Agents", "Агенты запуска"), "play.rectangle"),
             .init(3, L10n.tr("启动守护进程", "Launch Daemons", "Демоны запуска"), "server.rack"),

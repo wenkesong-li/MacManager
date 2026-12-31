@@ -272,6 +272,8 @@ final class LocalDeveloperServices {
     private var children: [String: Process] = [:]
     private var consoles: [String: URL] = [:]
 
+    var hasManagedWork: Bool { !changing.isEmpty || children.values.contains { $0.isRunning } }
+
     func managedPID(for item: DeveloperRuntime) -> pid_t? {
         guard let plan = Plan(item), let child = children[plan.root], child.isRunning,
               child.processIdentifier > 1 else { return nil }
@@ -291,19 +293,43 @@ final class LocalDeveloperServices {
 
     private init() {}
 
-    var missingLoginPaths: [String] {
-        login.compactMap { root, approval in
-            Plan(root: root)?.stamps() == approval.stamps ? nil : root
-        }.sorted()
+    // Only for display. The action path still validates the executable,
+    // configuration and file identities independently on every launch.
+    private var unavailableRoots = Set<String>()
+    private(set) var missingLoginPaths: [String] = []
+
+    func refreshAvailability(for items: [DeveloperRuntime]) async {
+        let approved = login
+        let result = await Task.detached(priority: .utility) {
+            var roots = Set(items.filter(\.isService).map { $0.root.path })
+            roots.formUnion(approved.keys)
+            var invalid = Set<String>()
+            var missing = [String]()
+            for root in roots {
+                let stamps = Plan(root: root)?.stamps()
+                if stamps == nil { invalid.insert(root) }
+                if let saved = approved[root], saved.stamps != stamps { missing.append(root) }
+            }
+            return (invalid, missing.sorted())
+        }.value
+        unavailableRoots = result.0
+        missingLoginPaths = result.1.filter { login[$0] == approved[$0] }
     }
 
     func removeMissingLogin(_ path: String) {
-        guard missingLoginPaths.contains(path) else { return }
-        setLogin(nil, root: path)
+        guard missingLoginPaths.contains(path), let saved = login[path] else { return }
+        Task {
+            let missing = await Task.detached(priority: .userInitiated) {
+                Plan(root: path)?.stamps() != saved.stamps
+            }.value
+            guard missing, login[path] == saved else { return }
+            setLogin(nil, root: path)
+        }
     }
 
     private func setLogin(_ approval: Approval?, root: String) {
         login[root] = approval
+        missingLoginPaths.removeAll { $0 == root }
         if let data = try? JSONEncoder().encode(login) {
             UserDefaults.standard.set(data, forKey: Self.preference)
         }
@@ -321,7 +347,7 @@ final class LocalDeveloperServices {
         let busy = changing.contains(item.name) || shuttingDown
         let reason: String?
         if let plan = Plan(item) {
-            if plan.stamps() == nil {
+            if unavailableRoots.contains(root) {
                 reason = plan.service == .nacos
                     ? L10n.tr("请检查 Oracle JDK 17、Nacos 安装目录、插件和文件权限。", "Check Oracle JDK 17, Nacos installation, plugins and permissions.")
                     : L10n.tr("请检查程序、配置、数据目录和权限。", "Check the executable, configuration, data directories and permissions.")
@@ -346,18 +372,21 @@ final class LocalDeveloperServices {
     }
 
     /// Called once when the confirmation sheet is created, before any launch.
-    func launchDescription(for item: DeveloperRuntime) -> LaunchDetails? {
+    func launchDescription(for item: DeveloperRuntime) async -> LaunchDetails? {
         pending[item.id] = nil
         guard let plan = Plan(item), let launcher = item.executable else { return nil }
-        if let issue = plan.validationProblem() {
+        let (issue, verified, endpoint) = await Task.detached(priority: .userInitiated) {
+            (plan.validationProblem(), plan.approval(), plan.endpoint)
+        }.value
+        guard !shuttingDown, !Task.isCancelled else { return nil }
+        if let issue {
             lastMessage = issue
             return nil
         }
-        guard let approval = plan.approval() else {
+        guard let approval = verified else {
             lastMessage = L10n.tr("未能验证程序签名、配置或路径，无法启动。", "Could not verify the signature, configuration or paths.")
             return nil
         }
-        let endpoint = plan.endpoint
         pending[item.id] = PendingLaunch(
             serviceID: item.id, launcher: launcher.path, version: item.version, distributionVersion: item.distributionVersion,
             executable: plan.executable, configuration: plan.configuration, arguments: plan.arguments(endpoint), approval: approval

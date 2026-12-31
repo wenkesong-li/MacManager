@@ -49,7 +49,6 @@ struct MacCleanMenuApp {
 
 @MainActor
 final class MenuAppDelegate: NSObject, NSApplicationDelegate {
-    private let dashboard = NSPopover()
     private var status: MenuStatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -58,14 +57,10 @@ final class MenuAppDelegate: NSObject, NSApplicationDelegate {
             name: ManagerTheme.changed, object: nil, suspensionBehavior: .deliverImmediately)
         let status = MenuStatusItem(autosaveName: "MacManager.Monitor")
         self.status = status
-        dashboard.behavior = .transient
-        status.onLeftClick = { [weak self] button in self?.toggleDashboard(button) }
-        status.openModule = { [weak self] id in
-            self?.dashboard.performClose(nil)
-            TipAction.open(moduleID: id)
-        }
+        status.extraDetails = { open in AnyView(MonitorExtras(open: open)) }
+        status.onQuit = { MonitorActions.quit() }
+        status.openModule = { id in TipAction.open(moduleID: id) }
         status.onRightClick = { [weak self] button in self?.showTools(button) }
-        status.allowsPreview = { [weak self] in self?.dashboard.isShown == false }
         status.onTrashAction = { MonitorActions.openTrash($0) }
         status.start { stats, speed in
             MenuStatsModel.shared.update(stats: stats, networkSpeed: speed)
@@ -77,28 +72,10 @@ final class MenuAppDelegate: NSObject, NSApplicationDelegate {
     private func updateAppearance() {
         let store = SharedAppState.defaults
         ManagerTheme.activate(.stored(in: store))
-        let appearance = ManagerTheme.trayAppearance
-        NSApp.appearance = appearance
-        dashboard.appearance = appearance
-        dashboard.contentViewController?.view.appearance = appearance
-    }
-
-    private func toggleDashboard(_ sender: NSStatusBarButton) {
-        updateAppearance()
-        status?.dismissPreview()
-        if dashboard.isShown { dashboard.performClose(nil) }
-        else {
-            let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
-                ?? sender.window?.screen ?? NSScreen.main
-            let height = max(340, (screen?.visibleFrame.height ?? 800) - 36)
-            dashboard.contentViewController = NSHostingController(rootView: MenuDashboard(availableHeight: height))
-            dashboard.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
-        }
+        NSApp.appearance = ManagerTheme.trayAppearance
     }
 
     private func showTools(_ button: NSStatusBarButton) {
-        status?.dismissPreview()
-        if dashboard.isShown { dashboard.performClose(nil) }
         let menu = NSMenu()
         func add(_ title: String, _ symbol: String, _ module: String? = nil) {
             let item = menu.addItem(withTitle: title, action: #selector(selectTool(_:)), keyEquivalent: "")
@@ -108,6 +85,9 @@ final class MenuAppDelegate: NSObject, NSApplicationDelegate {
         }
         add(L10n.tr("打开 Mac Manager", "Open Mac Manager"), "macwindow")
         menu.addItem(.separator())
+        let panel = PerformancePanel.shared
+        add(panel.menuTitle, panel.isVisible ? "pin.slash" : "pin", "performance-panel")
+        add(L10n.tr("进程监控", "Process monitor"), "waveform.path.ecg", "process-monitor")
         for tool in MonitorActions.tools { add(tool.title, tool.icon, tool.deepLinkID) }
         add(L10n.tr("废纸篓", "Trash"), "trash", "trash-bins")
         menu.addItem(.separator())
@@ -119,8 +99,11 @@ final class MenuAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func selectTool(_ sender: NSMenuItem) {
         let id = sender.representedObject as? String
-        if id == "quit" { MonitorActions.quit() }
-        else { TipAction.open(moduleID: id) }
+        switch id {
+        case "quit": MonitorActions.quit()
+        case "performance-panel": PerformancePanel.shared.toggle()
+        default: TipAction.open(moduleID: id)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -144,86 +127,33 @@ private enum MonitorActions {
     }
 }
 
-private struct MenuDashboard: View {
-    let availableHeight: CGFloat
+/// Only the optional login helper collects recommendations and device details.
+/// The shared dashboard owns all interactions that can dismiss or pin it.
+@MainActor
+private struct MonitorExtras: View {
     private let model = MenuStatsModel.shared
-    @ObservedObject private var interfaceLanguage = InterfaceLanguage.shared
+    private let open: (String?) -> Void
 
-    init(availableHeight: CGFloat) { self.availableHeight = availableHeight }
-
-    var body: some View {
-        let language = interfaceLanguage.resolved
-        MenuContentView(
-            availableHeight: availableHeight,
-            stats: model.stats,
-            networkSpeed: model.networkSpeed,
-            devices: model.devices,
-            protection: model.protection,
-            tips: model.tips,
-            onDismissTip: { model.dismissTip(id: $0) }
-        )
-        .environment(\.locale, Locale(identifier: language.localeIdentifier))
-        .environment(\.layoutDirection, language.isRightToLeft ? .rightToLeft : .leftToRight)
-        .id(language.rawValue)
+    init(open: @escaping (String?) -> Void) {
+        self.open = open
     }
-}
-
-struct MenuContentView: View {
-    @State private var editing = false
-    @State private var shelfHeight: CGFloat = 155
-    @State private var footerHeight: CGFloat = 37
-    @State private var detailsHeight: CGFloat = 270
-    let availableHeight: CGFloat
-    let stats: SystemStatsCollector.SystemStats?
-    let networkSpeed: NetworkSpeedMonitor.NetworkSpeed?
-    let devices: ConnectedDevices?
-    let protection: SharedAppState.ProtectionStatus?
-    let tips: [TipsEngine.Tip]
-    let onDismissTip: (String) -> Void
 
     var body: some View {
-        let room = max(50, availableHeight - 32 - 3 * 11 - 1 - shelfHeight - footerHeight)
-        VStack(spacing: 11) {
-            if editing {
-                MenuToolEditor { editing = false }.frame(height: min(462, availableHeight - 32))
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 11) {
-                        MenuOverview(stats: stats, speed: networkSpeed) { TipAction.open(moduleID: $0) }
-                        Divider()
-                        LocalTrashRow { MonitorActions.openTrash($0) }
-                            .onAppear { LocalTrashStatus.shared.beginObserving() }
-                            .onDisappear { LocalTrashStatus.shared.endObserving() }
-                        if stats != nil {
-                            if !tips.isEmpty {
-                                Divider()
-                                recommendationsCard
-                            }
-                            if let protection {
-                                Divider()
-                                protectionCard(protection)
-                            }
-                            if let devices, devices.hasAny {
-                                Divider()
-                                devicesCard(devices)
-                            }
-                        }
-                    }
-                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { detailsHeight = $0 }
+        if !model.tips.isEmpty || model.protection != nil || model.devices?.hasAny == true {
+            VStack(alignment: .leading, spacing: 11) {
+                if !model.tips.isEmpty {
+                    recommendationsCard
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(detailsHeight, room, 385))
-                Divider()
-                MenuShortcutShelf(edit: { editing = true }, open: { TipAction.open(moduleID: $0) })
-                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { shelfHeight = $0 }
-                footer
-                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { footerHeight = $0 }
+                if let protection = model.protection {
+                    if !model.tips.isEmpty { Divider() }
+                    protectionCard(protection)
+                }
+                if let devices = model.devices, devices.hasAny {
+                    if !model.tips.isEmpty || model.protection != nil { Divider() }
+                    devicesCard(devices)
+                }
             }
         }
-        .font(.system(size: 12, weight: .medium)).monospacedDigit()
-        .tint(MenuInk.accent)
-        .padding(16).frame(width: 388)
-        .background(MenuDashboardGlass())
     }
 
     // MARK: Recommendations
@@ -231,7 +161,7 @@ struct MenuContentView: View {
     private var recommendationsCard: some View {
         VStack(alignment: .leading, spacing: 9) {
             sectionHeader(icon: "sparkles", title: L10n.tr("建议", "Recommendations", "Рекомендации"), tint: Color.orange)
-            ForEach(tips.prefix(3)) { tip in
+            ForEach(model.tips.prefix(3)) { tip in
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(alignment: .top, spacing: 8) {
                         ManagerSymbol(tip.symbol).font(.system(size: 12)).foregroundStyle(MenuInk.accent).frame(width: 16)
@@ -242,7 +172,7 @@ struct MenuContentView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 2)
-                        Button { onDismissTip(tip.id) } label: {
+                        Button { model.dismissTip(id: tip.id) } label: {
                             ManagerSymbol("xmark").font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(ManagerTheme.current.muted).frame(width: 26, height: 26)
                                 .background(Color.primary.opacity(0.07), in: Circle())
@@ -250,7 +180,7 @@ struct MenuContentView: View {
                             .accessibilityLabel(L10n.tr("30 天内不再显示", "Dismiss for 30 days", "Скрыть на 30 дней"))
                             .help(L10n.tr("30 天内不再显示", "Dismiss for 30 days", "Скрыть на 30 дней"))
                     }
-                    Button { TipAction.open(moduleID: MenuTipRouting.moduleID(forTipID: tip.id)) } label: {
+                    Button { open(MenuTipRouting.moduleID(forTipID: tip.id)) } label: {
                         Text(tipCTA(tip)).font(.system(size: 11, weight: .bold)).foregroundStyle(MenuInk.accent)
                             .frame(maxWidth: .infinity).padding(.vertical, 6)
                     }.buttonStyle(MenuActionStyle())
@@ -312,21 +242,6 @@ struct MenuContentView: View {
                     Spacer()
                 }
             }
-        }
-    }
-
-    // MARK: Footer
-
-    private var footer: some View {
-        HStack(spacing: 8) {
-            Button { MonitorActions.quit() } label: {
-                ManagerSymbol("power").font(.system(size: 13, weight: .semibold))
-                    .frame(width: 35, height: 35)
-            }
-            .buttonStyle(MenuActionStyle())
-            .accessibilityLabel(L10n.tr("退出监视器", "Quit Monitor", "Закрыть виджет"))
-            .help(L10n.tr("退出监视器", "Quit Monitor", "Закрыть виджет"))
-            MenuOpenButton { TipAction.open() }
         }
     }
 

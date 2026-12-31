@@ -14,6 +14,9 @@ final class SelfUpdateController: NSObject, SPUUpdaterDelegate {
     let isHomebrew: Bool
     private(set) var canCheckForUpdates = false
     var isPreparingInstallation: Bool { installation.isPreparingInstallation }
+    var blocksRecovery: Bool {
+        isPreparingInstallation || installationState.hasPreparedUpdate || updater?.sessionInProgress == true
+    }
     var canCancelPreparation: Bool { installation.canCancelPreparation }
     private(set) var automaticChecks = true
     private(set) var automaticDownloads = false

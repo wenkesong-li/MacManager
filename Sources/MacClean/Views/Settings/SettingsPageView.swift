@@ -4,7 +4,7 @@ import ServiceManagement
 import MacCleanKit
 
 enum SettingsAnchor: Hashable {
-    case launch, readout, alerts, appearance, language, exclusions, preserved, database
+    case launch, readout, health, alerts, appearance, language, exclusions, preserved, database
     case disk, recording, accessibility, microphone, clipboard, automation, login, widget, folder
     case updates, about, shortcuts(ShortcutCategory)
 }
@@ -201,6 +201,7 @@ struct SettingsPageView: View {
         var items: [Match] = [
             Match(.general, L10n.tr("登录与启动", "Login and startup"), .launch, "开机 自启动 后台启动 登录时启动 主窗口 login startup background"),
             Match(.general, L10n.tr("菜单栏与悬停预览", "Menu bar and hover preview"), .readout, "任务栏 小组件 内存 磁盘 网速 指标 RAM CPU GPU menu widget"),
+            Match(.general, L10n.tr("运行诊断", "App health"), .health, "卡死 卡顿 进程 监控 重启 性能浮窗 hang crash restart CPU"),
             Match(.general, HealthAlertStrings.sectionTitle, .alerts, "内存 交换空间 提醒 通知 pressure swap notifications"),
             Match(.interface, L10n.tr("外观与主题", "Appearance"), .appearance, "昵称 名字 我的 Mac 名称 nickname rename 动效 动画 动态效果 配色 毛玻璃 不透明度 透明 背景 深色 浅色 白天 黑夜 夜间 自动 跟随系统 主题 极夜 冰川 晨曦 appearance motion animations dark light theme polar night dawn glacier glass"),
             Match(.interface, L10n.tr("界面语言", "Interface language"), .language, "中文 英文 language"),
@@ -315,6 +316,9 @@ struct SettingsPageView: View {
                     case .general:
                         generalSection.id(SettingsAnchor.launch)
                         menuBarSection.id(SettingsAnchor.readout)
+                        card(L10n.tr("运行诊断", "App health")) {
+                            HealthSettings()
+                        }.id(SettingsAnchor.health)
                         alertsSection.id(SettingsAnchor.alerts)
                     case .interface:
                         appearanceSection.id(SettingsAnchor.appearance)

@@ -318,15 +318,15 @@ struct HomeSystemOverview: View {
         let networkColor: Color = theme == .dawn
             ? (dark ? .orange : Color(red: 0.64, green: 0.27, blue: 0.03))
             : (dark ? .mint : Color(red: 0.0, green: 0.40, blue: 0.4))
-        let gpu = stats?.gpuUsage.map { "GPU " + $0.formatted(.percent.precision(.fractionLength(0))) }
+        let processor = stats?.processorCaption
         let cores = ProcessInfo.processInfo.activeProcessorCount
         let coreLabel = L10n.format("\(cores) 个逻辑核心", "\(cores) logical cores")
         let memory = stats.map { FileSizeFormatter.format($0.memoryUsed) + " / " + FileSizeFormatter.format($0.memoryTotal) }
         let swap = stats.map { L10n.tr("交换空间", "Swap") + " " + FileSizeFormatter.format($0.swapUsed) }
         let upload = reading?.network.map { L10n.tr("上传", "Upload") + " " + $0.formattedOut }
         return Group {
-            HomeMetric(icon: "cpu", name: "CPU", value: percent(stats?.cpuUsage), caption: gpu ?? coreLabel,
-                       detail: [coreLabel, gpu, uptime].compactMap { $0 }.joined(separator: " · "),
+            HomeMetric(icon: "cpu", name: "CPU", value: percent(stats?.cpuUsage), caption: processor ?? coreLabel,
+                       detail: [coreLabel, processor, stats?.fanDetails, uptime].compactMap { $0 }.joined(separator: " · "),
                        color: cpuColor, points: samples.map { ($0.time, $0.cpu) }, network: false,
                        destination: L10n.tr("按 CPU 占用查看进程", "View processes by CPU usage")) {
                 state.requestedResourceSort = .cpu

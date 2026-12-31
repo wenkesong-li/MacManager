@@ -69,7 +69,7 @@ struct DeveloperPopover: View {
             }
             Spacer(minLength: 0)
             Button(action: control.refresh) {
-                if scanning || control.busy { TaskSpinner().frame(width: 29, height: 29) }
+                if scanning || control.working { TaskSpinner().frame(width: 29, height: 29) }
                 else { ManagerSymbol("arrow.clockwise").frame(width: 29, height: 29).contentShape(Rectangle()) }
             }
             .accessibilityLabel(L10n.tr("刷新应用和服务", "Refresh apps and services"))
@@ -90,7 +90,7 @@ struct DeveloperPopover: View {
 
     private func services(_ rows: [(DeveloperRuntime, DeveloperControl.State)]) -> some View {
         VStack(spacing: 5) {
-            if control.busy {
+            if control.working {
                 TaskActivity(L10n.tr("处理中…", "Processing…"), detail: control.message)
                     .padding(10)
             } else if let message = launchers.message ?? control.message, !message.isEmpty {

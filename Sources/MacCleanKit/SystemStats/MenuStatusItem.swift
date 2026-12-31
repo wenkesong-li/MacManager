@@ -4,24 +4,29 @@ import SwiftUI
 /// Both the quick menu and the optional login helper own the same type of
 /// status item. The home screen reuses readings from the same process.
 @MainActor
-package final class MenuStatusItem: NSObject, NSPopoverDelegate {
+package final class MenuStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegate {
     package let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let defaults = SharedAppState.defaults
+    private var started = false
+    private var onSample: ((SystemStatsCollector.SystemStats?, NetworkSpeedMonitor.NetworkSpeed?) -> Void)?
     private var poll: Task<Void, Never>?
     private var singleClick: Task<Void, Never>?
     private var hover: Task<Void, Never>?
     private var tracking: NSTrackingArea?
     private var panel: NSPanel?
-    private var latest = StatusPreview()
+    private var pinned: PinnedMenuWindow?
+    private var collectingProcesses = false
+    private var editingTools = false
+    private let latest = StatusReading()
+    package var extraDetails: ((@escaping (String?) -> Void) -> AnyView)?
+    package var onQuit: (() -> Void)?
     private let dashboard = NSPopover()
-    package var onLeftClick: ((NSStatusBarButton) -> Void)?
     package var onRightClick: ((NSStatusBarButton) -> Void)?
     package var openModule: ((String?) -> Void)?
     private var hoverEnabled: Bool { defaults.object(forKey: MenuReadout.hoverKey) as? Bool ?? true }
     private var choice: String { defaults.string(forKey: MenuBarMetric.defaultsKey) ?? MenuReadout.standard }
     package enum TrashAction { case review, empty }
     package var onTrashAction: (TrashAction) -> Void = { _ in }
-    package var allowsPreview: () -> Bool = { true }
 
     package init(autosaveName: String) {
         super.init()
@@ -56,20 +61,14 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
         let appearance = ManagerTheme.trayAppearance
         dashboard.appearance = appearance
         panel?.appearance = appearance
+        pinned?.appearance = appearance
+        dashboard.contentViewController?.view.appearance = appearance
     }
 
     @objc private func readoutChanged(_ notification: Notification) {
         // Only read the local preference. Never accept values from the notification.
         render()
-        if latest.stats == nil && choice != MenuReadout.standard {
-            Task { [weak self] in
-                let reading = await LiveSystemStats.shared.read()
-                guard let self, self.poll != nil else { return }
-                self.latest.stats = reading.stats
-                self.latest.speed = reading.network
-                self.render()
-            }
-        }
+        updatePolling()
     }
 
     @objc private func clicked(_ button: NSStatusBarButton) {
@@ -113,72 +112,196 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
     }
 
     private func showDashboard(_ button: NSStatusBarButton) {
-        if let onLeftClick {
-            onLeftClick(button)
+        if let pinned {
+            latest.compact = false
+            pinned.orderFrontRegardless()
         } else if dashboard.isShown {
             dashboard.performClose(nil)
         } else {
             dashboard.appearance = ManagerTheme.trayAppearance
-            var content = dashboardContent
+            var content = content(for: .click)
             if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? button.window?.screen {
                 content.availableHeight = max(340, screen.visibleFrame.height - 36)
             }
             dashboard.contentViewController = NSHostingController(rootView: content)
             dashboard.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            // An icon-only status item with hover off may have no previous sample.
-            Task { [weak self] in
-                let reading = await LiveSystemStats.shared.read()
-                guard let self, self.dashboard.isShown else { return }
-                self.latest.stats = reading.stats
-                self.latest.speed = reading.network
-                self.render()
-            }
         }
     }
 
-    private var dashboardContent: StatusPreview {
-        var content = latest
-        content.openModule = { [weak self] id in
+    private func content(for mode: StatusPreview.Mode) -> StatusPreview {
+        var content = StatusPreview(mode: mode, reading: latest)
+        content.onTrashAction = { [weak self] action in
+            self?.dismissPreview()
             self?.dashboard.performClose(nil)
-            self?.openModule?(id)
+            self?.onTrashAction(action)
+        }
+        content.togglePin = { [weak self] in self?.togglePinned() }
+        if mode != .hover {
+            content.openModule = { [weak self] id in
+                self?.dashboard.performClose(nil)
+                self?.openModule?(id)
+            }
+            content.editingChanged = { [weak self] editing in
+                self?.editingTools = editing
+                self?.updatePolling()
+            }
+            content.extraDetails = extraDetails
+            content.onQuit = onQuit
         }
         return content
+    }
+
+    func togglePinned() {
+        guard started else { return }
+        if let pinned {
+            pinned.close()
+            return
+        }
+        singleClick?.cancel()
+        singleClick = nil
+        let origin = dashboard.contentViewController?.view.window?.frame ?? panel?.frame
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
+            ?? item.button?.window?.screen ?? NSScreen.main
+        guard let area = screen?.visibleFrame else { return }
+
+        let height = min(536, area.height - 12)
+        let width = StatusPreview.size.width
+        let frame = NSRect(x: origin?.minX ?? (area.maxX - width - 20),
+                           y: (origin?.maxY ?? (area.maxY - 24)) - height, width: width, height: height)
+        let window = PinnedMenuWindow(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                                      backing: .buffered, defer: false)
+        window.title = L10n.tr("性能浮窗", "Performance panel")
+        window.appearance = ManagerTheme.trayAppearance
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.isReleasedWhenClosed = false
+        window.hidesOnDeactivate = false
+        window.level = .floating
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        window.hasShadow = true
+        window.delegate = self
+        window.setFrameAutosaveName("MacManager.PinnedOverview.v1")
+        window.fit(height: height)
+        pinned = window
+        LocalTrashStatus.shared.beginObserving()
+        PerformancePanel.shared.update(true)
+        latest.limit = (window.screen?.visibleFrame.height ?? area.height) - 12
+        var view = content(for: .pinned)
+        view.resized = { [weak window] height in
+            DispatchQueue.main.async { [weak window] in window?.fit(height: height) }
+        }
+        let host = PreviewHost(rootView: view)
+        host.sizingOptions = []
+        window.contentView = host
+        window.orderFrontRegardless()
+        dismissPreview()
+        dashboard.performClose(nil)
+        updatePolling()
+    }
+
+    package func windowDidChangeScreen(_ notification: Notification) {
+        guard let pinned, let screen = pinned.screen else { return }
+        latest.limit = screen.visibleFrame.height - 12
+        pinned.fit(height: pinned.frame.height)
+    }
+
+    package func windowDidChangeOcclusionState(_ notification: Notification) { updatePolling() }
+
+    package func windowWillClose(_ notification: Notification) {
+        guard let pinned, notification.object as? NSWindow === pinned else { return }
+        self.pinned = nil
+        pinned.delegate = nil
+        latest.compact = false
+        editingTools = false
+        if started { PerformancePanel.shared.update(false) }
+        LocalTrashStatus.shared.endObserving()
+        updatePolling()
     }
 
     package func popoverWillShow(_ notification: Notification) {
         LocalTrashStatus.shared.beginObserving()
     }
 
+    package func popoverDidShow(_ notification: Notification) {
+        updatePolling()
+    }
+
     package func popoverDidClose(_ notification: Notification) {
         LocalTrashStatus.shared.endObserving()
         dashboard.contentViewController = nil
+        editingTools = false
+        updatePolling()
     }
 
     package func start(onSample: ((SystemStatsCollector.SystemStats?, NetworkSpeedMonitor.NetworkSpeed?) -> Void)? = nil) {
-        guard poll == nil else { return }
-        latest.onTrashAction = { [weak self] action in
-            self?.dismissPreview()
-            self?.dashboard.performClose(nil)
-            self?.onTrashAction(action)
+        guard !started else { return }
+        started = true
+        self.onSample = onSample
+        PerformancePanel.shared.attach(self)
+        updatePolling()
+    }
+
+    // Hover is enabled by default. Only an open preview needs live data.
+    // The standalone widget can also request samples for its health alerts.
+    private var needsSamples: Bool {
+        started && (onSample != nil || needsProcesses || panel != nil || choice != MenuReadout.standard)
+    }
+
+    private var needsProcesses: Bool {
+        !editingTools && (dashboard.isShown || pinned?.occlusionState.contains(.visible) == true)
+    }
+
+    private func updatePolling() {
+        let detailed = started && needsProcesses
+        if !needsSamples || collectingProcesses != detailed {
+            poll?.cancel()
+            poll = nil
+            collectingProcesses = detailed
+            if !detailed { latest.leaders = nil }
+        }
+        guard needsSamples, poll == nil else { return }
+        if detailed {
+            // The process table and both forms of the full panel share one
+            // interval. A brief hover never starts process enumeration.
+            poll = Task { [weak self] in
+                for await sample in MonitorFeed.shared.updates() {
+                    guard let self, !Task.isCancelled else { return }
+                    self.latest.leaders = MenuLeaders(sample)
+                    self.receive(sample.stats, sample.network)
+                }
+            }
+            return
         }
         poll = Task { [weak self] in
-            var tick = 0
+            var initial = true
             while !Task.isCancelled {
-                guard let self else { return }
-                if !self.hoverEnabled { self.dismissPreview() }
-                if onSample != nil || self.dashboard.isShown || self.choice != MenuReadout.standard || self.hoverEnabled {
-                    let reading = await LiveSystemStats.shared.read()
-                    self.latest.stats = reading.stats
-                    self.latest.speed = reading.network
-                    guard !Task.isCancelled else { return }
-                    onSample?(self.latest.stats, self.latest.speed)
-                }
-                self.render()
+                guard await self?.sampleIfNeeded() == true else { return }
                 // CPU load and transfer rates need two samples to form a live interval.
-                tick += 1
-                try? await Task.sleep(for: .seconds(tick == 1 ? 1 : 3))
+                do { try await Task.sleep(for: .seconds(initial ? 1 : 3)) } catch { return }
+                initial = false
             }
         }
+    }
+
+    private func sampleIfNeeded() async -> Bool {
+        if panel != nil && !hoverEnabled { dismissPreview() }
+        guard !Task.isCancelled else { return false }
+        guard needsSamples else {
+            poll = nil
+            render()
+            return false
+        }
+        let reading = await LiveSystemStats.shared.read()
+        guard !Task.isCancelled else { return false }
+        receive(reading.stats, reading.network)
+        return true
+    }
+
+    private func receive(_ stats: SystemStatsCollector.SystemStats?, _ speed: NetworkSpeedMonitor.NetworkSpeed?) {
+        latest.stats = stats
+        latest.speed = speed
+        onSample?(stats, speed)
+        render()
     }
 
     private func render() {
@@ -194,12 +317,12 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
     }
 
     @objc(mouseEntered:) private func entered(_ event: NSEvent) {
-        guard hoverEnabled, singleClick == nil, !dashboard.isShown, allowsPreview() else { return }
+        guard hoverEnabled, singleClick == nil, !dashboard.isShown, pinned == nil else { return }
         hover?.cancel()
         guard panel == nil else { return }
         hover = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(260)) } catch { return }
-            guard let self, self.singleClick == nil, self.hoverEnabled, !self.dashboard.isShown, self.allowsPreview(), NSEvent.pressedMouseButtons == 0,
+            guard let self, self.singleClick == nil, self.hoverEnabled, !self.dashboard.isShown, self.pinned == nil, NSEvent.pressedMouseButtons == 0,
                   !NSEvent.modifierFlags.contains(.command), let button = self.item.button,
                   let window = button.window, !button.isHighlighted else { return }
             let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
@@ -216,7 +339,7 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
             panel.isOpaque = false
             panel.backgroundColor = .clear
             panel.hasShadow = true
-            let content = PreviewHost(rootView: self.latest)
+            let content = PreviewHost(rootView: self.content(for: .hover))
             content.addTrackingArea(NSTrackingArea(rect: .zero,
                 options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited], owner: self, userInfo: nil))
             panel.contentView = content
@@ -228,6 +351,7 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
             LocalTrashStatus.shared.beginObserving()
             self.panel = panel
             panel.orderFrontRegardless()
+            self.updatePolling()
         }
     }
 
@@ -253,6 +377,7 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
         self.panel = nil
         panel.orderOut(nil)
         LocalTrashStatus.shared.endObserving()
+        updatePolling()
     }
 
     package func remove() {
@@ -260,8 +385,11 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate {
         DistributedNotificationCenter.default().removeObserver(self, name: ManagerTheme.changed, object: nil)
         singleClick?.cancel()
         singleClick = nil
-        poll?.cancel()
-        poll = nil
+        started = false
+        pinned?.close()
+        PerformancePanel.shared.detach(self)
+        onSample = nil
+        updatePolling()
         dismissPreview()
         dashboard.performClose(nil)
         if let tracking { item.button?.removeTrackingArea(tracking) }
@@ -277,23 +405,27 @@ private final class PreviewHost: NSHostingView<StatusPreview> {
 private final class StatusReading {
     var stats: SystemStatsCollector.SystemStats?
     var speed: NetworkSpeedMonitor.NetworkSpeed?
+    var leaders: MenuLeaders?
+    var limit: CGFloat = 600
+    var compact = false
 }
 
 private struct StatusPreview: View {
     @ObservedObject private var language = InterfaceLanguage.shared
-    static let size = NSSize(width: 388, height: 290)
-    var availableHeight: CGFloat = 544
+    enum Mode { case hover, click, pinned }
+    static let size = NSSize(width: 388, height: 330)
+    let mode: Mode
+    @Bindable var reading: StatusReading
+    var availableHeight: CGFloat = 600
     var onTrashAction: (MenuStatusItem.TrashAction) -> Void = { _ in }
     var openModule: ((String?) -> Void)?
-    private let reading = StatusReading()
-    var stats: SystemStatsCollector.SystemStats? {
-        get { reading.stats }
-        nonmutating set { reading.stats = newValue }
-    }
-    var speed: NetworkSpeedMonitor.NetworkSpeed? {
-        get { reading.speed }
-        nonmutating set { reading.speed = newValue }
-    }
+    var togglePin: () -> Void = {}
+    var extraDetails: ((@escaping (String?) -> Void) -> AnyView)?
+    var onQuit: (() -> Void)?
+    var resized: ((CGFloat) -> Void)?
+    var editingChanged: (Bool) -> Void = { _ in }
+    private var compact: Bool { mode == .pinned && reading.compact }
+    @State private var detailsHeight: CGFloat = 356
     @State private var shelfHeight: CGFloat = 155
     @State private var footerHeight: CGFloat = 37
     @State private var editing = false
@@ -305,20 +437,24 @@ private struct StatusPreview: View {
             .environment(\.layoutDirection, locale.isRightToLeft ? .rightToLeft : .leftToRight)
     }
 
+    private var limit: CGFloat { mode == .pinned ? reading.limit : availableHeight }
+
     private var panelContent: some View {
         Group {
             if let openModule {
                 if editing {
                     MenuToolEditor { editing = false }
-                        .frame(height: min(availableHeight - 32, 492))
+                        .frame(height: min(limit - 32, 492))
                 } else {
                     VStack(spacing: 12) {
                         readings
-                        Divider()
-                        MenuShortcutShelf(edit: { editing = true }, open: { openModule($0) })
-                            .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { shelfHeight = $0 }
-                        MenuOpenButton { openModule(nil) }
-                            .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { footerHeight = $0 }
+                        if !compact {
+                            Divider()
+                            MenuShortcutShelf(edit: { editing = true }, open: { openModule($0) })
+                                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { shelfHeight = $0 }
+                            footer { openModule(nil) }
+                                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { footerHeight = $0 }
+                        }
                     }
                 }
             } else {
@@ -329,28 +465,50 @@ private struct StatusPreview: View {
         .tint(MenuInk.accent)
         .padding(16)
         .frame(width: Self.size.width)
+        .fixedSize(horizontal: false, vertical: true)
         .background(MenuDashboardGlass())
+        .onChange(of: editing) { _, value in editingChanged(value) }
+        .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { resized?($0) }
     }
 
-    @ViewBuilder private var readings: some View {
-        // Reserve the pinned actions and main-window button before allowing
-        // a short display to scroll the readings independently.
-        // Insets, three stack gaps and the divider. The grid can now wrap
-        // even with four shortcuts, so the count does not predict its height.
-        let room = max(50, availableHeight - 32 - 3 * 12 - 1 - shelfHeight - footerHeight)
-        if room >= Self.size.height - 32 {
-            summary
-        } else {
-            ScrollView { summary }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(height: room)
+    private func footer(open: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            if let onQuit {
+                Button(action: onQuit) {
+                    ManagerSymbol("power").font(.system(size: 13, weight: .semibold))
+                        .frame(width: 35, height: 35)
+                }
+                .buttonStyle(MenuActionStyle())
+                .accessibilityLabel(L10n.tr("退出监视器", "Quit Monitor", "Закрыть виджет"))
+                .help(L10n.tr("退出监视器", "Quit Monitor", "Закрыть виджет"))
+            }
+            MenuOpenButton(action: open)
         }
+    }
+
+    private var readings: some View {
+        // Keep shortcuts accessible on small displays and when translated
+        // labels wrap. Devices and suggestions may change while pinned.
+        let reserve = compact ? 0 : 3 * 12 + 1 + shelfHeight + footerHeight
+        let room = max(50, limit - 32 - reserve)
+        return ScrollView {
+            summary
+                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { detailsHeight = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(detailsHeight, room, 450))
     }
 
     private var summary: some View {
         VStack(spacing: 12) {
-            MenuOverview(stats: stats, speed: speed, openModule: openModule)
-            LocalTrashRow(onTrashAction: onTrashAction)
+            MenuOverview(stats: reading.stats, speed: reading.speed, draggable: mode == .pinned, openModule: openModule)
+            MenuPerformanceRows(stats: reading.stats, leaders: reading.leaders,
+                                pinned: mode == .pinned, compact: $reading.compact,
+                                togglePin: togglePin, open: openModule)
+            if !compact {
+                LocalTrashRow(onTrashAction: onTrashAction)
+                if let extraDetails, let openModule { extraDetails(openModule) }
+            }
         }
     }
 }
@@ -411,13 +569,15 @@ package struct MenuOverview: View {
     @AppStorage(WorkspaceName.key, store: SharedAppState.defaults) private var nickname = ""
     private let stats: SystemStatsCollector.SystemStats?
     private let speed: NetworkSpeedMonitor.NetworkSpeed?
+    private let draggable: Bool
 
     // Hover-only previews have no navigation callback. The click panel
     // uses the same destinations as the shortcut shelf.
     private let openModule: ((String?) -> Void)?
 
     package init(stats: SystemStatsCollector.SystemStats?, speed: NetworkSpeedMonitor.NetworkSpeed?,
-                 openModule: ((String?) -> Void)? = nil) {
+                 draggable: Bool = false, openModule: ((String?) -> Void)? = nil) {
+        self.draggable = draggable
         self.openModule = openModule
         self.stats = stats
         self.speed = speed
@@ -426,11 +586,14 @@ package struct MenuOverview: View {
     package var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
-                ManagerMark(size: 26).accessibilityHidden(true)
-                let title = WorkspaceName.title(nickname, fallback: MCConstants.appName)
-                Text(verbatim: title).font(.system(size: 16, weight: .bold)).minimumScaleFactor(0.83)
-                    .lineLimit(1).truncationMode(.tail).help(title).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
+                HStack(spacing: 8) {
+                    ManagerMark(size: 26).accessibilityHidden(true)
+                    let title = WorkspaceName.title(nickname, fallback: MCConstants.appName)
+                    Text(verbatim: title).font(.system(size: 16, weight: .bold)).minimumScaleFactor(0.83)
+                        .lineLimit(1).truncationMode(.tail).help(title).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                }
+                .overlay { if draggable { PanelDragArea() } }
                 styleButtons
                 if let stats, let level = stats.batteryLevel, level.isFinite {
                     battery(level, charging: stats.batteryIsCharging).fixedSize()
@@ -573,11 +736,10 @@ package struct MenuOverview: View {
         let disk = DiskUsage(total: stats.diskTotal, free: stats.diskFree)
         let free = FileSizeFormatter.format(disk.free)
         let colors = ManagerTheme.current.spectrum
-        let graphics = stats.gpuUsage.map { "GPU \($0.formatted(.percent.precision(.fractionLength(0))))" }
         return HStack(spacing: 3) {
-            metric(.optimization, title: "CPU", symbol: "cpu", value: stats.cpuUsage,
-                          detail: graphics ?? L10n.tr("处理器", "Processor"), color: colors[0])
-            metric(.optimization, title: L10n.tr("内存", "Memory", "Память"), symbol: "memorychip",
+            metric(.optimization, route: "process-monitor", title: "CPU", symbol: "cpu", value: stats.cpuUsage,
+                          detail: stats.processorCaption ?? L10n.tr("处理器", "Processor"), color: colors[0])
+            metric(.optimization, route: "memory-monitor", title: L10n.tr("内存", "Memory", "Память"), symbol: "memorychip",
                           value: stats.memoryTotal > 0 ? stats.memoryPressure : nil,
                           detail: "\(FileSizeFormatter.format(stats.memoryUsed)) / \(FileSizeFormatter.format(stats.memoryTotal))",
                           color: colors[1])
@@ -589,11 +751,11 @@ package struct MenuOverview: View {
     }
 
     @ViewBuilder
-    private func metric(_ destination: SidebarItem, title: String, symbol: String, value: Double?,
+    private func metric(_ destination: SidebarItem, route: String? = nil, title: String, symbol: String, value: Double?,
                         detail: String, color: Color) -> some View {
         let dial = MenuUsageDial(title: title, symbol: symbol, value: value, detail: detail, color: color)
         if let openModule {
-            Button { openModule(destination.deepLinkID) } label: {
+            Button { openModule(route ?? destination.deepLinkID) } label: {
                 dial.foregroundStyle(MenuInk.title)
                     .overlay(alignment: .topTrailing) {
                         ManagerSymbol("arrow.up.forward").font(.system(size: 10, weight: .medium))

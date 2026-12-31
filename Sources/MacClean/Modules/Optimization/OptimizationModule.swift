@@ -430,36 +430,3 @@ public final class LaunchAgentsManager: @unchecked Sendable {
         }
     }
 }
-
-// MARK: - Process Monitor
-
-public final class ProcessMonitor: @unchecked Sendable {
-    public struct ProcessInfo: Identifiable, Sendable {
-        public let id: Int32
-        public let name: String
-        public let cpuUsage: Double
-        public let memoryBytes: UInt64
-        public let isResponsive: Bool
-    }
-
-    public init() {}
-
-    public func getRunningApps() -> [ProcessInfo] {
-        NSWorkspace.shared.runningApplications.compactMap { app in
-            guard let name = app.localizedName, !app.isHidden else { return nil }
-            return ProcessInfo(
-                id: app.processIdentifier,
-                name: name,
-                cpuUsage: 0,
-                memoryBytes: 0,
-                isResponsive: !app.isTerminated
-            )
-        }
-    }
-
-    public func forceQuit(pid: Int32) {
-        if let app = NSRunningApplication(processIdentifier: pid) {
-            app.forceTerminate()
-        }
-    }
-}

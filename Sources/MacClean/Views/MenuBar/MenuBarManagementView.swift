@@ -9,6 +9,7 @@ struct MenuBarManagementView: View {
     @State private var expandedShortcuts: Set<ShortcutCategory> = [.menu]
     @State private var layoutNote = ""
     @Environment(\.moduleIsSelected) private var visible
+    @State private var windowVisible = false
     @State private var observerID = UUID()
     @State private var editingQuickTools = false
     private let launcher = MenuBarLauncher.shared
@@ -47,6 +48,7 @@ struct MenuBarManagementView: View {
             }
             .id(section)
         }
+        .background(PerformanceVisibility(visible: $windowVisible).allowsHitTesting(false))
         .onChange(of: needsShelf, initial: true) { _, selected in
             MenuShelfPages.set(observerID, active: selected)
             if selected { tools.checkLayout() } else { layoutNote = "" }
@@ -70,7 +72,7 @@ struct MenuBarManagementView: View {
     }
 
     private var needsShelf: Bool {
-        visible && (section == .layout || section == .visibility)
+        visible && windowVisible && (section == .layout || section == .visibility)
     }
 
     private var dividerSettings: some View {
@@ -195,12 +197,12 @@ struct MenuBarManagementView: View {
         VStack(spacing: 12) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) {
-                    LiveMenuOverview().frame(width: 342)
+                    LiveMenuOverview(showing: visible && windowVisible).frame(width: 342)
                     Divider().frame(height: 188)
                     panelSettings.frame(minWidth: 210, idealWidth: 222, maxWidth: .infinity)
                 }
                 VStack(spacing: 13) {
-                    LiveMenuOverview().frame(maxWidth: 390)
+                    LiveMenuOverview(showing: visible && windowVisible).frame(maxWidth: 390)
                     Divider()
                     panelSettings
                 }
@@ -290,14 +292,16 @@ struct MenuBarManagementView: View {
 }
 
 private struct LiveMenuOverview: View {
-    @Environment(\.moduleIsSelected) private var visible
+    let showing: Bool
+    @Environment(\.controlActiveState) private var window
     @Environment(\.scenePhase) private var phase
     @State private var sample: LiveSystemStats.Reading?
+    private var monitoring: Bool { showing && window != .inactive && phase != .background }
 
     var body: some View {
         MenuOverview(stats: sample?.stats, speed: sample?.network)
-            .task(id: visible && phase != .background) {
-                guard visible, phase != .background else { return }
+            .task(id: monitoring) {
+                guard monitoring else { return }
                 while !Task.isCancelled {
                     let value = await LiveSystemStats.shared.read()
                     guard !Task.isCancelled else { return }

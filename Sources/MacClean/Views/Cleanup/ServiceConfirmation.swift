@@ -8,8 +8,12 @@ import MacCleanKit
 final class ServiceConfirmation: NSPanel {
     enum Response { case cancel, once, remember }
 
+    private static var presented: ServiceConfirmation?
+    private var decision: CheckedContinuation<Response, Never>?
+
     static func show(_ item: DeveloperRuntime, action: DeveloperControl.Action, details: LocalDeveloperServices.LaunchDetails,
-                     note: String, formula: String?, canRemember: Bool) -> Response {
+                     note: String, formula: String?, canRemember: Bool, owner: NSWindow?) async -> Response {
+        guard presented == nil, owner?.isVisible != false, !Task.isCancelled else { return .cancel }
         let dialog = ServiceConfirmation(contentRect: .zero, styleMask: .borderless,
                                          backing: .buffered, defer: false)
         dialog.title = action.title + " · " + item.name
@@ -18,31 +22,64 @@ final class ServiceConfirmation: NSPanel {
         dialog.hasShadow = true
         dialog.isMovableByWindowBackground = true
         dialog.isReleasedWhenClosed = false
+        dialog.isRestorable = false
         dialog.hidesOnDeactivate = false
         dialog.animationBehavior = .alertPanel
+        dialog.level = .modalPanel
         let content = ServiceActionCard(item: item, action: action, details: details, note: note,
-                                        formula: formula, canRemember: canRemember) { result in
-            NSApp.stopModal(withCode: result == .remember ? .alertSecondButtonReturn : result == .once ? .OK : .cancel)
+                                        formula: formula, canRemember: canRemember) { [weak dialog] result in
+            dialog?.finish(result)
         }
-        let hosting = NSHostingView(rootView: content)
+        // Size the borderless panel ourselves. NSHostingView's default sizing
+        // constraints otherwise feed the panel size back into SwiftUI layout.
+        let hosting = NSHostingView(rootView: content.onGeometryChange(for: CGFloat.self) {
+            ceil($0.size.height)
+        } action: { [weak dialog] height in
+            // A disclosure or a long translation can change the ideal height.
+            // Never change an AppKit frame from inside its own layout pass.
+            DispatchQueue.main.async { [weak dialog] in
+                guard let dialog, dialog.decision != nil, height.isFinite, height > 0,
+                      abs(dialog.frame.height - height) >= 1 else { return }
+                dialog.setContentSize(NSSize(width: dialog.frame.width, height: height))
+            }
+        })
         hosting.safeAreaRegions = []
+        hosting.sizingOptions = []
         let size = hosting.fittingSize
         dialog.contentView = hosting
         dialog.setContentSize(size)
         dialog.center()
-        NSApp.activate(ignoringOtherApps: true)
-        dialog.makeKeyAndOrderFront(nil)
-        defer { dialog.orderOut(nil) }
-        switch NSApp.runModal(for: dialog) {
-        case .alertSecondButtonReturn: return .remember
-        case .OK: return .once
-        default: return .cancel
+        // A menu-bar action has no parent. Keep one panel alive until the user
+        // decides, without a nested application-wide run loop.
+        presented = dialog
+        return await withCheckedContinuation { continuation in
+            dialog.decision = continuation
+            if let owner {
+                NotificationCenter.default.addObserver(dialog, selector: #selector(ServiceConfirmation.ownerClosed(_:)),
+                                                       name: NSWindow.willCloseNotification, object: owner)
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            dialog.makeKeyAndOrderFront(nil)
         }
     }
 
+    private func finish(_ result: Response) {
+        guard let decision else { return }
+        self.decision = nil
+        NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: nil)
+        Self.presented = nil
+        orderOut(nil)
+        decision.resume(returning: result)
+    }
+
+    @objc private func ownerClosed(_ note: Notification) { finish(.cancel) }
     override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { NSApp.stopModal(withCode: .cancel) }
-    override func performClose(_ sender: Any?) { cancelOperation(sender) }
+    override func cancelOperation(_ sender: Any?) { finish(.cancel) }
+    override func performClose(_ sender: Any?) { finish(.cancel) }
+    override func close() {
+        finish(.cancel)
+        super.close()
+    }
 }
 
 private struct ServiceActionCard: View {

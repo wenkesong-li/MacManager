@@ -98,7 +98,7 @@ struct DeveloperControlView: View {
                     HStack {
                         ToolSearchField(L10n.tr("搜索名称、版本或路径", "Name, version or path"), text: $query)
                             .frame(minWidth: 175)
-                        if control.busy || (searching && (section == .apps ? !apps.isEmpty : !rows.isEmpty)) {
+                        if control.working || (searching && (section == .apps ? !apps.isEmpty : !rows.isEmpty)) {
                             TaskSpinner()
                         }
                     }

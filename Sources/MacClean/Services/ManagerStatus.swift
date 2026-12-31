@@ -27,6 +27,22 @@ enum LoginPresentation: String, CaseIterable, Identifiable {
     }
 }
 
+/// The in-process status item and the login helper use identical monitor destinations.
+enum MonitorRoute {
+    case panel
+    case processes(MonitorMetric)
+
+    init?(moduleID: String) {
+        switch moduleID {
+        case "performance-panel": self = .panel
+        case "process-monitor": self = .processes(.cpu)
+        case "memory-monitor": self = .processes(.memory)
+        case "power-monitor": self = .processes(.power)
+        default: return nil
+        }
+    }
+}
+
 /// The app's compact entry point lives independently of the open windows.
 /// A running live monitor replaces this icon, so there is never a second M to manage.
 @MainActor
@@ -85,9 +101,14 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
         if monitor {
             item?.remove()
             item = nil
+            PerformancePanel.shared.connectToHelper()
         } else if item == nil {
             let entry = MenuStatusItem(autosaveName: "MacManager.Tools")
             entry.openModule = { [weak self] id in
+                if let id, let route = MonitorRoute(moduleID: id) {
+                    self?.openMonitor(route)
+                    return
+                }
                 let page = id.flatMap { SidebarItem(deepLinkID: $0) }
                 if page == .trashBins { self?.handleTrashAction(.review) }
                 else { self?.open(page) }
@@ -107,6 +128,13 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
             }
             entry.start()
             item = entry
+        }
+    }
+
+    func openMonitor(_ route: MonitorRoute) {
+        switch route {
+        case .panel: PerformancePanel.shared.toggle()
+        case .processes(let metric): openTool(.optimization) { $0.requestedResourceSort = metric }
         }
     }
 
@@ -260,6 +288,9 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         add(menu, L10n.tr("打开 Mac Manager", "Open Mac Manager"), "macwindow", "open", shortcut: .main)
         menu.addItem(.separator())
+        let panel = PerformancePanel.shared
+        add(menu, panel.menuTitle, panel.isVisible ? "pin.slash" : "pin", "performance-panel")
+        add(menu, L10n.tr("进程监控", "Process monitor"), "waveform.path.ecg", "process-monitor")
         add(menu, L10n.tr("剪贴板历史", "Clipboard history"), "doc.on.clipboard", "history", shortcut: .clips)
         if ClipHistory.shared.enabled {
             let skip = ClipHistory.shared.skippingNext
@@ -318,6 +349,10 @@ final class ManagerStatus: NSObject, NSMenuDelegate {
         guard let action = sender.representedObject as? String else { return }
         // Let the status menu dismiss before showing a nonactivating panel.
         DispatchQueue.main.async {
+            if let route = MonitorRoute(moduleID: action) {
+                self.openMonitor(route)
+                return
+            }
             switch action {
             case "open": self.open()
             case "history": DesktopTools.shared.toggleClipboard()

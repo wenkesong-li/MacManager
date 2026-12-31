@@ -6,6 +6,7 @@ import MacCleanKit
 @main
 enum MacManagerApp {
     @MainActor static func main() {
+        if RuntimeHealth.runObserverIfNeeded() { return }
         AppLanguage.registerDefault(.system)
         AppearanceManager.importTraySelection(applyNow: false)
         if #available(macOS 15, *) {
@@ -211,16 +212,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !url.hasDirectoryPath, ImageViewer.supports(url) { images.append(url) }
             else { files.append(url) }
         }
-        let modules = urls.compactMap { url -> SidebarItem? in
+        let moduleIDs = urls.compactMap { url -> String? in
             guard url.scheme == "macmanager", url.host == "module",
-                  url.pathComponents.count == 2, let id = url.pathComponents.last else { return nil }
-            return SidebarItem(deepLinkID: id)
+                  url.pathComponents.count == 2 else { return nil }
+            return url.pathComponents.last
         }
-        let confirmTrash = urls.count == 1 && urls[0].scheme == "macmanager"
-            && urls[0].host == "module" && urls[0].path == "/confirm-local-trash"
-        let showMain = urls.count == 1 && urls[0].scheme == "macmanager"
-            && urls[0].host == "module" && urls[0].path == "/show-main"
-        guard showMain || confirmTrash || !files.isEmpty || !images.isEmpty || !modules.isEmpty || !requests.isEmpty else { return }
+        let modules = moduleIDs.compactMap { SidebarItem(deepLinkID: $0) }
+        let singleModule = urls.count == 1 ? moduleIDs.first : nil
+        let confirmTrash = singleModule == "confirm-local-trash"
+        let showMain = singleModule == "show-main"
+        let monitor = singleModule.flatMap { MonitorRoute(moduleID: $0) }
+        guard monitor != nil || showMain || confirmTrash || !files.isEmpty || !images.isEmpty || !modules.isEmpty || !requests.isEmpty else { return }
         receivedExternalOpen = true
         if !images.isEmpty, files.isEmpty, modules.isEmpty, requests.isEmpty {
             // Make the document key in this event, before another window can
@@ -231,6 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async { [files, images] in
             let manager = ManagerStatus.shared
             if showMain { manager.open() }
+            if let monitor { manager.openMonitor(monitor) }
             if !files.isEmpty {
                 manager.openTool(.archives) { $0.incomingFiles.append(contentsOf: files) }
             }
@@ -257,6 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        HealthSampler.shared.suspendRecovery()
         if FileWorkspace.shared.busy || LocalTrashStatus.shared.busy {
             let alert = NSAlert()
             alert.messageText = L10n.tr("文件操作尚未完成", "File operation in progress")
@@ -292,6 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        HealthSampler.shared.stop()
         LocalDeveloperServices.shared.stopAll()
     }
 
@@ -310,6 +315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FinderDock.shared.start()
         AppearanceManager.applyStored()
         SelfUpdateController.shared.start()
+        RuntimeHealth.shared.start()
         MenuBarLauncher.shared.startWatchingHelperTermination()
         if UserDefaults.standard.bool(forKey: MenuBarKeepAlive.preferenceKey) {
             Task {

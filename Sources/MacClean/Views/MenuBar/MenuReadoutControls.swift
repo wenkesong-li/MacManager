@@ -120,7 +120,9 @@ private extension MenuReadout.Indicator {
         case .gpu: "display"
         case .network: "arrow.up.arrow.down"
         case .battery: "battery.75percent"
-        case .temperature: "thermometer.medium"
+        case .temperature: "battery.100percent"
+        case .cpuTemperature: "thermometer.medium"
+        case .fanSpeed: "fanblades"
         }
     }
 }

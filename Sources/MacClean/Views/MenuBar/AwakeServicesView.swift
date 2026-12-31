@@ -29,7 +29,7 @@ struct AwakeServicesView: View {
                 AwakeBadge(symbol: "server.rack", compact: false)
                 Text(L10n.tr("后台开发服务", "Background services")).font(.headline)
                     .fixedSize(horizontal: false, vertical: true)
-                if !services.isEmpty && (control.scanning || control.busy) {
+                if !services.isEmpty && (control.scanning || control.working) {
                     TaskSpinner(size: 15)
                         .accessibilityLabel(control.busy ? L10n.tr("处理中…", "Processing…") : L10n.tr("正在检查服务状态…", "Checking services…"))
                 } else if !services.isEmpty {
@@ -56,7 +56,7 @@ struct AwakeServicesView: View {
                 .buttonStyle(ToolActionStyle(.secondary, compact: true))
                 .accessibilityLabel(SidebarItem.devControl.title).help(SidebarItem.devControl.title)
             }
-            if services.isEmpty && (control.scanning || control.busy) {
+            if services.isEmpty && (control.scanning || control.working) {
                 TaskActivity(control.busy ? L10n.tr("处理中…", "Processing…") : L10n.tr("正在检查服务状态…", "Checking services…"))
                     .padding(.leading, 38)
             } else if services.isEmpty {

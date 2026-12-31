@@ -607,6 +607,8 @@ struct ArchivesView: View {
         Task {
             defer { progress = nil }
             do {
+                let token = try await AppOperationActivity.shared.begin()
+                defer { AppOperationActivity.shared.end(token) }
                 let value = try await Task.detached(priority: .userInitiated) { try action(job) }.value
                 done(value)
             } catch is CancellationError {

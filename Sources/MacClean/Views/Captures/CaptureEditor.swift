@@ -5,7 +5,10 @@ import AppKit
 @MainActor
 final class CaptureEditor: NSObject, NSWindowDelegate {
     static let shared = CaptureEditor()
-    private var editors: [EditorPanel] = []
+    private var editors: [EditorPanel] = [] {
+        willSet { if !newValue.isEmpty { HealthSampler.shared.suspendRecovery() } }
+    }
+    var hasOpenEditors: Bool { !editors.isEmpty }
 
     static func saveDestination() -> URL? {
         let panel = NSSavePanel()

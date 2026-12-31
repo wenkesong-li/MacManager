@@ -202,7 +202,7 @@ final class DeveloperStatusItem: NSObject {
 
     func perform(_ command: Command) {
         // Let menu tracking end before opening a confirmation or another app.
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [self] in
             let control = DeveloperControl.shared
             let anchor = self.visiblePopover.map { CGPoint(x: $0.frame.midX, y: $0.frame.maxY + 8) }
             self.popover?.orderOut(nil)
@@ -233,8 +233,9 @@ final class DeveloperStatusItem: NSObject {
             case .service(let id, let action):
                 guard !control.busy, !control.scanning,
                       let current = control.runtimes.first(where: { $0.id == id }) else { return }
-                control.request(action, for: current)
-                if let anchor { self.present(at: anchor) }
+                control.request(action, for: current) { [weak self] in
+                    if let anchor { self?.present(at: anchor) }
+                }
             }
         }
     }

@@ -18,10 +18,14 @@ public enum MenuReadout {
         case network = "networkSpeed"
         case battery = "batteryLevel"
         case temperature
+        case cpuTemperature
+        case fanSpeed
 
         package var id: String { rawValue }
         package var title: String {
             switch self {
+            case .cpuTemperature: L10n.tr("CPU 温度", "CPU temperature")
+            case .fanSpeed: L10n.tr("风扇转速", "Fan speed")
             case .cpu: L10n.tr("CPU 使用率", "CPU usage")
             case .battery: L10n.tr("电池电量", "Battery level")
             default: MenuBarMetric.resolve(rawValue).localizedName
@@ -33,6 +37,10 @@ public enum MenuReadout {
             switch self {
             case .cpu:
                 return "CPU " + stats.cpuUsage.formatted(.percent.precision(.fractionLength(0)))
+            case .cpuTemperature:
+                return stats.temperatureText.map { "CPU " + $0 } ?? "CPU —"
+            case .fanSpeed:
+                return stats.fanSpeedText ?? "— RPM"
             case .battery:
                 guard let level = stats.batteryLevel else { return nil }
                 return L10n.tr("电量 ", "BAT ") + level.formatted(.percent.precision(.fractionLength(0)))
@@ -69,5 +77,27 @@ public enum MenuReadout {
         guard !enabled.isEmpty else { return nil }
         let parts = Indicator.allCases.filter(enabled.contains).compactMap { $0.text(stats, network) }
         return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
+    }
+}
+
+package extension SystemStatsCollector.SystemStats {
+    var temperatureText: String? {
+        cpuTemperature.map { $0.formatted(.number.precision(.fractionLength(0)).locale(AppLanguage.displayLocale)) + " °C" }
+    }
+
+    var fanSpeedText: String? {
+        guard let fastest = fanRPM.max() else { return nil }
+        return String(fastest) + " " + L10n.tr("转/分", "RPM")
+    }
+
+    var fanDetails: String? {
+        guard !fanRPM.isEmpty else { return nil }
+        return fanRPM.map(String.init).joined(separator: " / ") + " " + L10n.tr("转/分", "RPM")
+    }
+
+    var processorCaption: String? {
+        let gpu = gpuUsage.map { "GPU " + $0.formatted(.percent.precision(.fractionLength(0)).locale(AppLanguage.displayLocale)) }
+        let values = [gpu, temperatureText].compactMap { $0 }
+        return values.isEmpty ? nil : values.joined(separator: " · ")
     }
 }

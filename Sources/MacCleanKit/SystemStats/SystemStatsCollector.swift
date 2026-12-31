@@ -7,7 +7,10 @@ import IOKit.ps
 public actor SystemStatsCollector {
     public struct SystemStats: Sendable {
         public let cpuUsage: Double
-        public let cpuTemperature, gpuUsage: Double?
+        public let gpuUsage: Double?
+        package let thermals: ThermalSnapshot
+        public var cpuTemperature: Double? { thermals.cpuCelsius }
+        public var fanRPM: [Int] { thermals.fanRPM }
         public let memoryTotal, memoryUsed: UInt64
         public let memoryPressure: Double
         public let swapUsed, diskTotal: UInt64
@@ -19,6 +22,7 @@ public actor SystemStatsCollector {
         public let uptime: TimeInterval
     }
 
+    private let sensors = ThermalSensors()
     private var baseline = CPUTicks(user: 0, system: 0, idle: 0, nice: 0)
 
     public init() {}
@@ -32,7 +36,7 @@ public actor SystemStatsCollector {
         let power = Self.powerSource()
         let battery = Self.batteryReadings()
         return SystemStats(
-            cpuUsage: cpu, cpuTemperature: nil, gpuUsage: Self.graphics(),
+            cpuUsage: cpu, gpuUsage: Self.graphics(), thermals: sensors.read(),
             memoryTotal: ram.total, memoryUsed: ram.used, memoryPressure: ram.pressure,
             swapUsed: ram.swapUsed, diskTotal: disk?.total ?? 0, diskFree: disk?.free ?? 0,
             batteryLevel: power.fraction, batteryHealth: nil, batteryIsCharging: power.charging,
