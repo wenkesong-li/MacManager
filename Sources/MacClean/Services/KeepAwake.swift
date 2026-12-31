@@ -58,11 +58,19 @@ final class KeepAwake: NSObject {
             updateIndicator()
         }
     }
-    var leftClickToggle = UserDefaults.standard.bool(forKey: "awake.leftClickToggle") {
+    // The old single-click preference must not re-enable accidental toggles.
+    var doubleClickToggle = UserDefaults.standard.object(forKey: "awake.doubleClickToggle") as? Bool ?? true {
         didSet {
-            UserDefaults.standard.set(leftClickToggle, forKey: "awake.leftClickToggle")
+            UserDefaults.standard.set(doubleClickToggle, forKey: "awake.doubleClickToggle")
+            clicks.cancel()
             updateIndicator()
         }
+    }
+    var clickHint: String {
+        doubleClickToggle
+            ? L10n.tr("单击打开面板，双击切换唤醒，右键打开快捷菜单。",
+                      "Click for the panel, double-click to toggle Keep Awake, right-click for quick actions.")
+            : L10n.tr("单击打开面板，右键打开快捷菜单。", "Click for the panel, right-click for quick actions.")
     }
     var activateAtLaunch = UserDefaults.standard.bool(forKey: "awake.activateAtLaunch") {
         didSet { UserDefaults.standard.set(activateAtLaunch, forKey: "awake.activateAtLaunch") }
@@ -85,6 +93,7 @@ final class KeepAwake: NSObject {
     @ObservationIgnored private var lease: IOPMAssertionID?
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var indicator: NSStatusItem?
+    @ObservationIgnored private let clicks = StatusItemClicks()
     @ObservationIgnored private var popover: StatusPopoverPanel?
     @ObservationIgnored private var powerSource: CFRunLoopSource?
     @ObservationIgnored private var lastPower: Bool?
@@ -334,8 +343,31 @@ final class KeepAwake: NSObject {
         }
     }
 
+    // Use a native symbol for the remotely hosted status item. An SVG's
+    // black source pixels can survive the transition while the button tint
+    // is dropped, making the cup disappear on a black full-screen menu bar.
+    static func statusIcon(active: Bool, color: Bool, label: String) -> NSImage? {
+        let name = active ? "cup.and.saucer.fill" : "cup.and.saucer"
+        guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: label) else {
+            return NSImage.managerSymbol(name, accessibilityDescription: label)
+        }
+        let size = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+        if color {
+            let tint: NSColor = active ? .systemOrange : .systemBlue
+            let configuration = size.applying(.init(paletteColors: [tint]))
+            if let colored = symbol.withSymbolConfiguration(configuration) {
+                colored.isTemplate = false
+                return colored
+            }
+        }
+        let template = symbol.withSymbolConfiguration(size) ?? symbol
+        template.isTemplate = true
+        return template
+    }
+
     private func updateIndicator() {
         guard !exiting, showInMenuBar || active else {
+            clicks.cancel()
             if let indicator { NSStatusBar.system.removeStatusItem(indicator) }
             indicator = nil
             return
@@ -350,34 +382,66 @@ final class KeepAwake: NSObject {
             item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         let label = L10n.tr("保持唤醒", "Keep Awake")
-        let image = NSImage.managerSymbol(active ? "cup.and.saucer.fill" : "cup.and.saucer",
-                            accessibilityDescription: label)
-        item.button?.image = image
-        item.button?.contentTintColor = colorIcon ? (active ? .systemOrange : .systemBlue) : nil
+        item.button?.image = Self.statusIcon(active: active, color: colorIcon, label: label)
         item.button?.setAccessibilityLabel(label + " · " + statusLabel)
-        let hint = leftClickToggle
-            ? L10n.tr("单击切换，右键打开设置", "Click to toggle, right-click for options")
-            : L10n.tr("单击打开设置，按住 ⌥ 单击切换", "Click for options, Option-click to toggle")
-        item.button?.toolTip = label + " · " + statusLabel + "\n" + hint
+        item.button?.toolTip = label + " · " + statusLabel + "\n" + clickHint
+        item.button?.setAccessibilityHelp(clickHint)
     }
 
     @objc private func clicked() {
-        let event = NSApp.currentEvent
-        guard event?.modifierFlags.contains(.command) != true else { return }
-        let options = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
-        if !options && (leftClickToggle || event?.modifierFlags.contains(.option) == true) {
-            closePopover()
-            toggle()
-        } else { showPopover() }
+        clicks.handle(NSApp.currentEvent, doubleClick: doubleClickToggle) { [weak self] action in
+            guard let self, !self.exiting, self.indicator != nil else { return }
+            switch action {
+            case .single(let point):
+                self.showPopover(at: point)
+            case .double:
+                self.closePopover()
+                self.toggle()
+            case .secondary:
+                self.closePopover()
+                self.quickMenu()
+            }
+        }
     }
 
-    func showPopover() {
+    private func quickMenu() {
+        let menu = NSMenu()
+        func add(_ title: String, _ symbol: String, _ action: Selector) {
+            let row = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            row.target = self
+            row.image = NSImage.managerSymbol(symbol, accessibilityDescription: nil)
+        }
+        menu.addItem(.sectionHeader(title: statusLabel))
+        add(toggleLabel, active ? "stop.fill" : "play.fill", active ? #selector(stopFromMenu) : #selector(startFromMenu))
+        if active, end != nil {
+            add(L10n.tr("延长 15 分钟", "Add 15 minutes"), "plus.circle", #selector(extendFromMenu))
+        }
+        menu.addItem(.separator())
+        add(L10n.tr("保持唤醒设置", "Keep Awake settings"), "slider.horizontal.3", #selector(settingsFromMenu))
+        ShortcutCenter.shared.beginTracking(menu)
+        defer { ShortcutCenter.shared.endTracking(menu) }
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    // The timer may expire while the menu is tracking. Honor the displayed action.
+    @objc private func startFromMenu() { if !active { begin(minutes) } }
+    @objc private func stopFromMenu() { if active { stop() } }
+    @objc private func extendFromMenu() { extend() }
+    @objc private func settingsFromMenu() {
+        DispatchQueue.main.async { ManagerStatus.shared.open(.awake) }
+    }
+
+    func showPopover(at point: CGPoint = NSEvent.mouseLocation) {
+        clicks.cancel()
         if popover?.isVisible == true { closePopover(); return }
         refreshPower()
-        popover = StatusPopoverPanel.present(width: 346) { AwakePopover(maxHeight: $0) }
+        popover = StatusPopoverPanel.present(width: 346, at: point) { AwakePopover(maxHeight: $0) }
         popover?.onDismiss = { [weak self] in self?.popover = nil }
     }
 
     var visiblePopover: NSPanel? { popover?.isVisible == true ? popover : nil }
-    func closePopover() { popover?.orderOut(nil) }
+    func closePopover() {
+        clicks.cancel()
+        popover?.orderOut(nil)
+    }
 }

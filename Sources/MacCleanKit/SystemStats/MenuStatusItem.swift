@@ -10,7 +10,7 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     private var started = false
     private var onSample: ((SystemStatsCollector.SystemStats?, NetworkSpeedMonitor.NetworkSpeed?) -> Void)?
     private var poll: Task<Void, Never>?
-    private var singleClick: Task<Void, Never>?
+    private let clicks = StatusItemClicks()
     private var hover: Task<Void, Never>?
     private var tracking: NSTrackingArea?
     private var panel: NSPanel?
@@ -72,46 +72,26 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     }
 
     @objc private func clicked(_ button: NSStatusBarButton) {
-        let event = NSApp.currentEvent
-        let secondary = event?.type == .rightMouseUp || event?.type == .rightMouseDown ||
-            event?.modifierFlags.contains(.control) == true
-        dismissPreview()
-        let pending = singleClick != nil
-        singleClick?.cancel()
-        singleClick = nil
-        if secondary {
-            dashboard.performClose(nil)
-            onRightClick?(button)
-            return
-        }
-        if event?.type == .keyDown || event?.type == .keyUp {
-            showDashboard(button)
-            return
-        }
-        // A status item action may be forwarded without the original mouse-up.
-        // Match two primary actions even if AppKit resets the click count.
-        let mouse = event?.type == .leftMouseDown || event?.type == .leftMouseUp
-        if pending || (mouse && event?.clickCount == 2) {
-            dashboard.performClose(nil)
-            // Leave button tracking and dismiss the transient popover before
-            // activating a window, or AppKit can restore the previous app.
-            DispatchQueue.main.async { [weak self] in self?.openModule?(nil) }
-            return
-        }
-        singleClick = Task { [weak self, weak button] in
-            do { try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval)) } catch { return }
-            // Double-click timing is measured between presses. Never display
-            // the single-click popover under a second press still in flight.
-            while NSEvent.pressedMouseButtons & 1 != 0 {
-                do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+        // Keep an existing preview visible while distinguishing the two clicks.
+        hover?.cancel()
+        clicks.handle(NSApp.currentEvent) { [weak self, weak button] action in
+            guard let self, let button, self.started else { return }
+            self.dismissPreview()
+            switch action {
+            case .single(let point):
+                self.showDashboard(button, at: point)
+            case .double:
+                self.dashboard.performClose(nil)
+                // Leave button tracking before activating the main window.
+                DispatchQueue.main.async { [weak self] in self?.openModule?(nil) }
+            case .secondary:
+                self.dashboard.performClose(nil)
+                self.onRightClick?(button)
             }
-            guard !Task.isCancelled, let self, let button else { return }
-            self.singleClick = nil
-            self.showDashboard(button)
         }
     }
 
-    private func showDashboard(_ button: NSStatusBarButton) {
+    private func showDashboard(_ button: NSStatusBarButton, at point: CGPoint) {
         if let pinned {
             latest.compact = false
             pinned.orderFrontRegardless()
@@ -120,12 +100,28 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
         } else {
             dashboard.appearance = ManagerTheme.trayAppearance
             var content = content(for: .click)
-            if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? button.window?.screen {
+            if let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? button.window?.screen {
                 content.availableHeight = max(340, screen.visibleFrame.height - 36)
+            }
+            content.resized = { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in self?.fitDashboard(under: point) }
             }
             dashboard.contentViewController = NSHostingController(rootView: content)
             dashboard.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            fitDashboard(under: point)
         }
+    }
+
+    // AppKit can place a remote status item's popover beside the button and
+    // above the screen. Keep normal native placement whenever it already fits.
+    private func fitDashboard(under point: CGPoint) {
+        guard dashboard.isShown, let window = dashboard.contentViewController?.view.window,
+              let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) else { return }
+        let bounds = screen.visibleFrame
+        let top = min(bounds.maxY, screen.frame.maxY - NSStatusBar.system.thickness)
+        guard !bounds.contains(window.frame) || window.frame.maxY > top else { return }
+        let x = max(bounds.minX, min(point.x - window.frame.width / 2, bounds.maxX - window.frame.width))
+        window.setFrameTopLeftPoint(CGPoint(x: x.rounded(), y: top - 1))
     }
 
     private func content(for mode: StatusPreview.Mode) -> StatusPreview {
@@ -153,12 +149,11 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
 
     func togglePinned() {
         guard started else { return }
+        clicks.cancel()
         if let pinned {
             pinned.close()
             return
         }
-        singleClick?.cancel()
-        singleClick = nil
         let origin = dashboard.contentViewController?.view.window?.frame ?? panel?.frame
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
             ?? item.button?.window?.screen ?? NSScreen.main
@@ -317,12 +312,12 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     }
 
     @objc(mouseEntered:) private func entered(_ event: NSEvent) {
-        guard hoverEnabled, singleClick == nil, !dashboard.isShown, pinned == nil else { return }
+        guard hoverEnabled, !clicks.isPending, !dashboard.isShown, pinned == nil else { return }
         hover?.cancel()
         guard panel == nil else { return }
         hover = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(260)) } catch { return }
-            guard let self, self.singleClick == nil, self.hoverEnabled, !self.dashboard.isShown, self.pinned == nil, NSEvent.pressedMouseButtons == 0,
+            guard let self, !self.clicks.isPending, self.hoverEnabled, !self.dashboard.isShown, self.pinned == nil, NSEvent.pressedMouseButtons == 0,
                   !NSEvent.modifierFlags.contains(.command), let button = self.item.button,
                   let window = button.window, !button.isHighlighted else { return }
             let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
@@ -383,8 +378,7 @@ package final class MenuStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     package func remove() {
         DistributedNotificationCenter.default().removeObserver(self, name: MenuReadout.changed, object: nil)
         DistributedNotificationCenter.default().removeObserver(self, name: ManagerTheme.changed, object: nil)
-        singleClick?.cancel()
-        singleClick = nil
+        clicks.cancel()
         started = false
         pinned?.close()
         PerformancePanel.shared.detach(self)

@@ -166,7 +166,10 @@ struct KeepAwakeView: View {
     private var appearanceSettings: some View {
         VStack(alignment: .leading, spacing: 5) {
             AwakeSetting(icon: "cup.and.saucer", title: L10n.tr("在菜单栏常驻咖啡杯图标", "Always show cup in menu bar"), value: $awake.showInMenuBar)
-            AwakeSetting(icon: "cursorarrow.click", title: L10n.tr("左键单击切换唤醒，右键打开面板", "Left click to toggle, right click for the panel"), value: $awake.leftClickToggle)
+            AwakeSetting(icon: "cursorarrow.click", title: L10n.tr("双击咖啡杯切换唤醒", "Double-click the cup to toggle Keep Awake"), value: $awake.doubleClickToggle)
+            Text(awake.clickHint)
+                .font(.callout).foregroundStyle(Color.managerMuted)
+                .fixedSize(horizontal: false, vertical: true).padding(.leading, 35)
             AwakeSetting(icon: "paintpalette", title: L10n.tr("激活时使用彩色图标", "Color the active icon"), value: $awake.colorIcon)
             AwakeSetting(icon: "bell", title: L10n.tr("允许唤醒通知", "Session notifications"),
                          value: Binding(get: { awake.notifications }, set: awake.setNotifications))

@@ -145,7 +145,8 @@ struct AwakePopover: View {
             }
             option("play.fill", L10n.tr("启动时激活", "Activate on launch") + " · " + KeepAwake.label(awake.launchMinutes), $awake.activateAtLaunch)
             option("sunrise", L10n.tr("唤醒后激活", "Activate after wake"), $awake.activateOnWake)
-            option("cursorarrow.click", L10n.tr("左键单击切换，右键设置", "Left-click to toggle, right-click for options"), $awake.leftClickToggle)
+            option("cursorarrow.click", L10n.tr("双击咖啡杯切换唤醒", "Double-click the cup to toggle Keep Awake"), $awake.doubleClickToggle)
+                .help(awake.clickHint)
             shortcut
             option("moon", L10n.tr("允许屏幕休眠", "Allow display sleep"),
                    Binding(get: { !awake.display }, set: { awake.display = !$0 }))
